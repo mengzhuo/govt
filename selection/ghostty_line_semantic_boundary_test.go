@@ -55,3 +55,59 @@ func TestGhosttyScreenSelectLineSemanticUnwritten(t *testing.T) {
 		t.Fatalf("m = %v", got)
 	}
 }
+
+func TestGhosttyScreenSelectLineSemanticMidRow(t *testing.T) {
+	term := govt.New(govt.Options{Cols: 10, Rows: 5})
+	term.SemanticPrompt(govt.SemanticEndInputStartOutput)
+	term.WriteString("out")
+	term.SemanticPrompt(govt.SemanticFreshLineNewPrompt)
+	term.WriteString("$>")
+	term.SemanticPrompt(govt.SemanticEndPromptStartInput)
+	term.WriteString("cmd")
+	cases := []struct {
+		col  int
+		want string
+	}{{1, "out"}, {3, "$>"}, {6, "cmd"}}
+	for _, tc := range cases {
+		sel := SelectLineBoundary(term, Point{Row: 0, Col: tc.col})
+		if sel == nil || sel.TextTrim(term, false) != tc.want {
+			t.Fatalf("col %d = %v", tc.col, sel)
+		}
+	}
+}
+
+func TestGhosttyScreenSelectLineSemanticSoftWrap(t *testing.T) {
+	term := govt.New(govt.Options{Cols: 5, Rows: 5})
+	term.SemanticPrompt(govt.SemanticFreshLineNewPrompt)
+	term.WriteString("$ ")
+	term.SemanticPrompt(govt.SemanticEndPromptStartInput)
+	term.WriteString("cmd12")
+	term.SemanticPrompt(govt.SemanticEndInputStartOutput)
+	term.WriteString("out")
+	for _, p := range []Point{{0, 3}, {1, 0}} {
+		sel := SelectLineBoundary(term, p)
+		if sel == nil || sel.TextTrim(term, false) != "cmd12" {
+			t.Fatalf("input %+v = %v", p, sel)
+		}
+	}
+	sel := SelectLineBoundary(term, Point{Row: 1, Col: 3})
+	if sel == nil || sel.TextTrim(term, false) != "out" {
+		t.Fatalf("output = %v", sel)
+	}
+}
+
+func TestGhosttyScreenSelectLineSemanticFirstCell(t *testing.T) {
+	term := govt.New(govt.Options{Cols: 5, Rows: 5})
+	term.SemanticPrompt(govt.SemanticEndPromptStartInput)
+	term.WriteString("12345")
+	term.SemanticPrompt(govt.SemanticEndInputStartOutput)
+	term.WriteString("ABCDE")
+	in := SelectLineBoundary(term, Point{Row: 0, Col: 2})
+	if in == nil || in.TextTrim(term, false) != "12345" {
+		t.Fatalf("input = %v", in)
+	}
+	out := SelectLineBoundary(term, Point{Row: 1, Col: 2})
+	if out == nil || out.TextTrim(term, false) != "ABCDE" {
+		t.Fatalf("output = %v", out)
+	}
+}
