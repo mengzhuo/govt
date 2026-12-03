@@ -612,14 +612,18 @@ func (s *Screen) widenLast() bool {
 // narrowLast applies VS15 to the preceding cell, making a wide grapheme
 // narrow and reclaiming its spacer tail.
 func (s *Screen) narrowLast() bool {
-	x, y := s.cursor.X-1, s.cursor.Y
-	if s.cursor.PendingWrap {
-		x = s.cursor.X
-	}
+	x, y := s.cursor.X, s.cursor.Y
 	if x < 0 || y < 0 || y >= s.rows || x >= s.cols {
 		return false
 	}
 	row := &s.lines[y]
+	atCursor := !row.Cells[x].Cont && row.Cells[x].Rune != 0
+	if !atCursor {
+		x--
+	}
+	if x < 0 {
+		return false
+	}
 	if row.Cells[x].Cont && x > 0 {
 		x--
 	}
@@ -629,14 +633,19 @@ func (s *Screen) narrowLast() bool {
 	}
 	c.Combining = append(c.Combining, 0xFE0E)
 	if c.Wide {
-		copy(row.Cells[x+1:s.right+1], row.Cells[x+2:s.right+1])
-		row.Cells[s.right] = Cell{Style: s.eraseStyle()}
+		if x < s.right {
+			copy(row.Cells[x+1:s.right+1], row.Cells[x+2:s.right+1])
+			row.Cells[s.right] = Cell{Style: s.eraseStyle()}
+		} else if x+1 < s.cols {
+			row.Cells[x+1] = Cell{Style: s.eraseStyle()}
+		}
 		c.Wide = false
-		if s.cursor.X > 0 && !s.cursor.PendingWrap {
+		if s.cursor.X > 0 && !atCursor && !s.cursor.PendingWrap {
 			s.cursor.X--
 		}
 	}
 	row.Cells[x] = c
+	s.cursor.PendingWrap = false
 	return true
 }
 
