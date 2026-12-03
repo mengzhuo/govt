@@ -24,6 +24,11 @@ not contain or link Ghostty (Zig) code.
   tabs, autowrap, and origin mode.
 - Protocol coverage: CSI, OSC, DCS, SOS, PM, APC, C0/C1, UTF-8, SGR,
   mouse modes, bracketed paste, hyperlinks, clipboard, and terminal queries.
+- Keyboard protocols: legacy xterm, xterm modifyOtherKeys, and the Kitty
+  keyboard protocol with press/repeat/release events, alternate keys and text.
+- Stable selections bound to Revision and logical RowID.
+- Render frames include palette, default colors, cursor color and hyperlink URIs.
+- Session transport queue, coalesced redraws, process exit codes and OnExit.
 - Reusable color package: palettes, parsing, RGBA fill, and alpha blending.
 - SIMD acceleration on amd64 and arm64, with pure-Go fallbacks. SVE is
   opt-in through Go's SIMD experiment; amd64 also has AVX2 cell-style fills.
@@ -66,12 +71,12 @@ See the [API documentation](https://pkg.go.dev/github.com/mengzhuo/govt) and
 | --- | --- |
 | github.com/mengzhuo/govt | Parser, terminal state, screen model, styles and modes |
 | github.com/mengzhuo/govt/mode | Read-only mode state shared by the core and input encoders |
-| github.com/mengzhuo/govt/input | Keyboard, paste, focus and mouse input encoding |
-| github.com/mengzhuo/govt/selection | Cell, word and line selection with text extraction |
-| github.com/mengzhuo/govt/render | Immutable frame snapshots, viewport rows and dirty tracking |
+| github.com/mengzhuo/govt/input | xterm, modifyOtherKeys and Kitty keyboard encoding plus mouse/paste/focus |
+| github.com/mengzhuo/govt/selection | Revision/RowID-bound cell, word and line selection |
+| github.com/mengzhuo/govt/render | Themed immutable frames, dirty tracking and hyperlink tables |
 | github.com/mengzhuo/govt/search | Text search over frames and terminal history |
-| github.com/mengzhuo/govt/session | Terminal locking, coalesced async redraw, snapshots and callbacks |
-| github.com/mengzhuo/govt/pty | Resizable PTY transport interface (independent of the govt core) |
+| github.com/mengzhuo/govt/session | Locking, coalesced redraw, send queue, OnExit and process exit |
+| github.com/mengzhuo/govt/pty | Transport interface with resize and process wait |
 | github.com/mengzhuo/govt/pty/windows | Windows ConPTY implementation |
 | github.com/mengzhuo/govt/testkit | Reusable byte fixtures and test assertions |
 | github.com/mengzhuo/govt/color | Palette, color parsing, RGBA and blending helpers |
@@ -98,6 +103,42 @@ term.AtBottom()
 
 `RowID` identifies a logical line and survives scrolling and reflow;
 wrapped rows share the same ID.
+
+### Input, selection, frames and session
+
+~~~go
+// Keyboard protocols.
+term.KittyKeyboard()
+term.ModifyOtherKeys()
+key := input.KeyEvent{Rune: 'a', Mods: input.ModCtrl, Action: input.KeyPress}
+
+// Stable selection.
+sel := selection.NewAt(term, selection.Point{Row: 4, Col: 2})
+sel.ExtendAt(term, selection.Point{Row: 6, Col: 8})
+sel.Stale(term) // true after new output; Text still resolves by RowID
+sel.Text(term)
+
+// Frame metadata.
+f := render.Capture(term)
+f.Palette[f.Rows[0].Cells[0].Style.FG.PaletteIndex()]
+f.DefaultFG
+f.DefaultBG
+f.CursorColor
+f.Hyperlinks[f.Rows[0].Cells[0].Link]
+
+// Session lifecycle.
+s := session.New(term)
+s.Attach(transport)
+s.SendString("echo hello\r")
+s.OnExit(func(e session.Exit) { /* e.Code */ })
+s.Resize(120, 40)
+exit := s.Wait()
+s.Close()
+~~~
+
+`session` does not import a PTY backend; `pty.Transport` now includes
+`Wait() (int, error)`, and `pty/windows.Close` gives ConPTY a short graceful
+shutdown window before terminating the child.
 
 `pty` defines the transport boundary. `pty/windows` implements ConPTY;
 `pty/unix` remains a first-version backend boundary and returns
@@ -160,7 +201,7 @@ go vet ./...
 go test -run '^$' -fuzz=FuzzTerminal -fuzztime=30s
 ~~~
 
-Current coverage is about 91% of statements. Windows CI also runs ConPTY
+Current coverage is about 90% of statements. Windows CI also runs ConPTY
 round-trip and resize tests when ConPTY is available. See
 [.github/workflows/ci.yml](.github/workflows/ci.yml).
 

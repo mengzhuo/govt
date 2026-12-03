@@ -142,3 +142,37 @@ func TestCoverageHelperBranches(t *testing.T) {
 		s.recycle(make([]Cell, s.cols))
 	}
 }
+
+func TestKeyboardProtocolModes(t *testing.T) {
+	term := New(Options{Cols: 10, Rows: 2})
+	feedTerm(term, "\x1b[>1u")
+	if got := term.ModeState().KittyKeyboard; got != 1 {
+		t.Fatalf("kitty flags = %d", got)
+	}
+	feedTerm(term, "\x1b[=4;2u")
+	if got := term.ModeState().KittyKeyboard; got != 5 {
+		t.Fatalf("kitty OR = %d", got)
+	}
+	feedTerm(term, "\x1b[=1;3u")
+	if got := term.ModeState().KittyKeyboard; got != 4 {
+		t.Fatalf("kitty remove = %d", got)
+	}
+	term.TakeResponses()
+	feedTerm(term, "\x1b[?u")
+	if got := string(term.TakeResponses()); got != "\x1b[?4u" {
+		t.Fatalf("kitty query = %q", got)
+	}
+	feedTerm(term, "\x1b[>4;2m")
+	if got := term.ModeState().ModifyOtherKeys; got != 2 {
+		t.Fatalf("modifyOtherKeys = %d", got)
+	}
+	term.TakeResponses()
+	feedTerm(term, "\x1b[?4m")
+	if got := string(term.TakeResponses()); got != "\x1b[>4;2m" {
+		t.Fatalf("modifyOtherKeys query = %q", got)
+	}
+	term.Reset()
+	if term.ModeState().KittyKeyboard != 0 || term.ModeState().ModifyOtherKeys != 0 {
+		t.Fatalf("reset keyboard modes = %+v", term.ModeState())
+	}
+}

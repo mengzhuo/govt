@@ -4,6 +4,8 @@ package input
 
 import (
 	"fmt"
+	"strconv"
+	"strings"
 
 	"github.com/mengzhuo/govt/mode"
 )
@@ -52,14 +54,59 @@ const (
 	KeyF10
 	KeyF11
 	KeyF12
+
+	KeyF13
+	KeyF14
+	KeyF15
+	KeyF16
+	KeyF17
+	KeyF18
+	KeyF19
+	KeyF20
+	KeyF21
+	KeyF22
+	KeyF23
+	KeyF24
+
+	KeyCapsLock
+	KeyScrollLock
+	KeyNumLock
+	KeyPrintScreen
+	KeyPause
+	KeyMenu
 )
 
-// KeyEvent is one key press. Set Rune for printable input and Key for special
-// keys.
+// KeyAction is the keyboard event phase.
+type KeyAction uint8
+
+const (
+	KeyPress KeyAction = iota
+	KeyRepeat
+	KeyRelease
+)
+
+// KittyFlags are the Kitty keyboard protocol progressive enhancement flags.
+type KittyFlags uint8
+
+const (
+	KittyDisambiguate KittyFlags = 1 << iota
+	KittyReportEvents
+	KittyReportAlternate
+	KittyReportAll
+	KittyReportText
+)
+
+// KeyEvent is one keyboard event. Set Rune for printable input and Key for
+// special keys. ShiftedRune and BaseRune are optional Kitty alternate keys;
+// Text is the associated text reported when KittyReportText is enabled.
 type KeyEvent struct {
-	Key  Key
-	Rune rune
-	Mods Modifiers
+	Key         Key
+	Rune        rune
+	ShiftedRune rune
+	BaseRune    rune
+	Text        string
+	Mods        Modifiers
+	Action      KeyAction
 }
 
 // KeyEncoder encodes key events. It is stateless and safe to reuse.
@@ -68,7 +115,28 @@ type KeyEncoder struct{}
 // Encode returns the bytes for one key event under modes.
 func (KeyEncoder) Encode(ev KeyEvent, modes ModeState) []byte {
 	if ev.Key == KeyNone {
+		if modes.KittyKeyboard != 0 {
+			if out, ok := kittyRune(ev, KittyFlags(modes.KittyKeyboard)); ok {
+				return out
+			}
+		}
+		if modes.ModifyOtherKeys != 0 {
+			if out, ok := modifyOtherKeys(ev, modes.ModifyOtherKeys); ok {
+				return out
+			}
+		}
+		if ev.Action == KeyRelease {
+			return nil
+		}
 		return encodeRune(ev.Rune, ev.Mods)
+	}
+	if modes.KittyKeyboard != 0 {
+		if out := kittySpecial(ev, KittyFlags(modes.KittyKeyboard)); out != nil {
+			return out
+		}
+	}
+	if ev.Action == KeyRelease {
+		return nil
 	}
 	mod := xtermModifier(ev.Mods)
 	switch ev.Key {
@@ -103,6 +171,8 @@ func (KeyEncoder) Encode(ev KeyEvent, modes ModeState) []byte {
 	case KeyF5, KeyF6, KeyF7, KeyF8, KeyF9, KeyF10, KeyF11, KeyF12:
 		codes := map[Key]int{KeyF5: 15, KeyF6: 17, KeyF7: 18, KeyF8: 19, KeyF9: 20, KeyF10: 21, KeyF11: 23, KeyF12: 24}
 		return tildeKey(codes[ev.Key], mod)
+	case KeyF13, KeyF14, KeyF15, KeyF16, KeyF17, KeyF18, KeyF19, KeyF20, KeyF21, KeyF22, KeyF23, KeyF24:
+		return tildeKey(25+int(ev.Key-KeyF13), mod)
 	case KeyBackspace:
 		return []byte{0x7f}
 	case KeyEnter:
@@ -116,6 +186,129 @@ func (KeyEncoder) Encode(ev KeyEvent, modes ModeState) []byte {
 		return []byte{0x1b}
 	}
 	return nil
+}
+
+var kittyCodes = map[Key]int{
+	KeyEscape:      27,
+	KeyEnter:       13,
+	KeyTab:         9,
+	KeyBackspace:   127,
+	KeyInsert:      57348,
+	KeyDelete:      57349,
+	KeyLeft:        57350,
+	KeyRight:       57351,
+	KeyUp:          57352,
+	KeyDown:        57353,
+	KeyPageUp:      57354,
+	KeyPageDown:    57355,
+	KeyHome:        57356,
+	KeyEnd:         57357,
+	KeyCapsLock:    57358,
+	KeyScrollLock:  57359,
+	KeyNumLock:     57360,
+	KeyPrintScreen: 57361,
+	KeyPause:       57362,
+	KeyMenu:        57363,
+	KeyF1:          57364,
+	KeyF2:          57365,
+	KeyF3:          57366,
+	KeyF4:          57367,
+	KeyF5:          57368,
+	KeyF6:          57369,
+	KeyF7:          57370,
+	KeyF8:          57371,
+	KeyF9:          57372,
+	KeyF10:         57373,
+	KeyF11:         57374,
+	KeyF12:         57375,
+	KeyF13:         57376,
+	KeyF14:         57377,
+	KeyF15:         57378,
+	KeyF16:         57379,
+	KeyF17:         57380,
+	KeyF18:         57381,
+	KeyF19:         57382,
+	KeyF20:         57383,
+	KeyF21:         57384,
+	KeyF22:         57385,
+	KeyF23:         57386,
+	KeyF24:         57387,
+}
+
+func kittyRune(ev KeyEvent, flags KittyFlags) ([]byte, bool) {
+	if ev.Rune == 0 {
+		return nil, false
+	}
+	if ev.Mods == 0 && ev.Action == KeyPress &&
+		flags&(KittyReportAll|KittyReportEvents|KittyReportText|KittyReportAlternate) == 0 {
+		return nil, false
+	}
+	return kittySequence(int(ev.Rune), ev, flags), true
+}
+
+func kittySpecial(ev KeyEvent, flags KittyFlags) []byte {
+	code, ok := kittyCodes[ev.Key]
+	if !ok {
+		return nil
+	}
+	return kittySequence(code, ev, flags)
+}
+
+func kittySequence(code int, ev KeyEvent, flags KittyFlags) []byte {
+	params := fmt.Sprintf("%d", code)
+	if flags&KittyReportAlternate != 0 {
+		shifted, base := ev.ShiftedRune, ev.BaseRune
+		if shifted == 0 {
+			shifted = ev.Rune
+		}
+		if base == 0 {
+			base = ev.Rune
+		}
+		params += fmt.Sprintf(":%d:%d", shifted, base)
+	}
+	params += fmt.Sprintf(";%d", xtermModifier(ev.Mods))
+	if flags&KittyReportEvents != 0 || ev.Action != KeyPress {
+		params += fmt.Sprintf(":%d", kittyAction(ev.Action))
+	}
+	if flags&KittyReportText != 0 {
+		text := ev.Text
+		if text == "" && ev.Rune != 0 {
+			text = string(ev.Rune)
+		}
+		if text != "" {
+			var cps []string
+			for _, r := range text {
+				cps = append(cps, strconv.Itoa(int(r)))
+			}
+			params += ";" + strings.Join(cps, ":")
+		}
+	}
+	return []byte("\x1b[" + params + "u")
+}
+
+func kittyAction(a KeyAction) int {
+	switch a {
+	case KeyRepeat:
+		return 2
+	case KeyRelease:
+		return 3
+	default:
+		return 1
+	}
+}
+
+func modifyOtherKeys(ev KeyEvent, level uint8) ([]byte, bool) {
+	if level == 0 || ev.Rune == 0 || ev.Mods == 0 || ev.Action == KeyRelease {
+		return nil, false
+	}
+	if level == 1 && ev.Mods&(ModCtrl|ModAlt) == 0 {
+		return nil, false
+	}
+	code := ev.Rune
+	if ev.Mods&ModShift != 0 && ev.ShiftedRune != 0 {
+		code = ev.ShiftedRune
+	}
+	return []byte(fmt.Sprintf("\x1b[27;%d;%d~", xtermModifier(ev.Mods), code)), true
 }
 
 func encodeRune(r rune, mods Modifiers) []byte {

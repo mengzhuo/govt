@@ -132,3 +132,53 @@ func TestMouseBranches(t *testing.T) {
 		t.Fatalf("x10 motion = %v", got)
 	}
 }
+
+func TestKittyKeyboardEncoding(t *testing.T) {
+	e := KeyEncoder{}
+	cases := []struct {
+		name  string
+		ev    KeyEvent
+		modes ModeState
+		want  string
+	}{
+		{"plain disambiguate", KeyEvent{Rune: 'a'}, ModeState{KittyKeyboard: uint8(KittyDisambiguate)}, "a"},
+		{"ctrl", KeyEvent{Rune: 'a', Mods: ModCtrl}, ModeState{KittyKeyboard: uint8(KittyDisambiguate)}, "\x1b[97;5u"},
+		{"up", KeyEvent{Key: KeyUp}, ModeState{KittyKeyboard: uint8(KittyDisambiguate)}, "\x1b[57352;1u"},
+		{"f1", KeyEvent{Key: KeyF1}, ModeState{KittyKeyboard: uint8(KittyDisambiguate)}, "\x1b[57364;1u"},
+		{"release", KeyEvent{Rune: 'a', Action: KeyRelease}, ModeState{KittyKeyboard: uint8(KittyDisambiguate)}, "\x1b[97;1:3u"},
+		{"repeat event", KeyEvent{Rune: 'a', Action: KeyRepeat}, ModeState{KittyKeyboard: uint8(KittyDisambiguate | KittyReportEvents)}, "\x1b[97;1:2u"},
+		{"press event", KeyEvent{Rune: 'a'}, ModeState{KittyKeyboard: uint8(KittyDisambiguate | KittyReportEvents)}, "\x1b[97;1:1u"},
+		{"report all", KeyEvent{Rune: 'a'}, ModeState{KittyKeyboard: uint8(KittyReportAll)}, "\x1b[97;1u"},
+		{"alternate", KeyEvent{Rune: 'a', ShiftedRune: 'A', BaseRune: 'a', Mods: ModShift}, ModeState{KittyKeyboard: uint8(KittyReportAlternate)}, "\x1b[97:65:97;2u"},
+		{"text", KeyEvent{Rune: 'a', Text: "a"}, ModeState{KittyKeyboard: uint8(KittyReportText)}, "\x1b[97;1;97u"},
+	}
+	for _, tc := range cases {
+		if got := string(e.Encode(tc.ev, tc.modes)); got != tc.want {
+			t.Errorf("%s: got %q want %q", tc.name, got, tc.want)
+		}
+	}
+}
+
+func TestModifyOtherKeys(t *testing.T) {
+	e := KeyEncoder{}
+	cases := []struct {
+		ev    KeyEvent
+		level uint8
+		want  string
+	}{
+		{KeyEvent{Rune: 'a', Mods: ModCtrl}, 1, "\x1b[27;5;97~"},
+		{KeyEvent{Rune: 'A', Mods: ModShift}, 1, "A"},
+		{KeyEvent{Rune: 'b', Mods: ModAlt}, 2, "\x1b[27;3;98~"},
+		{KeyEvent{Rune: 'a', Mods: ModShift}, 2, "\x1b[27;2;97~"},
+		{KeyEvent{Rune: 'a'}, 2, "a"},
+		{KeyEvent{Rune: 'a', Mods: ModCtrl, Action: KeyRelease}, 2, ""},
+	}
+	for _, tc := range cases {
+		if got := string(e.Encode(tc.ev, ModeState{ModifyOtherKeys: tc.level})); got != tc.want {
+			t.Errorf("%+v level %d: got %q want %q", tc.ev, tc.level, got, tc.want)
+		}
+	}
+	if got := string(e.Encode(KeyEvent{Key: KeyF13}, ModeState{})); got != "\x1b[25~" {
+		t.Fatalf("f13 = %q", got)
+	}
+}

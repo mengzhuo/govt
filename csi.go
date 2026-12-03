@@ -45,6 +45,25 @@ func (t *Terminal) CSI(p *CSIParams, intermediates []byte, final byte) {
 
 	switch final {
 	case 'm':
+		if priv == '>' && p.N > 0 && int(p.V[0]) == 4 {
+			level := 0
+			if p.N > 1 {
+				level = int(p.V[1])
+			}
+			if level < 0 {
+				level = 0
+			}
+			if level > 2 {
+				level = 2
+			}
+			t.modifyOtherKeys = uint8(level)
+			t.touch()
+			return
+		}
+		if priv == '?' && p.N > 0 && int(p.V[0]) == 4 {
+			t.respond(fmt.Sprintf("\x1b[>4;%dm", t.modifyOtherKeys))
+			return
+		}
 		t.sgr(p)
 		return
 	case 'h', 'l':
@@ -99,6 +118,19 @@ func (t *Terminal) CSI(p *CSIParams, intermediates []byte, final byte) {
 		s.saveCursor(t.decMode(6))
 		return
 	case 'u':
+		if priv == '>' || priv == '=' {
+			flags := paramInt(p, 0, 0)
+			mode := 1
+			if priv == '=' {
+				mode = paramInt(p, 1, 1)
+			}
+			t.setKittyKeyboard(flags, mode)
+			return
+		}
+		if priv == '?' {
+			t.respond(fmt.Sprintf("\x1b[?%du", t.kittyKeyboard))
+			return
+		}
 		if origin, ok := s.restoreCursor(); ok {
 			t.decModes[6] = origin
 		}

@@ -108,3 +108,57 @@ func TestCaptureScrolledViewport(t *testing.T) {
 		t.Fatalf("rows = %+v", f.Rows)
 	}
 }
+
+func TestFrameThemeAndHyperlinks(t *testing.T) {
+	term := govt.New(govt.Options{Cols: 10, Rows: 2})
+	term.SetPaletteColor(1, govt.RGBColor(1, 2, 3))
+	term.SetDefaultColors(govt.RGBColor(4, 5, 6), govt.RGBColor(7, 8, 9), govt.RGBColor(10, 11, 12))
+	term.WriteString("\x1b]8;;https://example.com\x1b\\x\x1b]8;;\x1b\\")
+	f := Capture(term)
+	if r, g, b := f.Palette[1].RGB(); r != 1 || g != 2 || b != 3 {
+		t.Fatalf("palette = %d,%d,%d", r, g, b)
+	}
+	if f.DefaultFG != govt.RGBColor(4, 5, 6) || f.DefaultBG != govt.RGBColor(7, 8, 9) {
+		t.Fatalf("defaults = %v %v", f.DefaultFG, f.DefaultBG)
+	}
+	if f.CursorColor != govt.RGBColor(10, 11, 12) {
+		t.Fatalf("cursor = %v", f.CursorColor)
+	}
+	link := f.Rows[0].Cells[0].Link
+	if link == 0 || f.Hyperlinks[link] != "https://example.com" {
+		t.Fatalf("links = %v id %d", f.Hyperlinks, link)
+	}
+	f.Hyperlinks[link] = "changed"
+	f.Palette[1] = govt.RGBColor(0, 0, 0)
+	if got := Capture(term).Hyperlinks[link]; got != "https://example.com" {
+		t.Fatal("frame links are not isolated")
+	}
+	if r, _, _ := Capture(term).Palette[1].RGB(); r != 1 {
+		t.Fatal("frame palette is not isolated")
+	}
+	prev := f
+	term.SetDefaultColors(govt.RGBColor(20, 21, 22), govt.RGBColor(7, 8, 9), govt.RGBColor(10, 11, 12))
+	next := Capture(term)
+	got := Diff(&prev, next)
+	for i := range got.Dirty {
+		if !got.Dirty[i] {
+			t.Fatalf("theme change did not dirty row %d", i)
+		}
+	}
+}
+
+func TestThemeAndHyperlinkDiff(t *testing.T) {
+	term := govt.New(govt.Options{Cols: 4, Rows: 1})
+	term.WriteString("\x1b]8;;https://a.example\x1b\\x\x1b]8;;\x1b\\")
+	prev := Capture(term)
+	f := cloneFrame(prev)
+	f.Palette[0] = govt.RGBColor(9, 9, 9)
+	if got := Diff(&prev, f); !got.Dirty[0] {
+		t.Fatal("palette change not dirty")
+	}
+	f = cloneFrame(prev)
+	f.Hyperlinks = map[uint32]string{1: "https://b.example"}
+	if got := Diff(&prev, f); !got.Dirty[0] {
+		t.Fatal("hyperlink change not dirty")
+	}
+}

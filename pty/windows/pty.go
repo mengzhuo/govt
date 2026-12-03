@@ -29,9 +29,12 @@ type PTY struct {
 	in  *os.File
 	out *os.File
 
-	pc      uintptr
-	process syscall.Handle
-	thread  syscall.Handle
+	mu       sync.Mutex
+	pc       uintptr
+	process  syscall.Handle
+	thread   syscall.Handle
+	exitCode int
+	exited   bool
 
 	once sync.Once
 }
@@ -51,6 +54,8 @@ var (
 	procUpdateAttr          = kernel32.NewProc("UpdateProcThreadAttribute")
 	procDeleteAttrList      = kernel32.NewProc("DeleteProcThreadAttributeList")
 	procTerminateProcess    = kernel32.NewProc("TerminateProcess")
+	procWaitForSingleObject = kernel32.NewProc("WaitForSingleObject")
+	procGetExitCodeProcess  = kernel32.NewProc("GetExitCodeProcess")
 )
 
 type startupInfoEx struct {
@@ -69,6 +74,7 @@ func Start(cfg Config) (pty.Transport, error) {
 	for _, proc := range []*syscall.LazyProc{
 		procCreatePseudoConsole, procResizePseudoConsole, procClosePseudoConsole,
 		procInitializeAttrList, procUpdateAttr, procDeleteAttrList, procTerminateProcess,
+		procWaitForSingleObject, procGetExitCodeProcess,
 	} {
 		if err := proc.Find(); err != nil {
 			return nil, pty.ErrUnsupported
@@ -224,60 +230,133 @@ func Start(cfg Config) (pty.Transport, error) {
 
 // Read reads child output.
 func (p *PTY) Read(b []byte) (int, error) {
-	if p == nil || p.out == nil {
+	if p == nil {
 		return 0, os.ErrClosed
 	}
-	return p.out.Read(b)
+	p.mu.Lock()
+	f := p.out
+	p.mu.Unlock()
+	if f == nil {
+		return 0, os.ErrClosed
+	}
+	return f.Read(b)
 }
 
 // Write writes child input.
 func (p *PTY) Write(b []byte) (int, error) {
-	if p == nil || p.in == nil {
+	if p == nil {
 		return 0, os.ErrClosed
 	}
-	return p.in.Write(b)
+	p.mu.Lock()
+	f := p.in
+	p.mu.Unlock()
+	if f == nil {
+		return 0, os.ErrClosed
+	}
+	return f.Write(b)
 }
 
 // Resize changes the pseudo console size.
 func (p *PTY) Resize(cols, rows int) error {
-	if p == nil || p.pc == 0 {
+	if p == nil {
 		return os.ErrClosed
 	}
 	if cols <= 0 || rows <= 0 || cols > 32767 || rows > 32767 {
 		return fmt.Errorf("conpty: invalid size %dx%d", cols, rows)
 	}
-	hr, _, _ := procResizePseudoConsole.Call(p.pc, uintptr(coord(cols, rows)))
+	p.mu.Lock()
+	pc := p.pc
+	p.mu.Unlock()
+	if pc == 0 {
+		return os.ErrClosed
+	}
+	hr, _, _ := procResizePseudoConsole.Call(pc, uintptr(coord(cols, rows)))
 	if int32(hr) < 0 {
 		return hresultErr("ResizePseudoConsole", hr)
 	}
 	return nil
 }
 
-// Close terminates the child and closes the pseudo console.
+// Wait returns the child exit code. It is safe to call after Close.
+func (p *PTY) Wait() (int, error) {
+	if p == nil {
+		return 0, os.ErrClosed
+	}
+	p.mu.Lock()
+	if p.exited {
+		code := p.exitCode
+		p.mu.Unlock()
+		return code, nil
+	}
+	proc := p.process
+	p.mu.Unlock()
+	if proc == 0 {
+		return 0, os.ErrClosed
+	}
+	r, _, err := procWaitForSingleObject.Call(uintptr(proc), 0xffffffff)
+	if r != 0 {
+		return 0, fmt.Errorf("conpty: WaitForSingleObject: %w", err)
+	}
+	code, err := exitCodeOf(proc)
+	if err != nil {
+		return 0, err
+	}
+	p.mu.Lock()
+	p.exitCode, p.exited = code, true
+	p.mu.Unlock()
+	return code, nil
+}
+
+// Close closes the pseudo console, gives the child a short grace period,
+// then terminates it if necessary. The exit code remains available through
+// Wait.
 func (p *PTY) Close() error {
 	if p == nil {
 		return nil
 	}
 	p.once.Do(func() {
-		if p.process != 0 {
-			procTerminateProcess.Call(uintptr(p.process), 1)
-			syscall.CloseHandle(p.process)
-			p.process = 0
+		p.mu.Lock()
+		if p.in != nil {
+			_ = p.in.Close()
+			p.in = nil
 		}
 		if p.pc != 0 {
 			procClosePseudoConsole.Call(p.pc)
 			p.pc = 0
 		}
-		if p.in != nil {
-			_ = p.in.Close()
-			p.in = nil
+		proc := p.process
+		if proc != 0 {
+			const waitTimeout = 500
+			r, _, _ := procWaitForSingleObject.Call(uintptr(proc), waitTimeout)
+			if r == 258 { // WAIT_TIMEOUT
+				procTerminateProcess.Call(uintptr(proc), 1)
+				procWaitForSingleObject.Call(uintptr(proc), 0xffffffff)
+			}
+			if code, err := exitCodeOf(proc); err == nil {
+				p.exitCode, p.exited = code, true
+			}
+			p.process = 0
 		}
-		if p.out != nil {
-			_ = p.out.Close()
-			p.out = nil
+		out := p.out
+		p.out = nil
+		p.mu.Unlock()
+		if out != nil {
+			_ = out.Close()
+		}
+		if proc != 0 {
+			syscall.CloseHandle(proc)
 		}
 	})
 	return nil
+}
+
+func exitCodeOf(proc syscall.Handle) (int, error) {
+	var code uint32
+	ok, _, err := procGetExitCodeProcess.Call(uintptr(proc), uintptr(unsafe.Pointer(&code)))
+	if ok == 0 {
+		return 0, fmt.Errorf("conpty: GetExitCodeProcess: %w", err)
+	}
+	return int(code), nil
 }
 
 func coord(cols, rows int) uint32 {

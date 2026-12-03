@@ -2,6 +2,18 @@
 
 All notable changes to this project are documented here.
 
+## [0.3.0] - 2026-12-03
+
+### Added
+
+- Kitty keyboard protocol and xterm modifyOtherKeys, with press/repeat/release,
+  alternate keys, text reporting and a full KeyEvent model.
+- Revision/RowID-bound selections with NewAt, ExtendAt, Resolve and Stale.
+- Frame palette, default foreground/background, cursor color and hyperlink URIs.
+- Session transport attach, bounded send queue, automatic query responses,
+  process exit codes, OnExit and Wait.
+- pty.Transport.Wait and a graceful ConPTY close window.
+
 ## [0.2.0] - 2026-12-03
 
 ### Added

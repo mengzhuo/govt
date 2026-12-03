@@ -76,6 +76,9 @@ type Terminal struct {
 	defaultBG   Color
 	cursorColor Color
 
+	kittyKeyboard   uint8
+	modifyOtherKeys uint8
+
 	links      map[uint32]hyperlink
 	linkKeys   map[string]uint32
 	nextLink   uint32
@@ -188,7 +191,33 @@ func (t *Terminal) ModeState() ModeState {
 		SGRMouse:          t.SGRMouse(),
 		UTF8Mouse:         t.UTF8Mouse(),
 		AlternateScroll:   t.AlternateScroll(),
+		KittyKeyboard:     t.kittyKeyboard,
+		ModifyOtherKeys:   t.modifyOtherKeys,
 	}
+}
+
+// KittyKeyboard returns the active Kitty keyboard protocol flags.
+func (t *Terminal) KittyKeyboard() uint8 { return t.kittyKeyboard }
+
+// ModifyOtherKeys returns the active xterm modifyOtherKeys level (0-2).
+func (t *Terminal) ModifyOtherKeys() uint8 { return t.modifyOtherKeys }
+
+func (t *Terminal) setKittyKeyboard(flags, mode int) {
+	if flags < 0 {
+		flags = 0
+	}
+	if flags > 0xff {
+		flags = 0xff
+	}
+	switch mode {
+	case 2:
+		t.kittyKeyboard |= uint8(flags)
+	case 3:
+		t.kittyKeyboard &^= uint8(flags)
+	default:
+		t.kittyKeyboard = uint8(flags)
+	}
+	t.touch()
 }
 
 // Screen returns the active screen.
@@ -305,6 +334,8 @@ func (t *Terminal) Reset() {
 	t.parser.Reset()
 	t.resp.Reset()
 	t.viewportOffset = 0
+	t.kittyKeyboard = 0
+	t.modifyOtherKeys = 0
 	t.touch()
 }
 

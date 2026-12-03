@@ -20,6 +20,11 @@ govt 是一个可嵌入的 VT 终端仿真内核，面向终端库和渲染器�
   组合字符、插入/删除/擦除、制表位、自动换行、origin mode。
 - 协议覆盖：CSI、OSC、DCS、SOS、PM、APC、C0/C1、UTF-8、SGR、鼠标模式、
   bracketed paste、超链接、剪贴板、终端查询。
+- 键盘协议：传统 xterm、xterm modifyOtherKeys 和 Kitty keyboard，支持
+  press/repeat/release、alternate key 与文本上报。
+- 选择绑定 Revision 和逻辑 RowID，新输出、滚动和 reflow 后仍可解析。
+- 渲染帧包含调色板、默认前景/背景、光标颜色和超链接 URI 表。
+- Session 提供发送队列、合并重绘、进程退出码和 OnExit。
 - 独立 color 子包：调色板、颜色解析、RGBA 填充与 alpha 合成。
 - amd64/arm64 SIMD 加速，并提供纯 Go 回退；SVE 通过 Go SIMD 实验启用，amd64 还提供 AVX2 Cell 样式填充。
 - pty/windows 提供 Windows ConPTY；Unix PTY 仍是平台边界。
@@ -60,12 +65,12 @@ func main() {
 | --- | --- |
 | github.com/mengzhuo/govt | Parser、终端状态、屏幕模型、样式与模式 |
 | github.com/mengzhuo/govt/mode | 核心与输入编码器共享的只读模式状态 |
-| github.com/mengzhuo/govt/input | 键盘、粘贴、焦点和鼠标输入编码 |
-| github.com/mengzhuo/govt/selection | 单元格/词/行选择与文本提取 |
-| github.com/mengzhuo/govt/render | 不可变帧快照、视口行与 dirty 跟踪 |
+| github.com/mengzhuo/govt/input | xterm、modifyOtherKeys、Kitty 键盘编码及鼠标/粘贴/焦点 |
+| github.com/mengzhuo/govt/selection | 绑定 Revision/RowID 的单元格/词/行选择 |
+| github.com/mengzhuo/govt/render | 带主题元数据的不可变帧、dirty 跟踪和超链接表 |
 | github.com/mengzhuo/govt/search | 对渲染帧和终端历史做文本搜索 |
-| github.com/mengzhuo/govt/session | 终端加锁、合并异步重绘、快照与回调 |
-| github.com/mengzhuo/govt/pty | 可 resize 的 PTY Transport 接口（不依赖 govt 核心） |
+| github.com/mengzhuo/govt/session | 加锁、合并重绘、发送队列、OnExit 与进程退出 |
+| github.com/mengzhuo/govt/pty | 支持 resize 与进程 wait 的 Transport 接口 |
 | github.com/mengzhuo/govt/pty/windows | Windows ConPTY 实现 |
 | github.com/mengzhuo/govt/testkit | 可复用的字节样例和测试断言 |
 | github.com/mengzhuo/govt/color | 调色板、颜色解析、RGBA 与合成 |
@@ -91,13 +96,48 @@ term.AtBottom()
 
 `RowID` 标识逻辑行，滚动和 reflow 后保持不变；同一逻辑行折行后的多个物理行共享该 ID。
 
+### 输入、选择、帧与 Session
+
+~~~go
+// 键盘协议。
+term.KittyKeyboard()
+term.ModifyOtherKeys()
+key := input.KeyEvent{Rune: 'a', Mods: input.ModCtrl, Action: input.KeyPress}
+
+// 稳定选择。
+sel := selection.NewAt(term, selection.Point{Row: 4, Col: 2})
+sel.ExtendAt(term, selection.Point{Row: 6, Col: 8})
+sel.Stale(term) // 新输出后为 true；Text 仍按 RowID 解析
+sel.Text(term)
+
+// 帧元数据。
+f := render.Capture(term)
+f.Palette[f.Rows[0].Cells[0].Style.FG.PaletteIndex()]
+f.DefaultFG
+f.DefaultBG
+f.CursorColor
+f.Hyperlinks[f.Rows[0].Cells[0].Link]
+
+// Session 生命周期。
+s := session.New(term)
+s.Attach(transport)
+s.SendString("echo hello\r")
+s.OnExit(func(e session.Exit) { /* e.Code */ })
+s.Resize(120, 40)
+exit := s.Wait()
+s.Close()
+~~~
+
+`session` 不导入 PTY 后端；`pty.Transport` 现在包含 `Wait() (int, error)`，
+`pty/windows.Close` 会先给 ConPTY 一段短暂的优雅退出时间，再终止子进程。
+
 `pty` 只定义 Transport 边界；`pty/windows` 已实现 ConPTY，`pty/unix` 仍是
 首版平台占位，在宿主实现前返回 `pty.ErrUnsupported`。
 
 ## 包边界
 
 根包只负责解析器和终端状态。`mode` 是共享的小型只读状态包。`input` 只依赖
-`mode`；`selection`、`render`、`search`、`session` 依赖 vt，
+`mode`；`selection`、`render`、`search`、`session` 依赖 govt，
 `search` 还依赖 `render`。`pty` 不依赖 govt 核心，`session` 不依赖 pty；
 宿主应用负责组合这些包。
 
@@ -150,7 +190,7 @@ go vet ./...
 go test -run '^$' -fuzz=FuzzTerminal -fuzztime=30s
 ~~~
 
-当前语句覆盖率约 91%；Windows CI 在 ConPTY 可用时还会运行 ConPTY 往返和 resize 测试，CI 配置见
+当前语句覆盖率约 90%；Windows CI 在 ConPTY 可用时还会运行 ConPTY 往返和 resize 测试，CI 配置见
 [.github/workflows/ci.yml](.github/workflows/ci.yml)。
 
 ## 参与贡献

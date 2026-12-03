@@ -59,3 +59,87 @@ func TestSelectionExtraBranches(t *testing.T) {
 		t.Fatalf("line trim = %q", got)
 	}
 }
+
+func rowWith(term *govt.Terminal, want string) int {
+	for i := 0; i < term.HistoryLen(); i++ {
+		if term.HistoryRow(i).Text() == want {
+			return i
+		}
+	}
+	return -1
+}
+
+func TestSelectionBindsRowID(t *testing.T) {
+	term := govt.New(govt.Options{Cols: 10, Rows: 3, MaxScrollback: 5})
+	term.WriteString("alpha\r\nbeta\r\ngamma")
+	b, g := rowWith(term, "beta"), rowWith(term, "gamma")
+	if b < 0 || g < 0 {
+		t.Fatal("rows missing")
+	}
+	s := NewAt(term, Point{Row: b, Col: 0})
+	s.ExtendAt(term, Point{Row: g, Col: 2})
+	if got := s.Text(term); got != "beta\ngam" {
+		t.Fatalf("bound text = %q", got)
+	}
+	if s.Revision() == 0 || s.Stale(term) {
+		t.Fatal("unexpected revision state")
+	}
+	for i := 0; i < 6; i++ {
+		term.WriteString("\r\nnext")
+	}
+	if !s.Stale(term) {
+		t.Fatal("selection not stale after output")
+	}
+	if got := s.Text(term); got != "beta\ngam" {
+		t.Fatalf("text after scroll = %q", got)
+	}
+	r, ok := s.Resolve(term)
+	if !ok || r.Start.Row == b || term.HistoryRow(r.Start.Row).Text() != "beta" {
+		t.Fatalf("resolved = %+v %v", r, ok)
+	}
+
+	wordTerm := govt.New(govt.Options{Cols: 10, Rows: 3, MaxScrollback: 5})
+	wordTerm.WriteString("alpha\r\nbeta\r\ngamma")
+	word := SelectWord(wordTerm, Point{Row: rowWith(wordTerm, "beta"), Col: 1})
+	if got := word.Text(wordTerm); got != "beta" {
+		t.Fatalf("word = %q", got)
+	}
+	wordTerm.WriteString("\r\nmore")
+	if got := word.Text(wordTerm); got != "beta" {
+		t.Fatalf("word after output = %q", got)
+	}
+}
+
+func TestSelectionEviction(t *testing.T) {
+	term := govt.New(govt.Options{Cols: 10, Rows: 2, MaxScrollback: 1})
+	term.WriteString("old\r\nline")
+	row := rowWith(term, "old")
+	s := NewAt(term, Point{Row: row, Col: 0})
+	for i := 0; i < 8; i++ {
+		term.WriteString("\r\nx")
+	}
+	if _, ok := s.Resolve(term); ok {
+		t.Fatal("evicted row still resolves")
+	}
+	if got := s.Text(term); got != "" {
+		t.Fatalf("evicted text = %q", got)
+	}
+}
+
+func TestSelectionReflow(t *testing.T) {
+	term := govt.New(govt.Options{Cols: 10, Rows: 2})
+	term.WriteString("abcdefghijklmno")
+	s := NewAt(term, Point{Row: 0, Col: 0})
+	s.ExtendAt(term, Point{Row: 0, Col: 9})
+	if got := s.Text(term); got != "abcdefghij" {
+		t.Fatalf("initial = %q", got)
+	}
+	term.Resize(5, 2)
+	r, ok := s.Resolve(term)
+	if !ok || r.End.Row != 1 || r.End.Col != 4 {
+		t.Fatalf("resolved after reflow = %+v %v", r, ok)
+	}
+	if got := s.Text(term); got != "abcde\nfghij" {
+		t.Fatalf("reflow text = %q", got)
+	}
+}

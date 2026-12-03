@@ -156,6 +156,15 @@ func (t *Terminal) HyperlinkURI(id uint32) string {
 	return ""
 }
 
+// Hyperlinks returns a copy of the id-to-URI table used by cells.
+func (t *Terminal) Hyperlinks() map[uint32]string {
+	out := make(map[uint32]string, len(t.links))
+	for id, l := range t.links {
+		out[id] = l.uri
+	}
+	return out
+}
+
 // ActiveHyperlink returns the active OSC 8 hyperlink id and URI.
 func (t *Terminal) ActiveHyperlink() (uint32, string) {
 	if t.activeLink == 0 {

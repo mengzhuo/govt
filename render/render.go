@@ -60,8 +60,15 @@ type Frame struct {
 	Viewport govt.Viewport
 	Cursor   govt.Cursor
 	Title    string
-	Rows     []Row
-	Dirty    []bool
+
+	Palette     govt.Palette
+	DefaultFG   govt.Color
+	DefaultBG   govt.Color
+	CursorColor govt.Color
+	Hyperlinks  map[uint32]string
+
+	Rows  []Row
+	Dirty []bool
 }
 
 // Capture returns a new frame. Every row is marked dirty because Capture has
@@ -84,8 +91,15 @@ func Capture(t govt.SnapshotSource) Frame {
 		Viewport: vp,
 		Cursor:   t.Cursor(),
 		Title:    t.Title(),
-		Rows:     make([]Row, rows),
-		Dirty:    make([]bool, rows),
+
+		Palette:     t.PaletteSnapshot(),
+		DefaultFG:   t.DefaultForeground(),
+		DefaultBG:   t.DefaultBackground(),
+		CursorColor: t.CursorColor(),
+		Hyperlinks:  t.Hyperlinks(),
+
+		Rows:  make([]Row, rows),
+		Dirty: make([]bool, rows),
 	}
 	for y := 0; y < rows; y++ {
 		rv := t.HistoryRow(top + y)
@@ -114,7 +128,7 @@ func Diff(prev *Frame, next Frame) Frame {
 		return next
 	}
 	next.Dirty = make([]bool, len(next.Rows))
-	if prev.Cols != next.Cols || prev.Height != next.Height || len(prev.Rows) != len(next.Rows) {
+	if prev.Cols != next.Cols || prev.Height != next.Height || len(prev.Rows) != len(next.Rows) || !sameTheme(*prev, next) {
 		for i := range next.Dirty {
 			next.Dirty[i] = true
 		}
@@ -139,6 +153,24 @@ func (tr *Tracker) Capture(t govt.SnapshotSource) Frame {
 	f = Diff(tr.prev, f)
 	tr.prev = &f
 	return f
+}
+
+func sameTheme(a, b Frame) bool {
+	if a.DefaultFG != b.DefaultFG || a.DefaultBG != b.DefaultBG || a.CursorColor != b.CursorColor {
+		return false
+	}
+	if a.Palette != b.Palette {
+		return false
+	}
+	if len(a.Hyperlinks) != len(b.Hyperlinks) {
+		return false
+	}
+	for id, uri := range a.Hyperlinks {
+		if b.Hyperlinks[id] != uri {
+			return false
+		}
+	}
+	return true
 }
 
 func sameRow(a, b Row) bool {

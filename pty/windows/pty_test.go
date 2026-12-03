@@ -209,3 +209,27 @@ func TestConPTYStartErrors(t *testing.T) {
 	}
 	_ = tr.Close()
 }
+
+func TestConPTYWait(t *testing.T) {
+	tr, err := Start(Config{Command: "cmd.exe", Args: []string{"/c", "exit", "3"}})
+	if errors.Is(err, pty.ErrUnsupported) {
+		t.Skip("ConPTY not available")
+	}
+	if err != nil {
+		t.Fatal(err)
+	}
+	code, err := tr.Wait()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if code != 3 {
+		t.Fatalf("exit code = %d", code)
+	}
+	if err := tr.Close(); err != nil {
+		t.Fatal(err)
+	}
+	code, err = tr.Wait()
+	if err != nil || code != 3 {
+		t.Fatalf("post-close wait = %d %v", code, err)
+	}
+}

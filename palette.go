@@ -37,6 +37,13 @@ func (t *Terminal) DefaultBackground() Color { return t.defaultBG }
 // CursorColor returns the current cursor color.
 func (t *Terminal) CursorColor() Color { return t.cursorColor }
 
+// PaletteSnapshot returns a copy of the active 256-color palette.
+func (t *Terminal) PaletteSnapshot() Palette {
+	var p Palette
+	copy(p[:], t.palette[:])
+	return p
+}
+
 // ResolveColor turns a Color into an RGB triple, resolving palette entries and
 // the default foreground.
 func (t *Terminal) ResolveColor(c Color) (r, g, b uint8) {

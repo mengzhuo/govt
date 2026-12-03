@@ -15,4 +15,9 @@ type SnapshotSource interface {
 	Viewport() Viewport
 	Cursor() Cursor
 	Title() string
+	PaletteSnapshot() Palette
+	DefaultForeground() Color
+	DefaultBackground() Color
+	CursorColor() Color
+	Hyperlinks() map[uint32]string
 }

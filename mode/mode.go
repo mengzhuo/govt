@@ -23,4 +23,6 @@ type State struct {
 	SGRMouse          bool
 	UTF8Mouse         bool
 	AlternateScroll   bool
+	KittyKeyboard     uint8
+	ModifyOtherKeys   uint8
 }
