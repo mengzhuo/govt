@@ -59,5 +59,10 @@ func TestGhosttyScreenResizeLessRowsPopulatedScrollback(t *testing.T) {
 }
 
 func TestGhosttyScreenResizeLessRowsFullScrollback(t *testing.T) {
-	t.Skip("Ghostty max_scrollback_bytes is byte-based; govt uses rows")
+	term := New(Options{Cols: 7, Rows: 3, MaxScrollback: 10})
+	term.WriteString("1ABCD\r\n2EFGH\r\n3IJKL\r\n4ABCD\r\n5EFGH")
+	term.Resize(7, 2)
+	if got := ghosttyViewportText(term); got != "4ABCD\n5EFGH" {
+		t.Fatalf("viewport = %q", got)
+	}
 }
