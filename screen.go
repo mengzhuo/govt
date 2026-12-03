@@ -1109,6 +1109,9 @@ func (s *Screen) insertLines(n int) {
 	s.cursor.PendingWrap = false
 	if s.scrollRect && (s.left > 0 || s.right < s.cols-1) {
 		s.rectScrollDown(y, n)
+		for yy := y; yy <= s.bottom; yy++ {
+			s.markDirty(yy)
+		}
 		return
 	}
 	copy(s.lines[y+n:s.bottom+1], s.lines[y:s.bottom+1-n])
@@ -1137,6 +1140,9 @@ func (s *Screen) deleteLines(n int) {
 	s.cursor.PendingWrap = false
 	if s.scrollRect && (s.left > 0 || s.right < s.cols-1) {
 		s.rectScrollUp(y, n)
+		for yy := y; yy <= s.bottom; yy++ {
+			s.markDirty(yy)
+		}
 		return
 	}
 	copy(s.lines[y:s.bottom+1-n], s.lines[y+n:s.bottom+1])
