@@ -29,3 +29,35 @@ func TestGhosttyTerminalDeleteCharsInside(t *testing.T) {
 		t.Fatalf("text = %q", got)
 	}
 }
+
+func TestGhosttyTerminalDeleteCharsMoreHalf(t *testing.T) {
+	term := New(Options{Cols: 5, Rows: 3})
+	term.WriteString("ABCDE\x1b[1;1H\x1b[3P")
+	if got := ghosttyScreenText(term, true); got != "DE" {
+		t.Fatalf("text = %q", got)
+	}
+}
+
+func TestGhosttyTerminalDeleteCharsMoreWidth(t *testing.T) {
+	term := New(Options{Cols: 5, Rows: 3})
+	term.WriteString("ABCDE\x1b[1;1H\x1b[100P")
+	if got := ghosttyScreenText(term, true); got != "" {
+		t.Fatalf("text = %q", got)
+	}
+}
+
+func TestGhosttyTerminalDeleteCharsBG(t *testing.T) {
+	term := New(Options{Cols: 5, Rows: 3})
+	term.WriteString("\x1b[48:2::255:0:0mABCDE\x1b[1;1H\x1b[2P")
+	if got := term.Cell(4, 0).Style.BG; got != RGBColor(255, 0, 0) {
+		t.Fatalf("bg = %v", got)
+	}
+}
+
+func TestGhosttyTerminalDeleteCharsWrap(t *testing.T) {
+	term := New(Options{Cols: 5, Rows: 3})
+	term.WriteString("ABCDE\x1b[P")
+	if term.Cursor().PendingWrap {
+		t.Fatal("pending remains")
+	}
+}
