@@ -1123,6 +1123,7 @@ func (s *Screen) ClearRows(top, bottom int) {
 	}
 	for y := top; y <= bottom; y++ {
 		s.lines[y] = s.clearRow(s.lines[y], s.eraseStyle())
+		s.markDirty(y)
 	}
 }
 
