@@ -423,7 +423,11 @@ func (s *Screen) print(r rune, opt printOptions) {
 	}
 	if isEmojiModifier(r) {
 		if c := s.lastCellPtr(); c != nil && isEmojiModifierBase(c.Rune) {
-			if !c.Wide && s.widenLastWith(r) {
+			if !c.Wide {
+				if s.widenLastWith(r) {
+					s.lastRI = false
+					return
+				}
 				s.lastRI = false
 				return
 			}
