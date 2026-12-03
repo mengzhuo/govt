@@ -165,3 +165,15 @@ func TestGhosttyTerminalScrollFullBothMargins(t *testing.T) {
 		t.Fatalf("text = %q", got)
 	}
 }
+
+func TestGhosttyTerminalScrollCreatesHistory(t *testing.T) {
+	term := New(Options{Cols: 5, Rows: 5, MaxScrollback: 10})
+	term.WriteString("AAAAA\r\nBBBBB\r\nCCCCC\r\nDDDDD\r\nEEEEE\x1b[S")
+	if got := ghosttyScreenText(term, true); got != "BBBBB\nCCCCC\nDDDDD\nEEEEE" {
+		t.Fatalf("active = %q", got)
+	}
+	term.ScrollToRow(0)
+	if got := ghosttyViewportText(term); got != "AAAAA\nBBBBB\nCCCCC\nDDDDD\nEEEEE" {
+		t.Fatalf("history = %q", got)
+	}
+}
