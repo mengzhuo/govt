@@ -13,7 +13,7 @@ commit locally after each module, and do not push before full parity.
 | Modes | src/terminal/modes.zig | 0 | pending |
 | SGR | src/terminal/sgr.zig | 31/31 | aligned |
 | OSC | src/terminal/osc.zig | 0 | pending |
-| DCS | src/terminal/dcs.zig | 0 | pending |
+| DCS | src/terminal/dcs.zig | 10/10 | aligned (tmux case skipped) |
 | Screen | src/terminal/Screen.zig | 0 | pending |
 | Terminal | src/terminal/Terminal.zig | 0 | pending |
 | Selection | src/terminal/Selection.zig | 0 | pending |
