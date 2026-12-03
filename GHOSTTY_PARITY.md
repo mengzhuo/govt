@@ -17,7 +17,7 @@ commit locally after each module, and do not push before full parity.
 | Device attributes | src/terminal/device_attributes.zig | 7/7 | aligned |
 | Device status | src/terminal/device_status.zig | 3/3 | aligned |
 | Tabstops | src/terminal/Tabstops.zig | 7/7 | aligned (allocator fault case skipped) |
-| Screen | src/terminal/Screen.zig | 30/232 | in progress (+ scroll regions) |
+| Screen | src/terminal/Screen.zig | 34/232 | in progress (+ scrollClear) |
 | Terminal | src/terminal/Terminal.zig | 0 | pending |
 | Selection | src/terminal/Selection.zig | 18/20 | aligned (2 mixed-width page cases skipped) |
 | Input | src/input | 0 | pending |
