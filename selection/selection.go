@@ -678,6 +678,9 @@ func (s *Selection) TextTrim(term govt.HistoryReader, trim bool) string {
 	if !ok || r.Start.Row < 0 || r.Start.Row >= term.HistoryLen() {
 		return ""
 	}
+	if s.rectangle {
+		return s.rectangleText(term, trim, r)
+	}
 	lastWritten := -1
 	for row := term.HistoryLen() - 1; row >= 0; row-- {
 		rv := term.HistoryRow(row)
@@ -766,6 +769,45 @@ func (s *Selection) TextTrim(term govt.HistoryReader, trim bool) string {
 		b.WriteString(line.text)
 	}
 	return b.String()
+}
+
+func (s *Selection) rectangleText(term govt.HistoryReader, trim bool, r Range) string {
+	var lines []string
+	for row := r.Start.Row; row <= r.End.Row; row++ {
+		if row < 0 || row >= term.HistoryLen() {
+			lines = append(lines, "")
+			continue
+		}
+		rv := term.HistoryRow(row)
+		start, end := r.Start.Col, r.End.Col
+		if start < 0 {
+			start = 0
+		}
+		if end >= len(rv.Cells) {
+			end = len(rv.Cells) - 1
+		}
+		var b strings.Builder
+		for col := start; col <= end; col++ {
+			c := rv.Cells[col]
+			if c.Cont {
+				continue
+			}
+			if c.Rune == 0 {
+				b.WriteByte(' ')
+				continue
+			}
+			b.WriteRune(c.Rune)
+			for _, cw := range c.Combining {
+				b.WriteRune(cw)
+			}
+		}
+		line := b.String()
+		if trim {
+			line = strings.TrimRight(line, " ")
+		}
+		lines = append(lines, line)
+	}
+	return strings.Join(lines, "\n")
 }
 
 func normalize(a, b Point) Range {
