@@ -187,6 +187,17 @@ func (t *Terminal) DECCOLM(cols int) {
 	t.decModes[3] = cols == 132
 }
 
+// SetScrollbackMaxRows changes the row cap of the primary scrollback and
+// trims existing history to fit.
+func (t *Terminal) SetScrollbackMaxRows(n int) {
+	t.primary.maxScrollback = n
+	if n <= 0 {
+		t.primary.scrollback = nil
+	} else if len(t.primary.scrollback) > n {
+		t.primary.scrollback = append([]Row(nil), t.primary.scrollback[len(t.primary.scrollback)-n:]...)
+	}
+}
+
 // Write feeds terminal output into the emulator.
 func (t *Terminal) Write(p []byte) (int, error) {
 	if len(p) == 0 {
