@@ -617,7 +617,8 @@ func (t *Terminal) setDECMode(mode int, on bool) {
 
 func (t *Terminal) useAltScreen(on, clear, saveCursor bool) {
 	t.viewportOffset = 0
-	copyCursor := !clear && !saveCursor
+	savedCursor := t.primary.cursor
+	savedPen := t.primary.pen
 	if on {
 		if t.screen == t.alt {
 			if clear {
@@ -632,21 +633,18 @@ func (t *Terminal) useAltScreen(on, clear, saveCursor bool) {
 		if t.alt.cols != t.cols || t.alt.rows != t.rows {
 			t.alt.resize(t.cols, t.rows)
 		}
-		if copyCursor {
-			t.alt.cursor = t.primary.cursor
-			t.alt.pen = t.primary.pen
-		}
 		t.screen = t.alt
 		if clear {
 			t.alt.eraseDisplay(2, t.alt.eraseStyle())
-			t.alt.setCursor(0, 0)
 		}
+		t.alt.cursor = savedCursor
+		t.alt.pen = savedPen
 		return
 	}
 	if t.screen != t.alt {
 		return
 	}
-	if copyCursor {
+	if !saveCursor {
 		t.primary.cursor = t.alt.cursor
 		t.primary.pen = t.alt.pen
 	}
