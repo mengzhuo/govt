@@ -1018,6 +1018,14 @@ func (s *Screen) resize(cols, rows int) {
 		return
 	}
 
+	pull := 0
+	if rows > s.rows && s.cursor.Y == s.rows-1 && s.maxScrollback > 0 {
+		pull = rows - s.rows
+		if pull > len(s.scrollback) {
+			pull = len(s.scrollback)
+		}
+	}
+
 	dropTop := 0
 	if s.cursor.Y >= rows {
 		dropTop = s.cursor.Y - rows + 1
@@ -1032,14 +1040,21 @@ func (s *Screen) resize(cols, rows int) {
 	}
 
 	keep := len(s.lines) - dropTop
-	if keep > rows {
-		keep = rows
+	if keep > rows-pull {
+		keep = rows - pull
 	}
 	newLines := make([]Row, rows)
-	for i := 0; i < keep; i++ {
-		newLines[i] = resizeRow(s.lines[dropTop+i], cols)
+	if pull > 0 {
+		start := len(s.scrollback) - pull
+		for i := 0; i < pull; i++ {
+			newLines[i] = resizeRow(s.scrollback[start+i], cols)
+		}
+		s.scrollback = s.scrollback[:start]
 	}
-	for i := keep; i < rows; i++ {
+	for i := 0; i < keep; i++ {
+		newLines[pull+i] = resizeRow(s.lines[dropTop+i], cols)
+	}
+	for i := pull + keep; i < rows; i++ {
 		newLines[i] = blankRowOf(cols, s.eraseStyle())
 	}
 	s.spare = nil
@@ -1053,7 +1068,7 @@ func (s *Screen) resize(cols, rows int) {
 	s.cols, s.rows = cols, rows
 	s.top, s.bottom = 0, rows-1
 	s.left, s.right = 0, cols-1
-	s.cursor.Y -= dropTop
+	s.cursor.Y += pull - dropTop
 	s.clampCursor()
 	s.saved.Valid = false
 }

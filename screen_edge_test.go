@@ -146,7 +146,7 @@ func TestResizeRowsOnly(t *testing.T) {
 	wantCursor(t, term, 1, 1)
 
 	term.Resize(5, 4)
-	wantLine(t, term, 1, "z")
+	wantLine(t, term, 3, "z")
 }
 
 func TestReflowEmptyAndPending(t *testing.T) {
