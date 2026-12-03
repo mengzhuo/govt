@@ -947,7 +947,9 @@ func (s *Screen) eraseDisplayForce(mode int, style Style, force bool) {
 		s.eraseLineForce(1, style, force)
 	case 2:
 		for y := 0; y < s.rows; y++ {
-			s.markDirty(y)
+			if !s.lines[y].Blank || !style.IsDefault() {
+				s.markDirty(y)
+			}
 			s.clearCellsEraseForce(y, 0, s.cols-1, style, force)
 			s.syncBlank(y)
 			s.lines[y].Wrapped = false
