@@ -532,49 +532,89 @@ func (s *Selection) Kind() Kind {
 
 // SelectWord selects the word containing p, or the cell under p when it is
 // blank or punctuation.
+type wordToken struct {
+	row, start, end int
+	word, space     bool
+}
+
 func SelectWord(term govt.HistoryReader, p Point) *Selection {
+	return SelectWordWithBoundary(term, p, nil)
+}
+
+// SelectWordWithBoundary selects a word containing p, honoring soft wraps.
+// boundary replaces the default boundary rune set when non-nil.
+func SelectWordWithBoundary(term govt.HistoryReader, p Point, boundary []rune) *Selection {
 	s := &Selection{anchor: p, cursor: p, kind: Word}
 	if term == nil {
 		return s
 	}
-	r := term.HistoryRow(p.Row)
-	if p.Col < 0 || p.Col >= len(r.Cells) {
-		return s
+	startRow, endRow := p.Row, p.Row
+	for startRow > 0 && term.HistoryRow(startRow-1).Wrapped {
+		startRow--
 	}
-	if r.Cells[p.Col].Cont && p.Col > 0 {
-		p.Col--
+	for endRow+1 < term.HistoryLen() && term.HistoryRow(endRow).Wrapped {
+		endRow++
 	}
-	if !isWordRune(cellRune(r.Cells[p.Col])) {
-		return s
-	}
-	start, end := p.Col, p.Col
-	for start > 0 {
-		n := start - 1
-		if r.Cells[n].Cont && n > 0 {
-			n--
-		}
-		if !isWordRune(cellRune(r.Cells[n])) {
-			break
-		}
-		start = n
-	}
-	for end+1 < len(r.Cells) {
-		n := end + 1
-		if r.Cells[n].Cont {
-			n++
-			if n >= len(r.Cells) {
-				break
+	var tokens []wordToken
+	for row := startRow; row <= endRow; row++ {
+		r := term.HistoryRow(row)
+		for col := 0; col < len(r.Cells); col++ {
+			if r.Cells[col].Cont {
+				continue
 			}
+			width := 1
+			if r.Cells[col].Wide && col+1 < len(r.Cells) {
+				width = 2
+			}
+			run := cellRune(r.Cells[col])
+			space := run == ' ' || run == '\t' || run == 0
+			word := !space && !wordBoundary(run, boundary)
+			tokens = append(tokens, wordToken{row: row, start: col, end: col + width - 1, word: word, space: space})
 		}
-		if !isWordRune(cellRune(r.Cells[n])) {
+	}
+	idx := -1
+	for i, tok := range tokens {
+		if tok.row == p.Row && p.Col >= tok.start && p.Col <= tok.end {
+			idx = i
 			break
 		}
-		end = n
 	}
-	s.anchor = Point{Row: p.Row, Col: start}
-	s.cursor = Point{Row: p.Row, Col: end}
+	if idx < 0 {
+		return s
+	}
+	first, last := idx, idx
+	switch {
+	case tokens[idx].space:
+		for first > 0 && tokens[first-1].space {
+			first--
+		}
+		for last+1 < len(tokens) && tokens[last+1].space {
+			last++
+		}
+	case tokens[idx].word:
+		for first > 0 && tokens[first-1].word {
+			first--
+		}
+		for last+1 < len(tokens) && tokens[last+1].word {
+			last++
+		}
+	}
+	s.anchor = Point{Row: tokens[first].row, Col: tokens[first].start}
+	s.cursor = Point{Row: tokens[last].row, Col: tokens[last].end}
 	s.bind(term)
 	return s
+}
+
+func wordBoundary(r rune, custom []rune) bool {
+	if custom != nil {
+		for _, b := range custom {
+			if r == b {
+				return true
+			}
+		}
+		return false
+	}
+	return !isWordRune(r)
 }
 
 // SelectLine selects the whole logical line containing p, spanning soft
