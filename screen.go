@@ -1415,6 +1415,7 @@ func (s *Screen) resize(cols, rows int) {
 	}
 	if s.reflow && cols != s.cols {
 		s.resizeReflow(cols, rows)
+		s.fixWideEdges()
 		return
 	}
 
@@ -1480,6 +1481,7 @@ func (s *Screen) resize(cols, rows int) {
 	s.cursor.Y += pull - dropTop
 	s.clampCursor()
 	s.saved.Valid = false
+	s.fixWideEdges()
 }
 
 func (s *Screen) markDirty(y int) {
@@ -1513,6 +1515,18 @@ func rowBlank(r Row) bool {
 		}
 	}
 	return true
+}
+
+func (s *Screen) fixWideEdges() {
+	for y := range s.lines {
+		row := &s.lines[y]
+		for x := 0; x < len(row.Cells); x++ {
+			if row.Cells[x].Wide && (x+1 >= len(row.Cells) || !row.Cells[x+1].Cont) {
+				row.Cells[x] = Cell{Style: row.Cells[x].Style}
+			}
+		}
+		s.syncBlank(y)
+	}
 }
 
 func resizeRow(r Row, cols int) Row {
