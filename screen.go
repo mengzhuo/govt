@@ -421,10 +421,16 @@ func (s *Screen) print(r rune, opt printOptions) {
 	}
 
 	w := runeWidth(r)
-	if r == 0xFE0E && opt.grapheme && s.narrowLast() {
+	if r == 0xFE0E && opt.grapheme {
+		if s.narrowLast() {
+			return
+		}
 		return
 	}
-	if r == 0xFE0F && opt.grapheme && s.widenLast() {
+	if r == 0xFE0F && opt.grapheme {
+		if s.widenLast() {
+			return
+		}
 		return
 	}
 	if w == 0 {
@@ -612,7 +618,7 @@ func (s *Screen) widenLast() bool {
 		return false
 	}
 	row := &s.lines[y]
-	if row.Cells[x].Wide || row.Cells[x].Cont || row.Cells[x].Rune == 0 {
+	if row.Cells[x].Wide || row.Cells[x].Cont || row.Cells[x].Rune == 0 || !isEmojiPresentationBase(row.Cells[x].Rune) {
 		return false
 	}
 	if x+1 > s.right {
@@ -650,7 +656,7 @@ func (s *Screen) narrowLast() bool {
 		x--
 	}
 	c := row.Cells[x]
-	if c.Cont || c.Rune == 0 {
+	if c.Cont || c.Rune == 0 || !isEmojiPresentationBase(c.Rune) {
 		return false
 	}
 	c.Combining = append(c.Combining, 0xFE0E)
@@ -669,6 +675,10 @@ func (s *Screen) narrowLast() bool {
 	row.Cells[x] = c
 	s.cursor.PendingWrap = false
 	return true
+}
+
+func isEmojiPresentationBase(r rune) bool {
+	return r >= 0x1f000 || (r >= 0x2300 && r <= 0x27bf)
 }
 
 func isEmojiModifier(r rune) bool { return r >= 0x1f3fb && r <= 0x1f3ff }
