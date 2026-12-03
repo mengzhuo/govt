@@ -37,3 +37,30 @@ func TestGhosttyOSC52Malformed(t *testing.T) {
 		t.Fatalf("calls = %d", n)
 	}
 }
+
+func TestGhosttyOSC52QueryUnknown(t *testing.T) {
+	q := 0
+	term := New(Options{Cols: 10, Rows: 5, Callbacks: Callbacks{ClipboardQuery: func(s string) ([]byte, bool) { q++; return []byte("x"), true }}})
+	term.WriteString("\x1b]52;x;?\x1b\\")
+	if q != 0 {
+		t.Fatalf("queries = %d", q)
+	}
+}
+
+func TestGhosttyOSC52SelectionS(t *testing.T) {
+	sel := ""
+	term := New(Options{Cols: 10, Rows: 5, Callbacks: Callbacks{Clipboard: func(s string, d []byte) { sel = s }}})
+	term.WriteString("\x1b]52;s;QQ==\x1b\\")
+	if sel != "s" {
+		t.Fatalf("sel = %q", sel)
+	}
+}
+
+func TestGhosttyOSC52Selection7(t *testing.T) {
+	sel := ""
+	term := New(Options{Cols: 10, Rows: 5, Callbacks: Callbacks{Clipboard: func(s string, d []byte) { sel = s }}})
+	term.WriteString("\x1b]52;7;QQ==\x1b\\")
+	if sel != "7" {
+		t.Fatalf("sel = %q", sel)
+	}
+}
