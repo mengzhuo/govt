@@ -68,6 +68,39 @@ func (s *Screen) clearCellsEraseForce(y, x0, x1 int, style Style, force bool) {
 	}
 }
 
+// PromptMove describes a semantic prompt click adjustment.
+type PromptMove struct {
+	Left, Right int
+}
+
+// PromptClickMove returns how many input cells to move left or right to reach
+// a click at (x,y). It only acts when the cursor is in input mode.
+func (t *Terminal) PromptClickMove(x, y int) PromptMove {
+	s := t.screen
+	if s.cursor.Semantic != SemanticInput || y != s.cursor.Y {
+		return PromptMove{}
+	}
+	if x == s.cursor.X || x < 0 || x >= s.cols {
+		return PromptMove{}
+	}
+	if x > s.cursor.X {
+		n := 0
+		for cx := s.cursor.X + 1; cx <= x; cx++ {
+			if s.lines[y].Cells[cx].Semantic == SemanticInput {
+				n++
+			}
+		}
+		return PromptMove{Right: n}
+	}
+	n := 0
+	for cx := x; cx < s.cursor.X; cx++ {
+		if s.lines[y].Cells[cx].Semantic == SemanticInput {
+			n++
+		}
+	}
+	return PromptMove{Left: n}
+}
+
 // Semantic returns the cursor's current semantic content.
 func (t *Terminal) Semantic() SemanticContent { return t.screen.cursor.Semantic }
 

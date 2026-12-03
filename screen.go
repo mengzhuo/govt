@@ -954,7 +954,12 @@ func (s *Screen) eraseDisplayForce(mode int, style Style, force bool) {
 	}
 }
 
-func (s *Screen) eraseChars(n int) {
+func (s *Screen) eraseChars(n int) { s.eraseCharsForce(n, false) }
+
+// EraseChars erases n characters, optionally respecting protected cells.
+func (s *Screen) EraseChars(n int, force bool) { s.eraseCharsForce(n, force) }
+
+func (s *Screen) eraseCharsForce(n int, force bool) {
 	if n < 1 {
 		n = 1
 	}
@@ -966,7 +971,7 @@ func (s *Screen) eraseChars(n int) {
 		end++
 	}
 	s.markDirty(s.cursor.Y)
-	s.clearCellsErase(s.cursor.Y, s.cursor.X, end, s.eraseStyle())
+	s.clearCellsEraseForce(s.cursor.Y, s.cursor.X, end, s.eraseStyle(), force)
 	s.syncBlank(s.cursor.Y)
 	s.lines[s.cursor.Y].Wrapped = false
 	s.cursor.PendingWrap = false
