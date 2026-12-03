@@ -15,6 +15,9 @@ type Row struct {
 	// ID identifies the logical line this row belongs to. It survives
 	// scrolling and reflow; wrapped physical rows share the same ID.
 	ID uint64
+	// Styled reports that at least one cell was written with a non-default
+	// pen style.
+	Styled bool
 }
 
 type printOptions struct {
@@ -480,6 +483,9 @@ func (s *Screen) print(r rune, opt printOptions) {
 	}
 
 	cell := Cell{Rune: r, Style: s.pen, Link: opt.link, Wide: w == 2}
+	if !s.pen.IsDefault() {
+		s.lines[s.cursor.Y].Styled = true
+	}
 	s.lines[s.cursor.Y].Cells[s.cursor.X] = cell
 	if w == 2 {
 		s.lines[s.cursor.Y].Cells[s.cursor.X+1] = Cell{Style: s.pen, Link: opt.link, Cont: true}
@@ -536,6 +542,9 @@ func (s *Screen) printASCII(data []byte, opt printOptions) {
 		}
 		x, y := s.cursor.X, s.cursor.Y
 		row := &s.lines[y]
+		if !s.pen.IsDefault() {
+			row.Styled = true
+		}
 
 		// Fast path: write a whole row segment at once when no wide cell can
 		// be overwritten and no pending wrap is active.
