@@ -89,3 +89,17 @@ func TestGhosttyScreenCloneSelectionSubset(t *testing.T) {
 		t.Fatalf("subset = %v text=%q", cloned, cloned.TextTrim(clone, false))
 	}
 }
+
+func TestGhosttyScreenCloneSelectionRectangleSubset(t *testing.T) {
+	term := govt.New(govt.Options{Cols: 5, Rows: 4})
+	term.WriteString("1ABCD\r\n2EFGH\r\n3IJKL\r\n4MNOP")
+	sel := NewRect(term, Point{Row: 0, Col: 1})
+	sel.ExtendAt(term, Point{Row: 3, Col: 3})
+	clone, cloned := CloneWithSelection(term, 1, 2, sel)
+	if cloned == nil || !cloned.Rectangle() {
+		t.Fatalf("rect = %v", cloned)
+	}
+	if got := cloned.TextTrim(clone, false); got != "EFG\nIJK" {
+		t.Fatalf("text = %q", got)
+	}
+}
