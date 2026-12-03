@@ -139,7 +139,7 @@ func TestSelectionReflow(t *testing.T) {
 	if !ok || r.End.Row != 1 || r.End.Col != 4 {
 		t.Fatalf("resolved after reflow = %+v %v", r, ok)
 	}
-	if got := s.Text(term); got != "abcde\nfghij" {
+	if got := s.Text(term); got != "abcdefghij" {
 		t.Fatalf("reflow text = %q", got)
 	}
 }

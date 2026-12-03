@@ -58,7 +58,7 @@ func TestSelectionBranches(t *testing.T) {
 		t.Fatalf("reversed text = %q", got)
 	}
 	s = SelectWord(term, Point{Row: 0, Col: 5})
-	if got := s.Text(term); got != " " {
+	if got := s.TextTrim(term, false); got != " " {
 		t.Fatalf("space word = %q", got)
 	}
 	s = SelectWord(term, Point{Row: 0, Col: 0})

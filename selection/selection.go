@@ -663,9 +663,14 @@ func SelectLineWithWhitespace(term govt.HistoryReader, p Point, trim bool) *Sele
 	return s
 }
 
-// Text returns the selected text. Rows are separated by newlines; trailing
-// blanks are removed from each row.
+// Text returns the selected text with trailing whitespace trimmed.
 func (s *Selection) Text(term govt.HistoryReader) string {
+	return s.TextTrim(term, true)
+}
+
+// TextTrim returns the selected text. Soft-wrapped rows are joined without a
+// newline. When trim is set, trailing whitespace on each row is removed.
+func (s *Selection) TextTrim(term govt.HistoryReader, trim bool) string {
 	if term == nil || s == nil {
 		return ""
 	}
@@ -673,22 +678,47 @@ func (s *Selection) Text(term govt.HistoryReader) string {
 	if !ok || r.Start.Row < 0 || r.Start.Row >= term.HistoryLen() {
 		return ""
 	}
-	var lines []string
-	for row := r.Start.Row; row <= r.End.Row; row++ {
+	lastWritten := -1
+	for row := term.HistoryLen() - 1; row >= 0; row-- {
 		rv := term.HistoryRow(row)
-		if len(rv.Cells) == 0 {
-			lines = append(lines, "")
-			continue
+		for _, c := range rv.Cells {
+			if !c.IsBlank() && cellRune(c) != ' ' {
+				lastWritten = row
+				break
+			}
 		}
+		if lastWritten >= 0 {
+			break
+		}
+	}
+	if lastWritten < 0 || r.Start.Row > lastWritten {
+		return ""
+	}
+	endRow, endCol := r.End.Row, r.End.Col
+	if endRow > lastWritten {
+		endRow = lastWritten
+		endCol = len(term.HistoryRow(endRow).Cells) - 1
+	}
+	startCol := r.Start.Col
+	if startCol < 0 {
+		startCol = 0
+	}
+	if startCol < len(term.HistoryRow(r.Start.Row).Cells) && term.HistoryRow(r.Start.Row).Cells[startCol].Cont && startCol > 0 {
+		startCol--
+	}
+	type textLine struct {
+		text string
+		wrap bool
+	}
+	var lines []textLine
+	for row := r.Start.Row; row <= endRow; row++ {
+		rv := term.HistoryRow(row)
 		start, end := 0, len(rv.Cells)-1
 		if row == r.Start.Row {
-			start = r.Start.Col
+			start = startCol
 		}
-		if row == r.End.Row {
-			end = r.End.Col
-		}
-		if start < 0 {
-			start = 0
+		if row == endRow {
+			end = endCol
 		}
 		if end >= len(rv.Cells) {
 			end = len(rv.Cells) - 1
@@ -709,12 +739,33 @@ func (s *Selection) Text(term govt.HistoryReader) string {
 			}
 		}
 		line := b.String()
-		if s.kind == Line || (r.Start.Row != r.End.Row && row != r.End.Row) {
-			line = strings.TrimRight(line, " ")
+		hasContent := false
+		for _, c := range rv.Cells {
+			if c.Rune != 0 || c.Wide || len(c.Combining) > 0 {
+				hasContent = true
+				break
+			}
 		}
-		lines = append(lines, line)
+		if trim {
+			line = strings.TrimRight(line, " ")
+		} else if !hasContent {
+			line = ""
+		}
+		lines = append(lines, textLine{text: line, wrap: rv.Wrapped})
 	}
-	return strings.Join(lines, "\n")
+	if trim {
+		for len(lines) > 0 && lines[len(lines)-1].text == "" {
+			lines = lines[:len(lines)-1]
+		}
+	}
+	var b strings.Builder
+	for i, line := range lines {
+		if i > 0 && !lines[i-1].wrap {
+			b.WriteByte('\n')
+		}
+		b.WriteString(line.text)
+	}
+	return b.String()
 }
 
 func normalize(a, b Point) Range {
