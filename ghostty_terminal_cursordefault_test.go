@@ -69,3 +69,20 @@ func TestGhosttyTerminalCursorDefaultAltActive(t *testing.T) {
 		t.Fatalf("cursor = %+v", c)
 	}
 }
+
+func TestGhosttyTerminalCursorSoftReset(t *testing.T) {
+	term := New(Options{Cols: 10, Rows: 5})
+	term.WriteString("\x1b[5 q\x1b[!p")
+	if c := term.Cursor(); c.Style != CursorBlock || !c.Blink {
+		t.Fatalf("cursor = %+v", c)
+	}
+}
+
+func TestGhosttyTerminalCursorSoftResetDefault(t *testing.T) {
+	term := New(Options{Cols: 10, Rows: 5})
+	term.SetDefaultCursor(CursorUnderline, false)
+	term.WriteString("\x1b[5 q\x1b[!p")
+	if c := term.Cursor(); c.Style != CursorUnderline || c.Blink {
+		t.Fatalf("cursor = %+v", c)
+	}
+}
