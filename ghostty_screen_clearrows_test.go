@@ -22,3 +22,31 @@ func TestGhosttyScreenClearRowsClamp(t *testing.T) {
 		t.Fatalf("text = %q", got)
 	}
 }
+
+func TestGhosttyScreenClearRowsMetadata(t *testing.T) {
+	term := New(Options{Cols: 5, Rows: 3})
+	term.WriteString("1\r\n2")
+	scr := term.Screen()
+	scr.lines[0].Wrapped = true
+	scr.lines[0].Prompt = SemanticPromptStartKind
+	scr.ClearRows(0, 1)
+	if scr.lines[0].Wrapped || scr.lines[0].Prompt != SemanticPromptNone {
+		t.Fatalf("row0 = %+v", scr.lines[0])
+	}
+	if scr.lines[1].Wrapped || scr.lines[1].Prompt != SemanticPromptNone {
+		t.Fatalf("row1 = %+v", scr.lines[1])
+	}
+}
+
+func TestGhosttyScreenClearRowsDirty(t *testing.T) {
+	term := New(Options{Cols: 5, Rows: 3})
+	term.WriteString("1\r\n2\r\n3")
+	term.ClearDirty()
+	term.Screen().ClearRows(1, 1)
+	if !term.IsDirty(1) {
+		t.Fatal("cleared row not dirty")
+	}
+	if term.IsDirty(0) || term.IsDirty(2) {
+		t.Fatal("unexpected dirty row")
+	}
+}
