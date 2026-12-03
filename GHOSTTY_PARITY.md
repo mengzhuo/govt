@@ -18,8 +18,8 @@ commit locally after each module, and do not push before full parity.
 | Device status | src/terminal/device_status.zig | 3/3 | aligned |
 | Tabstops | src/terminal/Tabstops.zig | 7/7 | aligned (allocator fault case skipped) |
 | Screen | src/terminal/Screen.zig | 88/232 | in progress (+ resize reflow cursor) |
-| Input mouse encoding | src/input/mouse_encode.zig | 18/24 | aligned (pixel/viewport/dedupe skipped) |
-| Input paste | src/input/paste.zig | 9/14 | aligned (writer/error API cases skipped) |
+| Input mouse encoding | src/input/mouse_encode.zig | 24/24 | aligned |
+| Input paste | src/input/paste.zig | 14/14 | aligned |
 | Input key remap | src/input/key_mods.zig | 22/22 | aligned |
 | Terminal | src/terminal/Terminal.zig | 268/511 | in progress (+ VS16 repeated) |
 | Selection | src/terminal/Selection.zig | 18/20 | aligned (2 mixed-width page cases skipped) |
