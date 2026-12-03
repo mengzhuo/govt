@@ -52,3 +52,40 @@ func TestGhosttyScreenCloneSelectionRectangle(t *testing.T) {
 		t.Fatalf("text = %q", got)
 	}
 }
+
+func TestGhosttyScreenCloneSelectionEndCut(t *testing.T) {
+	term := govt.New(govt.Options{Cols: 5, Rows: 3})
+	term.WriteString("1ABCD\r\n2EFGH\r\n3IJKL")
+	sel := NewAt(term, Point{Row: 1, Col: 0})
+	sel.ExtendAt(term, Point{Row: 2, Col: 2})
+	clone, cloned := CloneWithSelection(term, 0, 1, sel)
+	if cloned == nil || cloned.TextTrim(clone, false) != "2EFGH" {
+		t.Fatalf("cut = %v", cloned)
+	}
+	start, end, ok := selectionPoints(cloned, clone)
+	if !ok || start != (Point{1, 0}) || end != (Point{1, 4}) {
+		t.Fatalf("points = %+v %+v %v", start, end, ok)
+	}
+}
+
+func TestGhosttyScreenCloneSelectionEndReversed(t *testing.T) {
+	term := govt.New(govt.Options{Cols: 5, Rows: 3})
+	term.WriteString("1ABCD\r\n2EFGH\r\n3IJKL")
+	sel := NewAt(term, Point{Row: 2, Col: 2})
+	sel.ExtendAt(term, Point{Row: 1, Col: 0})
+	clone, cloned := CloneWithSelection(term, 0, 1, sel)
+	if cloned == nil || cloned.TextTrim(clone, false) != "2EFGH" {
+		t.Fatalf("reversed = %v", cloned)
+	}
+}
+
+func TestGhosttyScreenCloneSelectionSubset(t *testing.T) {
+	term := govt.New(govt.Options{Cols: 5, Rows: 4})
+	term.WriteString("1ABCD\r\n2EFGH\r\n3IJKL\r\n4MNOP")
+	sel := NewAt(term, Point{Row: 1, Col: 1})
+	sel.ExtendAt(term, Point{Row: 3, Col: 3})
+	clone, cloned := CloneWithSelection(term, 2, 3, sel)
+	if cloned == nil || cloned.TextTrim(clone, false) != "IJKL\n4MNO" {
+		t.Fatalf("subset = %v text=%q", cloned, cloned.TextTrim(clone, false))
+	}
+}
