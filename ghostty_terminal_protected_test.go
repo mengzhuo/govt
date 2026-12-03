@@ -139,3 +139,19 @@ func TestGhosttyTerminalProtectedEraseDisplayCompleteDEC(t *testing.T) {
 		t.Fatalf("text = %q", got)
 	}
 }
+
+func TestGhosttyTerminalProtectedForce(t *testing.T) {
+	term := New(Options{Cols: 5, Rows: 5})
+	term.SetProtectedMode(ProtectedDEC)
+	term.WriteString("ABCDE")
+	scr := term.Screen()
+	scr.setCursor(0, 0)
+	scr.EraseLine(0, scr.eraseStyle(), true)
+	if got := ghosttyScreenText(term, true); got != "ABCDE" {
+		t.Fatalf("forced = %q", got)
+	}
+	scr.EraseLine(0, scr.eraseStyle(), false)
+	if got := ghosttyScreenText(term, true); got != "" {
+		t.Fatalf("normal = %q", got)
+	}
+}
