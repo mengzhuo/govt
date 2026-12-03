@@ -176,6 +176,17 @@ func (t *Terminal) CloneRows(top, bottom int) *Terminal {
 	return c
 }
 
+// DECCOLM switches between 80 and 132 columns when DEC mode 40 is enabled.
+func (t *Terminal) DECCOLM(cols int) {
+	if !t.decMode(40) {
+		t.decModes[3] = false
+		return
+	}
+	t.Resize(cols, t.rows)
+	t.screen.cursor.PendingWrap = false
+	t.decModes[3] = cols == 132
+}
+
 // Write feeds terminal output into the emulator.
 func (t *Terminal) Write(p []byte) (int, error) {
 	if len(p) == 0 {
