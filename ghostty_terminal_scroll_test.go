@@ -148,3 +148,20 @@ func TestGhosttyTerminalScrollTopNoHistory(t *testing.T) {
 		t.Fatalf("text = %q", got)
 	}
 }
+
+func TestGhosttyTerminalScrollUpPendingWrap(t *testing.T) {
+	term := New(Options{Cols: 5, Rows: 5})
+	term.WriteString("\x1b[1;5HA\x1b[2;5HB\x1b[3;5HC\x1b[SX")
+	if got := ghosttyScreenText(term, true); got != "    B\n    C\n\nX" {
+		t.Fatalf("text = %q", got)
+	}
+}
+
+func TestGhosttyTerminalScrollFullBothMargins(t *testing.T) {
+	term := New(Options{Cols: 5, Rows: 5})
+	term.WriteString("top\x1b[5;1HABCDE")
+	term.WriteString("\x1b[?69h\x1b[2;5r\x1b[2;4s\x1b[4S")
+	if got := ghosttyScreenText(term, true); got != "top\n\n\n\nA   E" {
+		t.Fatalf("text = %q", got)
+	}
+}
