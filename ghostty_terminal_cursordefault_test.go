@@ -1,0 +1,24 @@
+package govt
+
+import "testing"
+
+func TestGhosttyTerminalCursorDefaultUpdate(t *testing.T) {
+	term := New(Options{Cols: 10, Rows: 10})
+	term.SetDefaultCursor(CursorUnderline, false)
+	if c := term.Cursor(); c.Style != CursorUnderline || c.Blink {
+		t.Fatalf("cursor = %+v", c)
+	}
+}
+
+func TestGhosttyTerminalCursorExplicit(t *testing.T) {
+	term := New(Options{Cols: 10, Rows: 10})
+	term.WriteString("\x1b[5 q")
+	term.SetDefaultCursor(CursorUnderline, false)
+	if c := term.Cursor(); c.Style != CursorBar || !c.Blink {
+		t.Fatalf("explicit = %+v", c)
+	}
+	term.WriteString("\x1b[0 q")
+	if c := term.Cursor(); c.Style != CursorUnderline || c.Blink {
+		t.Fatalf("default = %+v", c)
+	}
+}
