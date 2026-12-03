@@ -1144,6 +1144,9 @@ func (s *Screen) EraseActive(y int) {
 	for i := s.rows - n; i < s.rows; i++ {
 		s.lines[i] = s.blankRow(s.eraseStyle())
 	}
+	for y := 0; y < s.rows; y++ {
+		s.markDirty(y)
+	}
 	s.cursor.Y -= n
 	if s.cursor.Y < 0 {
 		s.cursor.Y = 0
