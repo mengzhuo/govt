@@ -43,3 +43,36 @@ func TestGhosttyTerminalTitleUTF8(t *testing.T) {
 		t.Fatalf("title = %q", got)
 	}
 }
+
+func TestGhosttyTerminalOSC0BothTitles(t *testing.T) {
+	var titles, icons []string
+	term := New(Options{Cols: 10, Rows: 5, Callbacks: Callbacks{
+		Title:     func(s string) { titles = append(titles, s) },
+		IconTitle: func(s string) { icons = append(icons, s) },
+	}})
+	term.WriteString("\x1b]0;both\x1b\\")
+	if len(titles) != 1 || titles[0] != "both" {
+		t.Fatalf("titles = %v", titles)
+	}
+	if len(icons) != 1 || icons[0] != "both" {
+		t.Fatalf("icons = %v", icons)
+	}
+}
+
+func TestGhosttyTerminalOSC2NoIcon(t *testing.T) {
+	var icons []string
+	term := New(Options{Cols: 10, Rows: 5, Callbacks: Callbacks{IconTitle: func(s string) { icons = append(icons, s) }}})
+	term.WriteString("\x1b]2;title\x1b\\")
+	if len(icons) != 0 {
+		t.Fatalf("icons = %v", icons)
+	}
+}
+
+func TestGhosttyTerminalIconTitleUTF8(t *testing.T) {
+	var icons []string
+	term := New(Options{Cols: 10, Rows: 5, Callbacks: Callbacks{IconTitle: func(s string) { icons = append(icons, s) }}})
+	term.WriteString("\x1b]1;ícone\x1b\\")
+	if len(icons) != 1 || icons[0] != "ícone" {
+		t.Fatalf("icons = %v", icons)
+	}
+}
