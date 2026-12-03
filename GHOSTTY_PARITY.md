@@ -17,6 +17,7 @@ commit locally after each module, and do not push before full parity.
 | Device attributes | src/terminal/device_attributes.zig | 7/7 | aligned |
 | Device status | src/terminal/device_status.zig | 3/3 | aligned |
 | Tabstops | src/terminal/Tabstops.zig | 7/7 | aligned (allocator fault case skipped) |
+| OSC capture limits | src/terminal/osc.zig | 6/6 | aligned |
 | Screen | src/terminal/Screen.zig | 0 | pending |
 | Terminal | src/terminal/Terminal.zig | 0 | pending |
 | Selection | src/terminal/Selection.zig | 0 | pending |
