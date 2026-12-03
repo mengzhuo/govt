@@ -71,7 +71,7 @@ func (t *Terminal) OSC(data []byte) {
 				opts = payload[i+1:]
 			}
 			switch mark {
-			case 'A':
+			case 'A', 'N':
 				t.SemanticPromptOptions(SemanticFreshLineNewPrompt, opts)
 			case 'B':
 				t.SemanticPromptOptions(SemanticEndPromptStartInput, opts)
