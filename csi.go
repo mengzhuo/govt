@@ -216,8 +216,13 @@ func (t *Terminal) CSI(p *CSIParams, intermediates []byte, final byte) {
 		s.setCursor(0, y)
 	case 'G', 0x60:
 		x := paramCount(p, 0) - 1
-		if x >= s.cols {
-			x = s.cols - 1
+		maxX := s.cols - 1
+		if t.decMode(6) {
+			x += s.left
+			maxX = s.right
+		}
+		if x > maxX {
+			x = maxX
 		}
 		s.setCursor(x, s.cursor.Y)
 	case 'H', 'f':
@@ -246,11 +251,13 @@ func (t *Terminal) CSI(p *CSIParams, intermediates []byte, final byte) {
 		s.scrollDown(paramCount(p, 0))
 	case 'd':
 		y := paramCount(p, 0) - 1
+		maxY := s.rows - 1
 		if t.decMode(6) {
 			y += s.top
+			maxY = s.bottom
 		}
-		if y >= s.rows {
-			y = s.rows - 1
+		if y > maxY {
+			y = maxY
 		}
 		s.setCursor(s.cursor.X, y)
 	case 'e':
