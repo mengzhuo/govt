@@ -336,26 +336,31 @@ func (s *Screen) tabForward(count int, tabs *Tabstops) {
 	s.breakCluster()
 	for ; count > 0; count-- {
 		x := s.cursor.X + 1
-		for x < s.cols && !tabs.Get(x) {
+		limit := s.right
+		for x < limit && !tabs.Get(x) {
 			x++
 		}
-		if x >= s.cols {
-			x = s.cols - 1
+		if x > limit {
+			x = limit
 		}
 		s.cursor.X = x
 	}
 	s.cursor.PendingWrap = false
 }
 
-func (s *Screen) tabBackward(count int, tabs *Tabstops) {
+func (s *Screen) tabBackward(count int, tabs *Tabstops, limit int) {
 	s.breakCluster()
+	if limit < 0 {
+		limit = 0
+	}
 	for ; count > 0; count-- {
-		x := s.cursor.X - 1
-		for x > 0 && !tabs.Get(x) {
-			x--
+		x := s.cursor.X
+		if x <= limit {
+			break
 		}
-		if x < 0 {
-			x = 0
+		x--
+		for x > limit && !tabs.Get(x) {
+			x--
 		}
 		s.cursor.X = x
 	}

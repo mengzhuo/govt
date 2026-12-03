@@ -234,7 +234,11 @@ func (t *Terminal) CSI(p *CSIParams, intermediates []byte, final byte) {
 	case 'I':
 		s.tabForward(paramCount(p, 0), t.tabs)
 	case 'Z':
-		s.tabBackward(paramCount(p, 0), t.tabs)
+		limit := 0
+		if t.decMode(6) {
+			limit = s.left
+		}
+		s.tabBackward(paramCount(p, 0), t.tabs, limit)
 	case 'J':
 		s.eraseDisplay(paramInt(p, 0, 0), s.eraseStyle())
 	case 'K':
