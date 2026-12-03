@@ -933,13 +933,18 @@ func (s *Screen) eraseDisplayForce(mode int, style Style, force bool) {
 	case 0:
 		s.eraseLineForce(0, style, force)
 		for y := s.cursor.Y + 1; y < s.rows; y++ {
-			s.markDirty(y)
+			if !s.lines[y].Blank || !style.IsDefault() {
+				s.markDirty(y)
+			}
 			s.clearCellsEraseForce(y, 0, s.cols-1, style, force)
 			s.syncBlank(y)
 			s.lines[y].Wrapped = false
 		}
 	case 1:
 		for y := 0; y < s.cursor.Y; y++ {
+			if !s.lines[y].Blank || !style.IsDefault() {
+				s.markDirty(y)
+			}
 			s.clearCellsEraseForce(y, 0, s.cols-1, style, force)
 			s.syncBlank(y)
 			s.lines[y].Wrapped = false
