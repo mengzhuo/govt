@@ -624,8 +624,6 @@ func SelectLineBoundary(term govt.HistoryReader, p Point) *Selection {
 	if p.Col < 0 || p.Col >= len(row.Cells) || row.Cells[p.Col].Rune == 0 {
 		return nil
 	}
-	sem := row.Cells[p.Col].Semantic
-	same := func(c govt.Cell) bool { return c.Rune != 0 && c.Semantic == sem }
 	startRow, endRow := p.Row, p.Row
 	for startRow > 0 && term.HistoryRow(startRow-1).Wrapped {
 		startRow--
@@ -633,17 +631,50 @@ func SelectLineBoundary(term govt.HistoryReader, p Point) *Selection {
 	for endRow+1 < term.HistoryLen() && term.HistoryRow(endRow).Wrapped {
 		endRow++
 	}
-	startCol, endCol := p.Col, p.Col
-	sr := term.HistoryRow(startRow)
-	for startCol > 0 && same(sr.Cells[startCol-1]) {
-		startCol--
+	sem := row.Cells[p.Col].Semantic
+	start, end := p, p
+	for {
+		var prev Point
+		ok := false
+		if start.Col > 0 {
+			prev = Point{Row: start.Row, Col: start.Col - 1}
+			ok = true
+		} else if start.Row > startRow {
+			r := term.HistoryRow(start.Row - 1)
+			prev = Point{Row: start.Row - 1, Col: len(r.Cells) - 1}
+			ok = true
+		}
+		if !ok {
+			break
+		}
+		c := term.HistoryRow(prev.Row).Cells[prev.Col]
+		if c.Rune == 0 || c.Semantic != sem {
+			break
+		}
+		start = prev
 	}
-	er := term.HistoryRow(endRow)
-	for endCol+1 < len(er.Cells) && same(er.Cells[endCol+1]) {
-		endCol++
+	for {
+		r := term.HistoryRow(end.Row)
+		var next Point
+		ok := false
+		if end.Col+1 < len(r.Cells) {
+			next = Point{Row: end.Row, Col: end.Col + 1}
+			ok = true
+		} else if end.Row < endRow {
+			next = Point{Row: end.Row + 1, Col: 0}
+			ok = true
+		}
+		if !ok {
+			break
+		}
+		c := term.HistoryRow(next.Row).Cells[next.Col]
+		if c.Rune == 0 || c.Semantic != sem {
+			break
+		}
+		end = next
 	}
-	s := NewAt(term, Point{Row: startRow, Col: startCol})
-	s.ExtendAt(term, Point{Row: endRow, Col: endCol})
+	s := NewAt(term, start)
+	s.ExtendAt(term, end)
 	return s
 }
 
