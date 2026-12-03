@@ -36,7 +36,7 @@ func TestGhosttyTerminalBlankEraseLine(t *testing.T) {
 func TestGhosttyTerminalBlankBackgroundOnly(t *testing.T) {
 	term := New(Options{Cols: 5, Rows: 3})
 	term.WriteString("\x1b[41m\x1b[K")
-	if !term.Screen().lines[0].Blank {
-		t.Fatal("background-only row not blank")
+	if term.Screen().lines[0].Blank {
+		t.Fatal("background-only row reported blank")
 	}
 }
