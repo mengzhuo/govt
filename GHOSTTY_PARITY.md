@@ -17,7 +17,7 @@ commit locally after each module, and do not push before full parity.
 | Device attributes | src/terminal/device_attributes.zig | 7/7 | aligned |
 | Device status | src/terminal/device_status.zig | 3/3 | aligned |
 | Tabstops | src/terminal/Tabstops.zig | 7/7 | aligned (allocator fault case skipped) |
-| Screen | src/terminal/Screen.zig | 126/232 | in progress (+ reflow pending cursor) |
+| Screen | src/terminal/Screen.zig | 129/232 | in progress (+ reflow wrap cases) |
 | Input mouse encoding | src/input/mouse_encode.zig | 24/24 | aligned |
 | Input paste | src/input/paste.zig | 14/14 | aligned |
 | Input key remap | src/input/key_mods.zig | 22/22 | aligned |
