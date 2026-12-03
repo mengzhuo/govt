@@ -499,6 +499,7 @@ func (t *Terminal) Reset() {
 
 // softReset implements DECSTR (CSI ! p).
 func (t *Terminal) softReset() {
+	t.screen.cursorDefault = true
 	t.screen.setCursor(0, 0)
 	t.screen.setMargins(0, t.rows-1)
 	t.screen.setLeftRightMargins(0, t.cols-1)
