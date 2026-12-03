@@ -41,3 +41,19 @@ func TestGhosttyTerminalPwdRoot(t *testing.T) {
 		t.Fatalf("pwd = %q", got)
 	}
 }
+
+func TestGhosttyTerminalPwdEncoded(t *testing.T) {
+	term := New(Options{Cols: 10, Rows: 5})
+	term.WriteString("\x1b]7;file:///tmp/a%20b\x1b\\")
+	if got := term.Pwd(); got != "/tmp/a b" {
+		t.Fatalf("pwd = %q", got)
+	}
+}
+
+func TestGhosttyTerminalPwdWindows(t *testing.T) {
+	term := New(Options{Cols: 10, Rows: 5})
+	term.WriteString("\x1b]7;file:///C:/foo\x1b\\")
+	if got := term.Pwd(); got != "C:/foo" {
+		t.Fatalf("pwd = %q", got)
+	}
+}
