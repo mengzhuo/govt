@@ -673,6 +673,20 @@ func SelectLineBoundary(term govt.HistoryReader, p Point) *Selection {
 		}
 		end = next
 	}
+	for {
+		c := term.HistoryRow(end.Row).Cells[end.Col]
+		if end == start || c.Rune != ' ' {
+			break
+		}
+		if end.Col > 0 {
+			end.Col--
+		} else if end.Row > start.Row {
+			end.Row--
+			end.Col = len(term.HistoryRow(end.Row).Cells) - 1
+		} else {
+			break
+		}
+	}
 	s := NewAt(term, start)
 	s.ExtendAt(term, end)
 	return s
