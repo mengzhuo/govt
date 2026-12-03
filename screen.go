@@ -808,6 +808,27 @@ func (s *Screen) EraseActive(y int) {
 	s.clampCursor()
 }
 
+// CursorScrollRegionUp scrolls rows top..bottom up one row, leaving the
+// cursor in place on the new blank bottom row. Rows below bottom are
+// unchanged and nothing enters scrollback.
+func (s *Screen) CursorScrollRegionUp(bottom int) {
+	top := s.top
+	if top < 0 {
+		top = 0
+	}
+	if bottom < top {
+		return
+	}
+	if bottom >= s.rows {
+		bottom = s.rows - 1
+	}
+	if top >= bottom {
+		return
+	}
+	copy(s.lines[top:bottom], s.lines[top+1:bottom+1])
+	s.lines[bottom] = s.blankRow(s.eraseStyle())
+}
+
 // scrollUp scrolls the scrolling region up by n rows, adding blank rows at
 // the bottom and pushing rows into scrollback when the region is the whole
 // screen.
