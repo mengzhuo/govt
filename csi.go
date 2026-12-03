@@ -9,6 +9,10 @@ func paramInt(p *CSIParams, i, def int) int {
 	return int(p.V[i])
 }
 
+func paramCountZero(p *CSIParams, i int) int {
+	return int(p.Get(i, 1))
+}
+
 func paramCount(p *CSIParams, i int) int {
 	n := paramInt(p, i, 1)
 	if n < 1 {
@@ -253,15 +257,15 @@ func (t *Terminal) CSI(p *CSIParams, intermediates []byte, final byte) {
 	case 'K':
 		s.eraseLine(paramInt(p, 0, 0), s.eraseStyle())
 	case 'L':
-		s.insertLines(paramCount(p, 0))
+		s.insertLines(paramCountZero(p, 0))
 	case 'M':
-		s.deleteLines(paramCount(p, 0))
+		s.deleteLines(paramCountZero(p, 0))
 	case 'P':
-		s.deleteChars(paramCount(p, 0))
+		s.deleteChars(paramCountZero(p, 0))
 	case '@':
-		s.insertChars(paramCount(p, 0))
+		s.insertChars(paramCountZero(p, 0))
 	case 'X':
-		s.eraseChars(paramCount(p, 0))
+		s.eraseChars(paramCountZero(p, 0))
 	case 'S':
 		s.scrollUp(paramCount(p, 0))
 	case 'T':

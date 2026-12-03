@@ -1012,7 +1012,7 @@ func (s *Screen) EraseChars(n int, force bool) { s.eraseCharsForce(n, force) }
 
 func (s *Screen) eraseCharsForce(n int, force bool) {
 	if n < 1 {
-		n = 1
+		return
 	}
 	if n > s.cols-s.cursor.X {
 		n = s.cols - s.cursor.X
