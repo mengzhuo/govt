@@ -441,16 +441,41 @@ func tildeKey(code, mod int) []byte {
 	return []byte(fmt.Sprintf("\x1b[%d;%d~", code, mod))
 }
 
-// EncodePaste returns pasted text, optionally wrapped in bracketed-paste
-// markers.
+// EncodePaste returns sanitized pasted text, optionally wrapped in
+// bracketed-paste markers. Unsafe control bytes become spaces. In
+// unbracketed mode LF is converted to CR so pasted line breaks do not submit
+// the input as Enter.
 func EncodePaste(text string, bracketed bool) []byte {
+	safe := sanitizePaste(text, bracketed)
 	if !bracketed {
-		return []byte(text)
+		return safe
 	}
-	out := make([]byte, 0, len(text)+12)
+	out := make([]byte, 0, len(safe)+12)
 	out = append(out, "\x1b[200~"...)
-	out = append(out, text...)
+	out = append(out, safe...)
 	out = append(out, "\x1b[201~"...)
+	return out
+}
+
+func sanitizePaste(text string, bracketed bool) []byte {
+	out := make([]byte, 0, len(text))
+	for i := 0; i < len(text); i++ {
+		b := text[i]
+		switch {
+		case b == '\t' || b == '\r':
+			out = append(out, b)
+		case b == '\n':
+			if bracketed {
+				out = append(out, b)
+			} else {
+				out = append(out, '\r')
+			}
+		case b < 0x20 || b == 0x7f:
+			out = append(out, ' ')
+		default:
+			out = append(out, b)
+		}
+	}
 	return out
 }
 
