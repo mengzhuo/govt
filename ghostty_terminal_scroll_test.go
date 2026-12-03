@@ -68,3 +68,26 @@ func TestGhosttyTerminalScrollDownColumns(t *testing.T) {
 		t.Fatalf("text = %q", got)
 	}
 }
+
+func TestGhosttyTerminalScrollDownHyperlink(t *testing.T) {
+	term := New(Options{Cols: 5, Rows: 5})
+	term.WriteString("\x1b]8;;http://example.com\x1b\\ABC\x1b]8;;\x1b\\")
+	term.WriteString("\r\nDEF\r\nGHI\x1b[2;2H\x1b[T")
+	if got := ghosttyScreenText(term, true); got != "\nABC\nDEF\nGHI" {
+		t.Fatalf("text = %q", got)
+	}
+	for x := 0; x < 3; x++ {
+		if term.Cell(x, 1).Link == 0 {
+			t.Fatalf("link missing at %d", x)
+		}
+	}
+}
+
+func TestGhosttyTerminalScrollDownOutside(t *testing.T) {
+	term := New(Options{Cols: 5, Rows: 5})
+	term.WriteString("ABC\r\nDEF\r\nGHI")
+	term.WriteString("\x1b[3;4r\x1b[2;2H\x1b[T")
+	if got := ghosttyScreenText(term, true); got != "ABC\nDEF\n\nGHI" {
+		t.Fatalf("text = %q", got)
+	}
+}
