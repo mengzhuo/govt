@@ -671,6 +671,7 @@ func (t *Terminal) Print(r rune) {
 		autowrap: t.decMode(7),
 		insert:   t.ansiMode(4),
 		link:     t.activeLink,
+		grapheme: t.decMode(2027),
 	})
 }
 
@@ -685,6 +686,7 @@ func (t *Terminal) PrintASCII(data []byte) {
 		autowrap: t.decMode(7),
 		insert:   t.ansiMode(4),
 		link:     t.activeLink,
+		grapheme: t.decMode(2027),
 	}
 	if opt.insert || s.ss != 0 || s.extendNext || s.lastRI || s.charsets[s.gl] != CharsetASCII {
 		for _, b := range data {

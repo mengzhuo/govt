@@ -21,6 +21,7 @@ type printOptions struct {
 	autowrap bool
 	insert   bool
 	link     uint32
+	grapheme bool
 }
 
 // Screen is one terminal screen: a grid of cells, a cursor, scrollback and
@@ -420,6 +421,9 @@ func (s *Screen) print(r rune, opt printOptions) {
 	}
 
 	w := runeWidth(r)
+	if r == 0xFE0F && opt.grapheme && s.widenLast() {
+		return
+	}
 	if w == 0 {
 		s.combine(r)
 		if r == 0x200d {
@@ -570,6 +574,36 @@ func (s *Screen) combine(r rune) {
 	if c := s.lastCellPtr(); c != nil {
 		c.Combining = append(c.Combining, r)
 	}
+}
+
+// widenLast upgrades the preceding narrow cell to a wide cell when VS16
+// requests emoji presentation.
+func (s *Screen) widenLast() bool {
+	x, y := s.cursor.X-1, s.cursor.Y
+	if s.cursor.PendingWrap {
+		x = s.cursor.X
+	}
+	if x < 0 || y < 0 || y >= s.rows || x >= s.cols {
+		return false
+	}
+	row := &s.lines[y]
+	if row.Cells[x].Wide || row.Cells[x].Cont || row.Cells[x].Rune == 0 {
+		return false
+	}
+	if x+1 > s.right {
+		return false
+	}
+	copy(row.Cells[x+2:s.right+1], row.Cells[x+1:s.right])
+	row.Cells[x+1] = Cell{Style: s.pen, Cont: true}
+	row.Cells[x].Wide = true
+	row.Cells[x].Combining = append(row.Cells[x].Combining, 0xFE0F)
+	s.cursor.X = x + 2
+	s.cursor.PendingWrap = false
+	if s.cursor.X >= s.cols {
+		s.cursor.X = s.cols - 1
+		s.cursor.PendingWrap = true
+	}
+	return true
 }
 
 func isEmojiModifier(r rune) bool { return r >= 0x1f3fb && r <= 0x1f3ff }

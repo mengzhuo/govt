@@ -449,6 +449,7 @@ func (t *Terminal) repeatLast(n int) {
 		autowrap: t.decMode(7),
 		insert:   t.ansiMode(4),
 		link:     t.activeLink,
+		grapheme: t.decMode(2027),
 	}
 	for i := 0; i < n && i < 65535; i++ {
 		t.screen.print(t.screen.lastRune, opt)
