@@ -1,0 +1,25 @@
+package govt
+
+import "testing"
+
+func TestGhosttyScreenScrollAbove(t *testing.T) {
+	term := New(Options{Cols: 10, Rows: 3, MaxScrollback: 10})
+	term.WriteString("1ABCD\r\n2EFGH\r\n3IJKL")
+	term.WriteString("\x1b[2;1H")
+	term.Screen().CursorScrollAbove()
+	if got := ghosttyViewportText(term); got != "2EFGH\n\n3IJKL" {
+		t.Fatalf("text = %q", got)
+	}
+	if got := ghosttyScreenText(term, false); got != "1ABCD\n2EFGH\n\n3IJKL" {
+		t.Fatalf("screen = %q", got)
+	}
+}
+
+func TestGhosttyScreenScrollAboveBottom(t *testing.T) {
+	term := New(Options{Cols: 10, Rows: 3, MaxScrollback: 10})
+	term.WriteString("1ABCD\r\n2EFGH\r\n3IJKL")
+	term.Screen().CursorScrollAbove()
+	if got := ghosttyViewportText(term); got != "2EFGH\n3IJKL" {
+		t.Fatalf("text = %q", got)
+	}
+}
