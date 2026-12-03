@@ -1,4 +1,4 @@
-package vt
+package govt
 
 // Attr is a bitset of text attributes.
 type Attr uint16

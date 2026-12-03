@@ -4,6 +4,15 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+### Added
+
+- Integration packages: input, selection, render, search, session, pty, testkit.
+- Core history accessors, Revision, logical RowID, default cursor configuration,
+  and a terminal viewport API.
+- Shared govt/mode state, read-only history/snapshot interfaces, and coalesced
+  asynchronous session redraw dispatch.
+- Windows ConPTY transport and AVX2 cell-style fill.
+
 ## [0.1.0] - 2026-12-03
 
 ### Added
@@ -11,9 +20,9 @@ All notable changes to this project are documented here.
 - Pure-Go DEC ANSI parser with UTF-8, C0/C1, CSI, OSC, DCS, SOS, PM, and APC.
 - Terminal screen model with alternate screen, scrollback, margins, reflow,
   graphemes, wide cells, SGR styles, and xterm modes.
-- vt/color palette, parsing, RGBA, fill, and alpha blending helpers.
+- govt/color palette, parsing, RGBA, fill, and alpha blending helpers.
 - amd64 AVX2/SSE2, arm64 NEON, and optional arm64 SVE kernels with runtime
   dispatch and pure-Go fallbacks.
 - riscv64 word-at-a-time ASCII scan and RGBA fill.
-- vtplay demo command with plain, ANSI, and HTML output.
+- govtplay demo command with plain, ANSI, and HTML output.
 - CI, tests, fuzz target, examples, and benchmarks.

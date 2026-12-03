@@ -1,4 +1,4 @@
-package vt
+package govt
 
 // Charset is a character set that can be designated into G0-G3.
 type Charset uint8

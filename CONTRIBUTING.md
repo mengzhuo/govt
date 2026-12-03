@@ -1,6 +1,6 @@
 # Contributing
 
-Thanks for improving vt. The project is a pure-Go terminal core; changes
+Thanks for improving govt. The project is a pure-Go terminal core; changes
 should keep the public API small, documented, and dependency-free.
 
 ## Development setup
@@ -26,8 +26,11 @@ workspace; it is optional for normal use.
 
 - Parser, terminal state, and screen are separate layers. Keep protocol
   handling out of the renderer-facing screen API.
+- The root govt package must not import peripheral packages. input must not
+  import govt (only govt/mode), pty must not import govt, and session must not import
+  pty; keep the dependency graph one-way.
 - SIMD kernels live behind build tags and must have a pure-Go fallback.
-- Keep assembly under internal/ascii or the color package; the root vt package
+- Keep assembly under internal/ascii or the color package; the root govt package
   stays pure Go.
 - Test assembly kernels against the scalar implementation at multiple lengths,
   including tails and unaligned offsets.

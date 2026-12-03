@@ -1,9 +1,9 @@
-package vt
+package govt
 
 import (
 	"unsafe"
 
-	"github.com/mengzhuo/vt/internal/ascii"
+	"github.com/mengzhuo/govt/internal/ascii"
 )
 
 // scanASCII returns the number of leading printable ASCII bytes in p[:n].

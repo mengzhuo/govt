@@ -1,7 +1,7 @@
 // Package color provides terminal color values, palettes, parsing and
 // renderer-facing RGBA operations.
 //
-// It is independent of the vt terminal core so renderers and other terminal
+// It is independent of the govt terminal core so renderers and other terminal
 // libraries can use it directly.
 package color
 

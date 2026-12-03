@@ -1,4 +1,4 @@
-package vt
+package govt
 
 import "fmt"
 
@@ -74,7 +74,7 @@ func (t *Terminal) CSI(p *CSIParams, intermediates []byte, final byte) {
 			return
 		}
 		if priv == '>' {
-			t.respond("\x1bP>|vt " + Version + "\x1b\\")
+			t.respond("\x1bP>|govt " + Version + "\x1b\\")
 			return
 		}
 		return

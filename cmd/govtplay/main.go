@@ -1,10 +1,10 @@
-// Command vtplay feeds terminal output through the vt emulator and prints
+// Command govtplay feeds terminal output through the govt emulator and prints
 // the resulting screen as plain text, ANSI, or an HTML snapshot.
 //
 // Usage:
 //
-//	vtplay [flags] [file]
-//	cat session.log | vtplay -cols 120 -rows 40
+//	govtplay [flags] [file]
+//	cat session.log | govtplay -cols 120 -rows 40
 package main
 
 import (
@@ -15,17 +15,17 @@ import (
 	"os"
 	"strings"
 
-	"github.com/mengzhuo/vt"
+	"github.com/mengzhuo/govt"
 )
 
 func main() {
 	os.Exit(run(os.Args[1:], os.Stdin, os.Stdout, os.Stderr))
 }
 
-// run executes vtplay and returns a process exit code. It is separated from
+// run executes govtplay and returns a process exit code. It is separated from
 // main so the command can be tested without spawning a process.
 func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
-	fs := flag.NewFlagSet("vtplay", flag.ContinueOnError)
+	fs := flag.NewFlagSet("govtplay", flag.ContinueOnError)
 	fs.SetOutput(stderr)
 	var (
 		cols       = fs.Int("cols", 80, "screen width in cells")
@@ -37,7 +37,7 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 		stats      = fs.Bool("stats", true, "print screen statistics to stderr")
 	)
 	fs.Usage = func() {
-		fmt.Fprintln(stderr, "usage: vtplay [flags] [file]")
+		fmt.Fprintln(stderr, "usage: govtplay [flags] [file]")
 		fs.PrintDefaults()
 	}
 	if err := fs.Parse(args); err != nil {
@@ -54,24 +54,24 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 		data, err = io.ReadAll(stdin)
 	}
 	if err != nil {
-		fmt.Fprintln(stderr, "vtplay:", err)
+		fmt.Fprintln(stderr, "govtplay:", err)
 		return 1
 	}
 
-	term := vt.New(vt.Options{
+	term := govt.New(govt.Options{
 		Cols:          *cols,
 		Rows:          *rows,
 		MaxScrollback: *scrollback,
 	})
 	if _, err := term.Write(data); err != nil {
-		fmt.Fprintln(stderr, "vtplay:", err)
+		fmt.Fprintln(stderr, "govtplay:", err)
 		return 1
 	}
 
 	switch {
 	case *htmlOut != "":
 		if err := writeHTML(term, *htmlOut, *history); err != nil {
-			fmt.Fprintln(stderr, "vtplay:", err)
+			fmt.Fprintln(stderr, "govtplay:", err)
 			return 1
 		}
 	case *ansiOut:
@@ -94,19 +94,19 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	return 0
 }
 
-func renderHistory(w io.Writer, term *vt.Terminal) {
+func renderHistory(w io.Writer, term *govt.Terminal) {
 	s := term.Screen()
 	for i := 0; i < s.HistoryLen(); i++ {
 		fmt.Fprintln(w, s.HistoryLine(i))
 	}
 }
 
-func renderANSI(w io.Writer, term *vt.Terminal) {
+func renderANSI(w io.Writer, term *govt.Terminal) {
 	s := term.Screen()
 	var b strings.Builder
 	b.WriteString("\x1b[2J\x1b[H")
 	for y := 0; y < s.Rows(); y++ {
-		var current vt.Style
+		var current govt.Style
 		for x := 0; x < s.Cols(); x++ {
 			c := s.Cell(x, y)
 			if c.Cont {
@@ -127,12 +127,12 @@ func renderANSI(w io.Writer, term *vt.Terminal) {
 	fmt.Fprint(w, b.String())
 }
 
-func writeHTML(term *vt.Terminal, path string, includeHistory bool) error {
+func writeHTML(term *govt.Terminal, path string, includeHistory bool) error {
 	s := term.Screen()
 	cursor := term.Cursor()
 	title := term.Title()
 	if title == "" {
-		title = "vtplay snapshot"
+		title = "govtplay snapshot"
 	}
 
 	var b strings.Builder
@@ -142,29 +142,29 @@ func writeHTML(term *vt.Terminal, path string, includeHistory bool) error {
 	b.WriteString("</title><style>")
 	b.WriteString("body{margin:16px;background:#101014;color:#e5e5e5;")
 	b.WriteString("font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}")
-	b.WriteString(".vt{white-space:pre;line-height:1.25;font-size:14px}")
+	b.WriteString(".govt{white-space:pre;line-height:1.25;font-size:14px}")
 	b.WriteString(".row{white-space:pre}")
 	b.WriteString(".cursor{outline:1px solid #c8c8c8;outline-offset:-1px}")
 	b.WriteString(".hist{opacity:.8;border-bottom:1px solid #333;margin-bottom:10px;padding-bottom:10px}")
-	b.WriteString("</style></head><body><div class=\"vt\">\n")
+	b.WriteString("</style></head><body><div class=\"govt\">\n")
 
 	if includeHistory && s.ScrollbackLen() > 0 {
 		b.WriteString("<div class=\"hist\">\n")
 		for y := 0; y < s.ScrollbackLen(); y++ {
 			row := y
-			writeHTMLRow(&b, term, s.Cols(), func(x int) vt.Cell { return s.ScrollbackCell(row, x) }, -1, vt.Cursor{})
+			writeHTMLRow(&b, term, s.Cols(), func(x int) govt.Cell { return s.ScrollbackCell(row, x) }, -1, govt.Cursor{})
 		}
 		b.WriteString("</div>\n")
 	}
 	for y := 0; y < s.Rows(); y++ {
 		row := y
-		writeHTMLRow(&b, term, s.Cols(), func(x int) vt.Cell { return s.Cell(x, row) }, y, cursor)
+		writeHTMLRow(&b, term, s.Cols(), func(x int) govt.Cell { return s.Cell(x, row) }, y, cursor)
 	}
 	b.WriteString("</div></body></html>\n")
 	return os.WriteFile(path, []byte(b.String()), 0o644)
 }
 
-func writeHTMLRow(b *strings.Builder, term *vt.Terminal, cols int, cell func(int) vt.Cell, y int, cursor vt.Cursor) {
+func writeHTMLRow(b *strings.Builder, term *govt.Terminal, cols int, cell func(int) govt.Cell, y int, cursor govt.Cursor) {
 	b.WriteString("<div class=\"row\">")
 	for x := 0; x < cols; x++ {
 		c := cell(x)
@@ -188,13 +188,13 @@ func writeHTMLRow(b *strings.Builder, term *vt.Terminal, cols int, cell func(int
 	b.WriteString("</div>\n")
 }
 
-func cellCSS(term *vt.Terminal, st vt.Style) string {
+func cellCSS(term *govt.Terminal, st govt.Style) string {
 	fg := colorCSS(term, st.FG, false)
 	bg := colorCSS(term, st.BG, true)
-	if st.Attrs&vt.AttrReverse != 0 {
+	if st.Attrs&govt.AttrReverse != 0 {
 		fg, bg = bg, fg
 	}
-	if st.Attrs&vt.AttrConceal != 0 {
+	if st.Attrs&govt.AttrConceal != 0 {
 		fg = bg
 	}
 
@@ -203,20 +203,20 @@ func cellCSS(term *vt.Terminal, st vt.Style) string {
 	b.WriteString(fg)
 	b.WriteString(";background:")
 	b.WriteString(bg)
-	if st.Attrs&vt.AttrBold != 0 {
+	if st.Attrs&govt.AttrBold != 0 {
 		b.WriteString(";font-weight:700")
 	}
-	if st.Attrs&vt.AttrFaint != 0 {
+	if st.Attrs&govt.AttrFaint != 0 {
 		b.WriteString(";opacity:.65")
 	}
-	if st.Attrs&vt.AttrItalic != 0 {
+	if st.Attrs&govt.AttrItalic != 0 {
 		b.WriteString(";font-style:italic")
 	}
 	var deco []string
-	if st.Underline() != vt.UnderlineNone {
+	if st.Underline() != govt.UnderlineNone {
 		deco = append(deco, "underline")
 	}
-	if st.Attrs&vt.AttrStrike != 0 {
+	if st.Attrs&govt.AttrStrike != 0 {
 		deco = append(deco, "line-through")
 	}
 	if len(deco) > 0 {
@@ -226,7 +226,7 @@ func cellCSS(term *vt.Terminal, st vt.Style) string {
 	return b.String()
 }
 
-func colorCSS(term *vt.Terminal, c vt.Color, background bool) string {
+func colorCSS(term *govt.Terminal, c govt.Color, background bool) string {
 	if c.IsDefault() {
 		if background {
 			c = term.DefaultBackground()

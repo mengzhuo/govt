@@ -1,7 +1,8 @@
-package vt
+package govt
 
 // reflowLine is one logical line (a run of wrapped rows) during resize.
 type reflowLine struct {
+	id        uint64
 	cells     []Cell
 	hasCursor bool
 	cursorOff int
@@ -35,6 +36,9 @@ func (s *Screen) resizeReflow(cols, rows int) {
 	var lines []reflowLine
 	cur := newReflowLine()
 	for i, r := range all {
+		if cur.id == 0 {
+			cur.id = r.ID
+		}
 		if i == cursorAbs {
 			cur.hasCursor = true
 			cur.cursorOff = len(cur.cells) + s.cursor.X
@@ -78,7 +82,7 @@ func (s *Screen) resizeReflow(cols, rows int) {
 			trim = len(cells)
 		}
 
-		rr, cp, tp := rewrapLogicalLine(cells[:trim], cols, ln.hasCursor, ln.cursorOff, ln.hasTop, ln.topOff)
+		rr, cp, tp := rewrapLogicalLine(cells[:trim], cols, ln.hasCursor, ln.cursorOff, ln.hasTop, ln.topOff, ln.id)
 		base := len(rowsAll)
 		if cp.ok {
 			cp.row += base
@@ -152,7 +156,7 @@ func (s *Screen) resizeReflow(cols, rows int) {
 
 // rewrapLogicalLine re-wraps one logical line at cols and maps the cursor and
 // top offsets into the new rows.
-func rewrapLogicalLine(cells []Cell, cols int, hasCursor bool, cursorOff int, hasTop bool, topOff int) ([]Row, reflowPos, reflowPos) {
+func rewrapLogicalLine(cells []Cell, cols int, hasCursor bool, cursorOff int, hasTop bool, topOff int, id uint64) ([]Row, reflowPos, reflowPos) {
 	var (
 		rows []Row
 		row  = blankRowOf(cols, Style{})
@@ -212,6 +216,13 @@ func rewrapLogicalLine(cells []Cell, cols int, hasCursor bool, cursorOff int, ha
 	}
 	for i := 0; i < len(rows)-1; i++ {
 		rows[i].Wrapped = true
+	}
+	lineID := id
+	if lineID == 0 {
+		lineID = newRowID()
+	}
+	for i := range rows {
+		rows[i].ID = lineID
 	}
 	return rows, cp, tp
 }

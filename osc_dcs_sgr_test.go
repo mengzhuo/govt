@@ -1,4 +1,4 @@
-package vt
+package govt
 
 import (
 	"strings"
@@ -234,7 +234,7 @@ func TestDCSDECRQSSVariants(t *testing.T) {
 func TestDCSXTGETTCAP(t *testing.T) {
 	term := newTest(4, 2)
 	feedTerm(term, "\x1bP+q544e\x1b\\")
-	if got := string(term.TakeResponses()); !strings.Contains(got, "544e=7674") {
+	if got := string(term.TakeResponses()); !strings.Contains(got, "544e=676f7674") {
 		t.Fatalf("TN = %q", got)
 	}
 	feedTerm(term, "\x1bP+q5a5a\x1b\\")

@@ -12,3 +12,6 @@ coverage.out
 # Local scratch
 probe/
 _ref/
+
+*.test.exe
+coverage.out

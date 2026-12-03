@@ -1,0 +1,110 @@
+package render
+
+import (
+	"testing"
+
+	"github.com/mengzhuo/govt"
+)
+
+func TestCaptureAndDirty(t *testing.T) {
+	term := govt.New(govt.Options{Cols: 10, Rows: 3})
+	term.WriteString("hello\r\nworld")
+	f := Capture(term)
+	if f.Revision != term.Revision() || f.Cols != 10 || f.Height != 3 {
+		t.Fatalf("frame = %+v", f)
+	}
+	if f.Rows[0].Text() != "hello" || f.Rows[1].Text() != "world" {
+		t.Fatalf("rows = %q %q", f.Rows[0].Text(), f.Rows[1].Text())
+	}
+	if !f.Dirty[0] || !f.Dirty[2] {
+		t.Fatalf("dirty = %v", f.Dirty)
+	}
+	if f.Cell(0, 0).Rune != 'h' {
+		t.Fatalf("cell = %+v", f.Cell(0, 0))
+	}
+	f.Rows[0].Cells[0].Rune = 'X'
+	if term.Screen().Cell(0, 0).Rune != 'h' {
+		t.Fatal("frame mutated terminal")
+	}
+
+	tr := &Tracker{}
+	first := tr.Capture(term)
+	second := tr.Capture(term)
+	if second.Dirty[0] || second.Dirty[1] {
+		t.Fatalf("unchanged dirty = %v", second.Dirty)
+	}
+	term.WriteString("\r\nx")
+	third := tr.Capture(term)
+	if !third.Dirty[2] {
+		t.Fatalf("changed dirty = %v", third.Dirty)
+	}
+	if first.Rows[1].Text() != "world" {
+		t.Fatal("first frame changed")
+	}
+}
+
+func TestDiffAndRowBranches(t *testing.T) {
+	term := govt.New(govt.Options{Cols: 5, Rows: 1})
+	term.WriteString("ab")
+	f := Capture(term)
+	if got := (Row{}).Text(); got != "" {
+		t.Fatalf("empty row = %q", got)
+	}
+	if got := (Row{Cells: []govt.Cell{{Rune: 'a'}, {Cont: true}, {Rune: 0}, {Rune: 'b', Combining: []rune{0x301}}}}).Text(); got != "a b\u0301" {
+		t.Fatalf("row text = %q", got)
+	}
+	if got := (Row{Cells: []govt.Cell{{Rune: 'a'}}}).Cell(3); got.Rune != 0 {
+		t.Fatalf("row cell = %+v", got)
+	}
+	if got := f.Cell(0, 2); got.Rune != 0 {
+		t.Fatalf("frame cell = %+v", got)
+	}
+	if got := Diff(nil, f); !got.Dirty[0] {
+		t.Fatalf("nil diff = %v", got.Dirty)
+	}
+	prev := f
+	f2 := f
+	f2.Cols = 4
+	if got := Diff(&prev, f2); !got.Dirty[0] {
+		t.Fatalf("dimension diff = %v", got.Dirty)
+	}
+	f2 = cloneFrame(f)
+	f2.Rows[0].Cells[0].Style.Attrs |= govt.AttrBold
+	if got := Diff(&prev, f2); !got.Dirty[0] {
+		t.Fatalf("style diff = %v", got.Dirty)
+	}
+	f2 = cloneFrame(f)
+	f2.Rows[0].Cells[0].Combining = []rune{0x301}
+	if got := Diff(&prev, f2); !got.Dirty[0] {
+		t.Fatalf("combining diff = %v", got.Dirty)
+	}
+	f2 = cloneFrame(f)
+	f2.Rows[0].Cells[0].Link = 2
+	if got := Diff(&prev, f2); !got.Dirty[0] {
+		t.Fatalf("link diff = %v", got.Dirty)
+	}
+	if got := Capture(nil); got.Rows != nil {
+		t.Fatalf("nil capture = %+v", got)
+	}
+}
+
+func cloneFrame(f Frame) Frame {
+	f.Rows = append([]Row(nil), f.Rows...)
+	for i := range f.Rows {
+		f.Rows[i].Cells = append([]govt.Cell(nil), f.Rows[i].Cells...)
+	}
+	return f
+}
+
+func TestCaptureScrolledViewport(t *testing.T) {
+	term := govt.New(govt.Options{Cols: 10, Rows: 2, MaxScrollback: 10})
+	term.WriteString("a\r\nb\r\nc\r\nd")
+	term.ScrollBy(1)
+	f := Capture(term)
+	if f.Viewport.Offset != 1 {
+		t.Fatalf("viewport = %+v", f.Viewport)
+	}
+	if len(f.Rows) != 2 || f.Rows[0].Text() == "" {
+		t.Fatalf("rows = %+v", f.Rows)
+	}
+}

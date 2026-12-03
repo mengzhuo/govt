@@ -1,4 +1,4 @@
-package vt
+package govt
 
 import (
 	"strings"
@@ -240,7 +240,7 @@ func TestLeftRightMargins(t *testing.T) {
 func TestXTVERSION(t *testing.T) {
 	term := newTest(4, 2)
 	feedTerm(term, "\x1b[>0q")
-	if got := string(term.TakeResponses()); !strings.Contains(got, "vt") {
+	if got := string(term.TakeResponses()); !strings.Contains(got, "govt") {
 		t.Fatalf("response = %q", got)
 	}
 }
@@ -248,7 +248,7 @@ func TestXTVERSION(t *testing.T) {
 func TestXTGETTCAP(t *testing.T) {
 	term := newTest(4, 2)
 	feedTerm(term, "\x1bP+q544e\x1b\\")
-	if got := string(term.TakeResponses()); !strings.Contains(got, "7674") {
+	if got := string(term.TakeResponses()); !strings.Contains(got, "676f7674") {
 		t.Fatalf("response = %q", got)
 	}
 }

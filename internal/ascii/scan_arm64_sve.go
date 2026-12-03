@@ -2,7 +2,7 @@
 
 package ascii
 
-import "github.com/mengzhuo/vt/internal/cpu"
+import "github.com/mengzhuo/govt/internal/cpu"
 
 func scan(b []byte) int {
 	if cpu.HasSVE {

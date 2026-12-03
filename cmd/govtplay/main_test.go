@@ -7,12 +7,12 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/mengzhuo/vt"
+	"github.com/mengzhuo/govt"
 )
 
-func demoTerm(t *testing.T) *vt.Terminal {
+func demoTerm(t *testing.T) *govt.Terminal {
 	t.Helper()
-	term := vt.New(vt.Options{Cols: 10, Rows: 3, MaxScrollback: 10})
+	term := govt.New(govt.Options{Cols: 10, Rows: 3, MaxScrollback: 10})
 	if _, err := term.WriteString("\x1b]2;Demo\x07\x1b[1;31mR\x1b[0m 你\r\nline2\r\nline3\r\nline4"); err != nil {
 		t.Fatal(err)
 	}
@@ -99,7 +99,7 @@ func TestRunErrors(t *testing.T) {
 		t.Fatalf("bad flag code = %d", code)
 	}
 	errOut.Reset()
-	if code := run([]string{"missing-file-for-vtplay"}, strings.NewReader(""), &out, &errOut); code != 1 {
+	if code := run([]string{"missing-file-for-govtplay"}, strings.NewReader(""), &out, &errOut); code != 1 {
 		t.Fatalf("missing file code = %d", code)
 	}
 }
@@ -120,29 +120,29 @@ func TestRenderHelpers(t *testing.T) {
 
 func TestCellCSSAndColorCSS(t *testing.T) {
 	term := demoTerm(t)
-	st := vt.Style{
-		FG:    vt.PaletteColor(1),
-		BG:    vt.RGBColor(2, 3, 4),
-		Attrs: vt.AttrBold | vt.AttrFaint | vt.AttrItalic | vt.AttrStrike,
+	st := govt.Style{
+		FG:    govt.PaletteColor(1),
+		BG:    govt.RGBColor(2, 3, 4),
+		Attrs: govt.AttrBold | govt.AttrFaint | govt.AttrItalic | govt.AttrStrike,
 	}
-	st.SetUnderline(vt.UnderlineSingle)
+	st.SetUnderline(govt.UnderlineSingle)
 	css := cellCSS(term, st)
 	for _, want := range []string{"font-weight:700", "opacity:.65", "font-style:italic", "text-decoration:underline line-through"} {
 		if !strings.Contains(css, want) {
 			t.Fatalf("css missing %q: %q", want, css)
 		}
 	}
-	rev := cellCSS(term, vt.Style{Attrs: vt.AttrReverse | vt.AttrConceal})
+	rev := cellCSS(term, govt.Style{Attrs: govt.AttrReverse | govt.AttrConceal})
 	if !strings.Contains(rev, "color:") {
 		t.Fatalf("reverse css = %q", rev)
 	}
-	if got := colorCSS(term, vt.ColorDefault, false); !strings.HasPrefix(got, "#") {
+	if got := colorCSS(term, govt.ColorDefault, false); !strings.HasPrefix(got, "#") {
 		t.Fatalf("default fg = %q", got)
 	}
-	if got := colorCSS(term, vt.ColorDefault, true); !strings.HasPrefix(got, "#") {
+	if got := colorCSS(term, govt.ColorDefault, true); !strings.HasPrefix(got, "#") {
 		t.Fatalf("default bg = %q", got)
 	}
-	if got := colorCSS(term, vt.PaletteColor(200), false); !strings.HasPrefix(got, "#") {
+	if got := colorCSS(term, govt.PaletteColor(200), false); !strings.HasPrefix(got, "#") {
 		t.Fatalf("palette = %q", got)
 	}
 }

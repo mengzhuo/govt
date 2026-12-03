@@ -2,7 +2,7 @@
 
 package color
 
-import "github.com/mengzhuo/vt/internal/cpu"
+import "github.com/mengzhuo/govt/internal/cpu"
 
 // fillImpl uses SVE when available, otherwise NEON for the head.
 func fillImpl(dst []RGBA, c RGBA) {

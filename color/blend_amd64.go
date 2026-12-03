@@ -2,7 +2,7 @@
 
 package color
 
-import "github.com/mengzhuo/vt/internal/cpu"
+import "github.com/mengzhuo/govt/internal/cpu"
 
 // fillImpl uses AVX2 when available, otherwise SSE2, with a Go loop for the
 // tail.

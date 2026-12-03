@@ -1,6 +1,6 @@
-package vt
+package govt
 
-import "github.com/mengzhuo/vt/color"
+import "github.com/mengzhuo/govt/color"
 
 // Color is a terminal color: default, a 256-color palette index, or 24-bit
 // RGB. The zero value is ColorDefault.

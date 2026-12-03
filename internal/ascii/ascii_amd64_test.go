@@ -6,7 +6,7 @@ import (
 	"bytes"
 	"testing"
 
-	"github.com/mengzhuo/vt/internal/cpu"
+	"github.com/mengzhuo/govt/internal/cpu"
 )
 
 func refScan(b []byte) int {

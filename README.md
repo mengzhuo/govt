@@ -1,13 +1,13 @@
-# vt — pure-Go VT terminal core
+# govt — pure-Go VT terminal core
 
-[![CI](https://github.com/mengzhuo/vt/actions/workflows/ci.yml/badge.svg)](https://github.com/mengzhuo/vt/actions/workflows/ci.yml)
-[![Go Reference](https://pkg.go.dev/badge/github.com/mengzhuo/vt.svg)](https://pkg.go.dev/github.com/mengzhuo/vt)
-[![codecov](https://codecov.io/gh/mengzhuo/vt/graph/badge.svg)](https://app.codecov.io/gh/mengzhuo/vt)
+[![CI](https://github.com/mengzhuo/govt/actions/workflows/ci.yml/badge.svg)](https://github.com/mengzhuo/govt/actions/workflows/ci.yml)
+[![Go Reference](https://pkg.go.dev/badge/github.com/mengzhuo/govt.svg)](https://pkg.go.dev/github.com/mengzhuo/govt)
+[![codecov](https://codecov.io/gh/mengzhuo/govt/graph/badge.svg)](https://app.codecov.io/gh/mengzhuo/govt)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
 **English** | [Chinese](README.zh-CN.md)
 
-vt is an embeddable VT terminal emulator core for terminal libraries and
+govt is an embeddable VT terminal emulator core for terminal libraries and
 renderers. It parses PTY output, maintains screen, scrollback, cursor, style,
 and mode state, and exposes the result as a Cell grid.
 
@@ -26,14 +26,15 @@ not contain or link Ghostty (Zig) code.
   mouse modes, bracketed paste, hyperlinks, clipboard, and terminal queries.
 - Reusable color package: palettes, parsing, RGBA fill, and alpha blending.
 - SIMD acceleration on amd64 and arm64, with pure-Go fallbacks. SVE is
-  opt-in through Go's SIMD experiment.
+  opt-in through Go's SIMD experiment; amd64 also has AVX2 cell-style fills.
+- Windows ConPTY support in pty/windows; Unix PTY remains a backend boundary.
 - Assembly stays in subpackages (internal/ascii, color, internal/cpu); the root
   package is pure Go.
 
 ## Install
 
 ~~~sh
-go get github.com/mengzhuo/vt@latest
+go get github.com/mengzhuo/govt@latest
 ~~~
 
 Go 1.27 or newer is required.
@@ -46,26 +47,69 @@ package main
 import (
 	"fmt"
 
-	"github.com/mengzhuo/vt"
+	"github.com/mengzhuo/govt"
 )
 
 func main() {
-	term := vt.New(vt.Options{Cols: 80, Rows: 24, MaxScrollback: 2000})
+	term := govt.New(govt.Options{Cols: 80, Rows: 24, MaxScrollback: 2000})
 	_, _ = term.WriteString("hello \x1b[1;31mworld\x1b[0m\r\n")
 	fmt.Println(term.Screen().Line(0))
 }
 ~~~
 
-See the [API documentation](https://pkg.go.dev/github.com/mengzhuo/vt) and
+See the [API documentation](https://pkg.go.dev/github.com/mengzhuo/govt) and
 [examples](example_test.go) for more.
 
 ## Packages
 
 | Package | Purpose |
 | --- | --- |
-| github.com/mengzhuo/vt | Parser, terminal state, screen model, styles and modes |
-| github.com/mengzhuo/vt/color | Palette, color parsing, RGBA and blending helpers |
-| github.com/mengzhuo/vt/cmd/vtplay | Demo: render captured terminal output as text, ANSI or HTML |
+| github.com/mengzhuo/govt | Parser, terminal state, screen model, styles and modes |
+| github.com/mengzhuo/govt/mode | Read-only mode state shared by the core and input encoders |
+| github.com/mengzhuo/govt/input | Keyboard, paste, focus and mouse input encoding |
+| github.com/mengzhuo/govt/selection | Cell, word and line selection with text extraction |
+| github.com/mengzhuo/govt/render | Immutable frame snapshots, viewport rows and dirty tracking |
+| github.com/mengzhuo/govt/search | Text search over frames and terminal history |
+| github.com/mengzhuo/govt/session | Terminal locking, coalesced async redraw, snapshots and callbacks |
+| github.com/mengzhuo/govt/pty | Resizable PTY transport interface (independent of the govt core) |
+| github.com/mengzhuo/govt/pty/windows | Windows ConPTY implementation |
+| github.com/mengzhuo/govt/testkit | Reusable byte fixtures and test assertions |
+| github.com/mengzhuo/govt/color | Palette, color parsing, RGBA and blending helpers |
+| github.com/mengzhuo/govt/cmd/govtplay | Demo: render captured terminal output as text, ANSI or HTML |
+
+## Core APIs
+
+Integrations can read history, detect stale snapshots and manage the viewport
+without touching private fields:
+
+~~~go
+term.HistoryLen()
+term.HistoryCell(row, col)
+term.HistoryRow(row)
+term.Revision()
+term.RowID(row)
+term.SetDefaultCursor(govt.CursorBar, false)
+
+term.ScrollBy(3)
+term.ScrollToRow(0)
+term.ScrollToBottom()
+term.AtBottom()
+~~~
+
+`RowID` identifies a logical line and survives scrolling and reflow;
+wrapped rows share the same ID.
+
+`pty` defines the transport boundary. `pty/windows` implements ConPTY;
+`pty/unix` remains a first-version backend boundary and returns
+`pty.ErrUnsupported` until a host implements it.
+
+## Package boundaries
+
+The root package owns parser and terminal state only. `mode` is a small
+shared state package. `input` depends only on `mode`; `selection`, `render`,
+`search` and `session` depend on govt; `search` also builds on `render`.
+`pty` has no dependency on the govt core, and `session` has no pty dependency. Host applications
+assemble these packages themselves.
 
 ## Platform support
 
@@ -93,6 +137,8 @@ Representative amd64 results on a Xeon Gold 6240:
 | ASCII scan | about 36 GB/s (AVX2) |
 | Parser ASCII | about 31 GB/s (AVX2) |
 | color.Fill | about 63 GB/s (AVX2) |
+| Cell style fill | about 35.7 GB/s (AVX2), scalar about 17.9 GB/s |
+| Terminal text (120x40) | about 82 MB/s |
 | color.BlendOver | about 17.5 GB/s (AVX2) |
 
 Run the benchmarks locally:
@@ -114,7 +160,8 @@ go vet ./...
 go test -run '^$' -fuzz=FuzzTerminal -fuzztime=30s
 ~~~
 
-Current coverage is about 90% of statements. See
+Current coverage is about 91% of statements. Windows CI also runs ConPTY
+round-trip and resize tests when ConPTY is available. See
 [.github/workflows/ci.yml](.github/workflows/ci.yml).
 
 ## Contributing

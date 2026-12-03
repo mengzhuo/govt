@@ -1,3 +1,3 @@
-module github.com/mengzhuo/vt
+module github.com/mengzhuo/govt
 
 go 1.27

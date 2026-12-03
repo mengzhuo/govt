@@ -1,4 +1,4 @@
-package vt
+package govt
 
 // MaxParams is the maximum number of parameters the parser retains for one
 // CSI or DCS sequence. Extra parameters are dropped.

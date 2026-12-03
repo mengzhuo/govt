@@ -1,4 +1,10 @@
-package vt
+package govt
+
+import (
+	"unsafe"
+
+	"github.com/mengzhuo/govt/internal/cellfill"
+)
 
 // Row is one line of the screen grid.
 type Row struct {
@@ -6,6 +12,9 @@ type Row struct {
 	// Wrapped is true when this row continues on the next row because the
 	// text was wrapped by the terminal.
 	Wrapped bool
+	// ID identifies the logical line this row belongs to. It survives
+	// scrolling and reflow; wrapped physical rows share the same ID.
+	ID uint64
 }
 
 type printOptions struct {
@@ -44,6 +53,9 @@ type Screen struct {
 	lastRune   rune
 	extendNext bool // the cluster ends with ZWJ; join the next rune
 	lastRI     bool // the previous base rune was a regional indicator
+
+	defaultCursorStyle CursorStyle
+	defaultCursorBlink bool
 }
 
 func newScreen(cols, rows, maxScrollback int) *Screen {
@@ -54,9 +66,11 @@ func newScreen(cols, rows, maxScrollback int) *Screen {
 		rows = 1
 	}
 	s := &Screen{
-		cols:          cols,
-		rows:          rows,
-		maxScrollback: maxScrollback,
+		cols:               cols,
+		rows:               rows,
+		maxScrollback:      maxScrollback,
+		defaultCursorStyle: CursorBlock,
+		defaultCursorBlink: true,
 	}
 	s.reset()
 	return s
@@ -70,7 +84,7 @@ func (s *Screen) reset() {
 	}
 	s.scrollback = nil
 	s.spare = nil
-	s.cursor = Cursor{Style: CursorBlock, Blink: true, Visible: true}
+	s.cursor = Cursor{Style: s.defaultCursorStyle, Blink: s.defaultCursorBlink, Visible: true}
 	s.pen = Style{}
 	s.saved = savedCursor{}
 	s.top, s.bottom = 0, s.rows-1
@@ -204,7 +218,7 @@ func (s *Screen) blankRow(style Style) Row {
 		cells = make([]Cell, s.cols)
 	}
 	fillCellStyle(cells, style)
-	return Row{Cells: cells}
+	return Row{Cells: cells, ID: newRowID()}
 }
 
 // clearRow reuses r's storage for a blank row.
@@ -214,12 +228,22 @@ func (s *Screen) clearRow(r Row, style Style) Row {
 	}
 	fillCellStyle(r.Cells, style)
 	r.Wrapped = false
+	if r.ID == 0 {
+		r.ID = newRowID()
+	}
 	return r
 }
 
 func fillCellStyle(cells []Cell, style Style) {
+	if len(cells) == 0 {
+		return
+	}
 	if style == (Style{}) {
 		clear(cells)
+		return
+	}
+	tmpl := Cell{Style: style}
+	if cellfill.Fill(unsafe.Pointer(&cells[0]), len(cells), unsafe.Sizeof(Cell{}), unsafe.Pointer(&tmpl)) {
 		return
 	}
 	for i := range cells {
@@ -270,10 +294,17 @@ func (s *Screen) carriageReturn() {
 func (s *Screen) lineFeed() {
 	s.breakCluster()
 	s.cursor.PendingWrap = false
+	lineID := uint64(0)
+	if s.cursor.Y >= 0 && s.cursor.Y < len(s.lines) && s.lines[s.cursor.Y].Wrapped {
+		lineID = s.lines[s.cursor.Y].ID
+	}
 	if s.cursor.Y == s.bottom {
 		s.scrollUp(1)
 	} else if s.cursor.Y < s.rows-1 {
 		s.cursor.Y++
+	}
+	if lineID != 0 && s.cursor.Y >= 0 && s.cursor.Y < len(s.lines) {
+		s.lines[s.cursor.Y].ID = lineID
 	}
 }
 
@@ -466,7 +497,7 @@ func (s *Screen) lastCellPtr() *Cell {
 func (s *Screen) printASCII(data []byte, opt printOptions) {
 	s.extendNext = false
 	s.lastRI = false
-	for _, b := range data {
+	for len(data) > 0 {
 		if s.cursor.PendingWrap && opt.autowrap {
 			s.lines[s.cursor.Y].Wrapped = true
 			s.cursor.X = 0
@@ -475,12 +506,43 @@ func (s *Screen) printASCII(data []byte, opt printOptions) {
 		}
 		x, y := s.cursor.X, s.cursor.Y
 		row := &s.lines[y]
+
+		// Fast path: write a whole row segment at once when no wide cell can
+		// be overwritten and no pending wrap is active.
+		n := len(data)
+		if rem := s.cols - x; n > rem {
+			n = rem
+		}
+		safe := n > 0
+		for i := 0; safe && i < n; i++ {
+			c := row.Cells[x+i]
+			if c.Wide || c.Cont {
+				safe = false
+			}
+		}
+		if safe {
+			style, link := s.pen, opt.link
+			for i := 0; i < n; i++ {
+				row.Cells[x+i] = Cell{Rune: rune(data[i]), Style: style, Link: link}
+			}
+			s.cursor.X += n
+			s.lastRune = rune(data[n-1])
+			data = data[n:]
+			if s.cursor.X >= s.cols {
+				s.cursor.X = s.cols - 1
+				s.cursor.PendingWrap = opt.autowrap
+			}
+			continue
+		}
+
+		b := data[0]
 		if c := row.Cells[x]; c.Wide || c.Cont {
 			s.clearWideAt(x, y)
 			row = &s.lines[y]
 		}
 		row.Cells[x] = Cell{Rune: rune(b), Style: s.pen, Link: opt.link}
 		s.lastRune = rune(b)
+		data = data[1:]
 		s.cursor.X++
 		if s.cursor.X >= s.cols {
 			s.cursor.X = s.cols - 1
@@ -947,11 +1009,11 @@ func resizeRow(r Row, cols int) Row {
 	if n == cols && n > 0 && cells[n-1].Wide {
 		cells[n-1] = Cell{Style: cells[n-1].Style}
 	}
-	return Row{Cells: cells, Wrapped: r.Wrapped}
+	return Row{Cells: cells, Wrapped: r.Wrapped, ID: r.ID}
 }
 
 func blankRowOf(cols int, style Style) Row {
 	cells := make([]Cell, cols)
 	fillCellStyle(cells, style)
-	return Row{Cells: cells}
+	return Row{Cells: cells, ID: newRowID()}
 }

@@ -1,4 +1,4 @@
-package vt
+package govt
 
 import (
 	"encoding/hex"
@@ -83,7 +83,7 @@ func (t *Terminal) xtgettcap(payload string) {
 		return
 	}
 	caps := map[string]string{
-		"TN":  "vt",
+		"TN":  "govt",
 		"Co":  "256",
 		"RGB": "8/8/8",
 	}

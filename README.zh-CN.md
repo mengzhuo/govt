@@ -1,13 +1,13 @@
-# vt — 纯 Go 的 VT 终端内核
+# govt — 纯 Go 的 VT 终端内核
 
-[![CI](https://github.com/mengzhuo/vt/actions/workflows/ci.yml/badge.svg)](https://github.com/mengzhuo/vt/actions/workflows/ci.yml)
-[![Go Reference](https://pkg.go.dev/badge/github.com/mengzhuo/vt.svg)](https://pkg.go.dev/github.com/mengzhuo/vt)
-[![codecov](https://codecov.io/gh/mengzhuo/vt/graph/badge.svg)](https://app.codecov.io/gh/mengzhuo/vt)
+[![CI](https://github.com/mengzhuo/govt/actions/workflows/ci.yml/badge.svg)](https://github.com/mengzhuo/govt/actions/workflows/ci.yml)
+[![Go Reference](https://pkg.go.dev/badge/github.com/mengzhuo/govt.svg)](https://pkg.go.dev/github.com/mengzhuo/govt)
+[![codecov](https://codecov.io/gh/mengzhuo/govt/graph/badge.svg)](https://app.codecov.io/gh/mengzhuo/govt)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
 [English](README.md) | **简体中文**
 
-vt 是一个可嵌入的 VT 终端仿真内核，面向终端库和渲染器。它解析 PTY 输出，
+govt 是一个可嵌入的 VT 终端仿真内核，面向终端库和渲染器。它解析 PTY 输出，
 维护屏幕、滚动区、光标、样式和模式状态，并以 Cell 网格暴露结果。
 
 本项目是 DEC/xterm 行为模型的独立实现，不包含、也不链接 Ghostty（Zig）代码。
@@ -21,13 +21,14 @@ vt 是一个可嵌入的 VT 终端仿真内核，面向终端库和渲染器。�
 - 协议覆盖：CSI、OSC、DCS、SOS、PM、APC、C0/C1、UTF-8、SGR、鼠标模式、
   bracketed paste、超链接、剪贴板、终端查询。
 - 独立 color 子包：调色板、颜色解析、RGBA 填充与 alpha 合成。
-- amd64/arm64 SIMD 加速，并提供纯 Go 回退；SVE 通过 Go SIMD 实验启用。
+- amd64/arm64 SIMD 加速，并提供纯 Go 回退；SVE 通过 Go SIMD 实验启用，amd64 还提供 AVX2 Cell 样式填充。
+- pty/windows 提供 Windows ConPTY；Unix PTY 仍是平台边界。
 - 汇编集中在 internal/ascii、color、internal/cpu 子包，根包保持纯 Go。
 
 ## 安装
 
 ~~~sh
-go get github.com/mengzhuo/vt@latest
+go get github.com/mengzhuo/govt@latest
 ~~~
 
 要求 Go 1.27 或更高版本。
@@ -40,26 +41,65 @@ package main
 import (
 	"fmt"
 
-	"github.com/mengzhuo/vt"
+	"github.com/mengzhuo/govt"
 )
 
 func main() {
-	term := vt.New(vt.Options{Cols: 80, Rows: 24, MaxScrollback: 2000})
+	term := govt.New(govt.Options{Cols: 80, Rows: 24, MaxScrollback: 2000})
 	_, _ = term.WriteString("hello \x1b[1;31mworld\x1b[0m\r\n")
 	fmt.Println(term.Screen().Line(0))
 }
 ~~~
 
-更多内容见 [API 文档](https://pkg.go.dev/github.com/mengzhuo/vt) 和
+更多内容见 [API 文档](https://pkg.go.dev/github.com/mengzhuo/govt) 和
 [示例](example_test.go)。
 
 ## 包结构
 
 | 包 | 用途 |
 | --- | --- |
-| github.com/mengzhuo/vt | Parser、终端状态、屏幕模型、样式与模式 |
-| github.com/mengzhuo/vt/color | 调色板、颜色解析、RGBA 与合成 |
-| github.com/mengzhuo/vt/cmd/vtplay | 演示命令：文本、ANSI、HTML 快照 |
+| github.com/mengzhuo/govt | Parser、终端状态、屏幕模型、样式与模式 |
+| github.com/mengzhuo/govt/mode | 核心与输入编码器共享的只读模式状态 |
+| github.com/mengzhuo/govt/input | 键盘、粘贴、焦点和鼠标输入编码 |
+| github.com/mengzhuo/govt/selection | 单元格/词/行选择与文本提取 |
+| github.com/mengzhuo/govt/render | 不可变帧快照、视口行与 dirty 跟踪 |
+| github.com/mengzhuo/govt/search | 对渲染帧和终端历史做文本搜索 |
+| github.com/mengzhuo/govt/session | 终端加锁、合并异步重绘、快照与回调 |
+| github.com/mengzhuo/govt/pty | 可 resize 的 PTY Transport 接口（不依赖 govt 核心） |
+| github.com/mengzhuo/govt/pty/windows | Windows ConPTY 实现 |
+| github.com/mengzhuo/govt/testkit | 可复用的字节样例和测试断言 |
+| github.com/mengzhuo/govt/color | 调色板、颜色解析、RGBA 与合成 |
+| github.com/mengzhuo/govt/cmd/govtplay | 演示命令：文本、ANSI、HTML 快照 |
+
+## 核心接口
+
+外围包不需要触碰私有字段，即可读取历史、判断快照是否过期并管理视口：
+
+~~~go
+term.HistoryLen()
+term.HistoryCell(row, col)
+term.HistoryRow(row)
+term.Revision()
+term.RowID(row)
+term.SetDefaultCursor(govt.CursorBar, false)
+
+term.ScrollBy(3)
+term.ScrollToRow(0)
+term.ScrollToBottom()
+term.AtBottom()
+~~~
+
+`RowID` 标识逻辑行，滚动和 reflow 后保持不变；同一逻辑行折行后的多个物理行共享该 ID。
+
+`pty` 只定义 Transport 边界；`pty/windows` 已实现 ConPTY，`pty/unix` 仍是
+首版平台占位，在宿主实现前返回 `pty.ErrUnsupported`。
+
+## 包边界
+
+根包只负责解析器和终端状态。`mode` 是共享的小型只读状态包。`input` 只依赖
+`mode`；`selection`、`render`、`search`、`session` 依赖 vt，
+`search` 还依赖 `render`。`pty` 不依赖 govt 核心，`session` 不依赖 pty；
+宿主应用负责组合这些包。
 
 ## 平台支持
 
@@ -87,6 +127,8 @@ Xeon Gold 6240 上的代表性 amd64 结果：
 | ASCII 扫描 | 约 36 GB/s（AVX2） |
 | Parser ASCII | 约 31 GB/s（AVX2） |
 | color.Fill | 约 63 GB/s（AVX2） |
+| Cell 样式填充 | 约 35.7 GB/s（AVX2），标量约 17.9 GB/s |
+| Terminal 文本（120x40） | 约 82 MB/s |
 | color.BlendOver | 约 17.5 GB/s（AVX2） |
 
 本地运行 benchmark：
@@ -108,7 +150,7 @@ go vet ./...
 go test -run '^$' -fuzz=FuzzTerminal -fuzztime=30s
 ~~~
 
-当前语句覆盖率约 90%，CI 配置见
+当前语句覆盖率约 91%；Windows CI 在 ConPTY 可用时还会运行 ConPTY 往返和 resize 测试，CI 配置见
 [.github/workflows/ci.yml](.github/workflows/ci.yml)。
 
 ## 参与贡献

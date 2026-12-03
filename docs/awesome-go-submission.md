@@ -8,10 +8,10 @@ Go Report Card has been sunset and is not part of the requirements.
 
 Category: **Command Line → Advanced Console UIs**
 
-Position alphabetically after `vhs` and before `yacspin`:
+Position alphabetically after `goscaf` and before `huh` in the Advanced Console UIs category:
 
 ~~~md
-- [vt](https://github.com/mengzhuo/vt) - Pure Go VT terminal emulator core with parser, screen model, and scrollback.
+- [govt](https://github.com/mengzhuo/govt) - Pure Go VT terminal emulator core with parser, screen model, and scrollback.
 ~~~
 
 Description is neutral, concise, and ends with a period.
@@ -19,9 +19,9 @@ Description is neutral, concise, and ends with a period.
 ## PR body
 
 ~~~md
-Forge link: https://github.com/mengzhuo/vt
-pkg.go.dev: https://pkg.go.dev/github.com/mengzhuo/vt
-Coverage: https://app.codecov.io/gh/mengzhuo/vt
+Forge link: https://github.com/mengzhuo/govt
+pkg.go.dev: https://pkg.go.dev/github.com/mengzhuo/govt
+Coverage: https://app.codecov.io/gh/mengzhuo/govt
 ~~~
 
 ## Checklist
@@ -41,7 +41,7 @@ release. They cannot be satisfied by files in this checkout alone.
 After the repository is public:
 
 ~~~sh
-git tag -a v0.1.0 -m "vt v0.1.0"
+git tag -a v0.1.0 -m "govt v0.1.0"
 git push origin v0.1.0
 ~~~
 

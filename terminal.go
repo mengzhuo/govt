@@ -1,9 +1,11 @@
-package vt
+package govt
 
 import (
 	"bytes"
 	"io"
 	"strings"
+
+	"github.com/mengzhuo/govt/mode"
 )
 
 // Callbacks are optional notifications from the terminal.
@@ -91,6 +93,9 @@ type Terminal struct {
 
 	promptMark byte
 	titleStack []string
+
+	revision       uint64
+	viewportOffset int
 }
 
 type hyperlink struct {
@@ -123,6 +128,7 @@ func New(opts Options) *Terminal {
 		links:       make(map[uint32]hyperlink),
 		linkKeys:    make(map[string]uint32),
 		cursorColor: RGBColor(0xe5, 0xe5, 0xe5),
+		revision:    1,
 	}
 	t.primary = newScreen(cols, rows, maxSB)
 	t.primary.reflow = !opts.DisableReflow
@@ -137,7 +143,17 @@ func New(opts Options) *Terminal {
 
 // Write feeds terminal output into the emulator.
 func (t *Terminal) Write(p []byte) (int, error) {
+	if len(p) == 0 {
+		return 0, nil
+	}
+	beforeScreen := t.screen
+	beforeLen := t.screen.HistoryLen()
 	t.parser.Write(p)
+	if t.viewportOffset > 0 && t.screen == beforeScreen {
+		t.viewportOffset += t.screen.HistoryLen() - beforeLen
+		t.clampViewport()
+	}
+	t.touch()
 	return len(p), nil
 }
 
@@ -146,6 +162,34 @@ func (t *Terminal) WriteString(s string) (int, error) { return t.Write([]byte(s)
 
 // Size returns the screen size in cells.
 func (t *Terminal) Size() (cols, rows int) { return t.cols, t.rows }
+
+// Revision returns a counter that changes whenever terminal output or visible
+// configuration changes. Snapshots can use it to detect stale state.
+func (t *Terminal) Revision() uint64 { return t.revision }
+
+func (t *Terminal) touch() {
+	t.revision++
+	if t.revision == 0 {
+		t.revision = 1
+	}
+}
+
+// ModeState is the read-only mode subset shared with input encoders.
+type ModeState = mode.State
+
+// ModeState returns the current input-relevant modes.
+func (t *Terminal) ModeState() ModeState {
+	return mode.State{
+		ApplicationCursor: t.ApplicationCursorKeys(),
+		ApplicationKeypad: t.ApplicationKeypad(),
+		BracketedPaste:    t.BracketedPaste(),
+		FocusEvents:       t.FocusEvents(),
+		MouseTracking:     t.MouseTracking(),
+		SGRMouse:          t.SGRMouse(),
+		UTF8Mouse:         t.UTF8Mouse(),
+		AlternateScroll:   t.AlternateScroll(),
+	}
+}
 
 // Screen returns the active screen.
 func (t *Terminal) Screen() *Screen { return t.screen }
@@ -157,16 +201,23 @@ func (t *Terminal) Cell(x, y int) Cell { return t.screen.Cell(x, y) }
 func (t *Terminal) ScrollbackLen() int { return t.screen.ScrollbackLen() }
 
 // SetPalette replaces the 256-color palette.
-func (t *Terminal) SetPalette(p Palette) { t.palette = p }
+func (t *Terminal) SetPalette(p Palette) {
+	t.palette = p
+	t.touch()
+}
 
 // SetDefaultColors sets the default foreground, background and cursor colors.
 func (t *Terminal) SetDefaultColors(fg, bg, cursor Color) {
 	t.defaultFG, t.defaultBG, t.cursorColor = fg, bg, cursor
+	t.touch()
 }
 
 // SetTitle sets the window title programmatically (the host may also receive
 // OSC-driven titles through Callbacks.Title).
-func (t *Terminal) SetTitle(s string) { t.setTitle(s) }
+func (t *Terminal) SetTitle(s string) {
+	t.setTitle(s)
+	t.touch()
+}
 
 // Cursor returns the active cursor state.
 func (t *Terminal) Cursor() Cursor { return t.screen.cursor }
@@ -232,6 +283,8 @@ func (t *Terminal) Resize(cols, rows int) {
 	t.alt.resize(cols, rows)
 	t.cols, t.rows = cols, rows
 	t.resizeTabs()
+	t.clampViewport()
+	t.touch()
 }
 
 // Reset performs a full terminal reset (RIS), preserving the size, palette
@@ -251,6 +304,8 @@ func (t *Terminal) Reset() {
 	t.dcsBuf = t.dcsBuf[:0]
 	t.parser.Reset()
 	t.resp.Reset()
+	t.viewportOffset = 0
+	t.touch()
 }
 
 // softReset implements DECSTR (CSI ! p).
@@ -263,8 +318,8 @@ func (t *Terminal) softReset() {
 	t.screen.gl = 0
 	t.screen.ss = 0
 	t.screen.cursor.Visible = true
-	t.screen.cursor.Blink = true
-	t.screen.cursor.Style = CursorBlock
+	t.screen.cursor.Blink = t.screen.defaultCursorBlink
+	t.screen.cursor.Style = t.screen.defaultCursorStyle
 	t.decModes[6] = false
 	t.decModes[7] = true
 	t.decModes[12] = true
@@ -373,14 +428,14 @@ func (t *Terminal) AlternateScroll() bool { return t.decMode(1007) }
 func (t *Terminal) KeyboardLocked() bool { return t.ansiMode(2) }
 
 // MouseTracking is the active mouse reporting mode.
-type MouseTracking uint8
+type MouseTracking = mode.MouseTracking
 
 const (
-	MouseTrackingOff MouseTracking = iota
-	MouseTrackingX10
-	MouseTrackingButton
-	MouseTrackingDrag
-	MouseTrackingAny
+	MouseTrackingOff    = mode.MouseTrackingOff
+	MouseTrackingX10    = mode.MouseTrackingX10
+	MouseTrackingButton = mode.MouseTrackingButton
+	MouseTrackingDrag   = mode.MouseTrackingDrag
+	MouseTrackingAny    = mode.MouseTrackingAny
 )
 
 // MouseTracking returns the active mouse reporting mode.
@@ -467,6 +522,7 @@ func (t *Terminal) setDECMode(mode int, on bool) {
 }
 
 func (t *Terminal) useAltScreen(on, clear, saveCursor bool) {
+	t.viewportOffset = 0
 	if on {
 		if t.screen == t.alt {
 			if clear {

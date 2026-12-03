@@ -1,0 +1,163 @@
+// Package render builds immutable snapshots of terminal state for a renderer.
+// It does not draw, load fonts, or apply themes.
+package render
+
+import (
+	"strings"
+
+	"github.com/mengzhuo/govt"
+)
+
+// Row is one immutable row in a frame.
+type Row struct {
+	ID      uint64
+	Wrapped bool
+	Cells   []govt.Cell
+}
+
+// Text returns the row text with trailing blanks removed.
+func (r Row) Text() string {
+	last := len(r.Cells) - 1
+	for last >= 0 {
+		c := r.Cells[last]
+		if c.Cont || c.IsBlank() {
+			last--
+			continue
+		}
+		break
+	}
+	var b strings.Builder
+	for i := 0; i <= last; i++ {
+		c := r.Cells[i]
+		if c.Cont {
+			continue
+		}
+		if c.Rune == 0 {
+			b.WriteByte(' ')
+			continue
+		}
+		b.WriteRune(c.Rune)
+		for _, r := range c.Combining {
+			b.WriteRune(r)
+		}
+	}
+	return b.String()
+}
+
+// Cell returns column x, or an empty cell.
+func (r Row) Cell(x int) govt.Cell {
+	if x < 0 || x >= len(r.Cells) {
+		return govt.Cell{}
+	}
+	return r.Cells[x]
+}
+
+// Frame is a stable snapshot of the visible terminal viewport.
+type Frame struct {
+	Revision uint64
+	Cols     int
+	Height   int
+	Viewport govt.Viewport
+	Cursor   govt.Cursor
+	Title    string
+	Rows     []Row
+	Dirty    []bool
+}
+
+// Capture returns a new frame. Every row is marked dirty because Capture has
+// no previous frame to compare against; use Tracker for incremental dirty
+// rows.
+func Capture(t govt.SnapshotSource) Frame {
+	if t == nil {
+		return Frame{}
+	}
+	cols, rows := t.Size()
+	vp := t.Viewport()
+	top := t.HistoryLen() - rows - vp.Offset
+	if top < 0 {
+		top = 0
+	}
+	f := Frame{
+		Revision: t.Revision(),
+		Cols:     cols,
+		Height:   rows,
+		Viewport: vp,
+		Cursor:   t.Cursor(),
+		Title:    t.Title(),
+		Rows:     make([]Row, rows),
+		Dirty:    make([]bool, rows),
+	}
+	for y := 0; y < rows; y++ {
+		rv := t.HistoryRow(top + y)
+		f.Rows[y] = Row{ID: rv.ID, Wrapped: rv.Wrapped, Cells: rv.Cells}
+		f.Dirty[y] = true
+	}
+	return f
+}
+
+// Cell returns the visible cell at (x, y).
+func (f Frame) Cell(x, y int) govt.Cell {
+	if y < 0 || y >= len(f.Rows) {
+		return govt.Cell{}
+	}
+	return f.Rows[y].Cell(x)
+}
+
+// Diff returns next with Dirty rows marked by comparing it with prev. A nil
+// prev marks every row dirty.
+func Diff(prev *Frame, next Frame) Frame {
+	if prev == nil {
+		next.Dirty = make([]bool, len(next.Rows))
+		for i := range next.Dirty {
+			next.Dirty[i] = true
+		}
+		return next
+	}
+	next.Dirty = make([]bool, len(next.Rows))
+	if prev.Cols != next.Cols || prev.Height != next.Height || len(prev.Rows) != len(next.Rows) {
+		for i := range next.Dirty {
+			next.Dirty[i] = true
+		}
+		return next
+	}
+	for i := range next.Rows {
+		if !sameRow(prev.Rows[i], next.Rows[i]) {
+			next.Dirty[i] = true
+		}
+	}
+	return next
+}
+
+// Tracker captures frames and marks rows changed since the previous capture.
+type Tracker struct {
+	prev *Frame
+}
+
+// Capture snapshots t and computes dirty rows relative to the previous call.
+func (tr *Tracker) Capture(t govt.SnapshotSource) Frame {
+	f := Capture(t)
+	f = Diff(tr.prev, f)
+	tr.prev = &f
+	return f
+}
+
+func sameRow(a, b Row) bool {
+	if a.ID != b.ID || a.Wrapped != b.Wrapped || len(a.Cells) != len(b.Cells) {
+		return false
+	}
+	for i := range a.Cells {
+		x, y := a.Cells[i], b.Cells[i]
+		if x.Rune != y.Rune || x.Style != y.Style || x.Link != y.Link || x.Wide != y.Wide || x.Cont != y.Cont {
+			return false
+		}
+		if len(x.Combining) != len(y.Combining) {
+			return false
+		}
+		for j := range x.Combining {
+			if x.Combining[j] != y.Combining[j] {
+				return false
+			}
+		}
+	}
+	return true
+}

@@ -1,6 +1,6 @@
-package vt
+package govt
 
-import "github.com/mengzhuo/vt/color"
+import "github.com/mengzhuo/govt/color"
 
 // Palette is the xterm 256-color palette.
 type Palette = color.Palette

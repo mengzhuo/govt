@@ -3,7 +3,7 @@ package color_test
 import (
 	"fmt"
 
-	"github.com/mengzhuo/vt/color"
+	"github.com/mengzhuo/govt/color"
 )
 
 func ExampleParse() {

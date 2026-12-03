@@ -7,7 +7,7 @@ import (
 	"reflect"
 	"testing"
 
-	"github.com/mengzhuo/vt/internal/cpu"
+	"github.com/mengzhuo/govt/internal/cpu"
 )
 
 func TestColorKernels(t *testing.T) {

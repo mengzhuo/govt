@@ -1,4 +1,4 @@
-package vt
+package govt
 
 // CursorStyle is the shape of the cursor, set by DECSCUSR (CSI Ps SP q).
 type CursorStyle uint8
