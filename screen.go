@@ -18,6 +18,8 @@ type Row struct {
 	// Styled reports that at least one cell was written with a non-default
 	// pen style.
 	Styled bool
+	// Blank reports that the row contains no visible cell content.
+	Blank bool
 	// Prompt records semantic prompt state for this row.
 	Prompt SemanticPromptKind
 }
@@ -244,7 +246,7 @@ func (s *Screen) blankRow(style Style) Row {
 		cells = make([]Cell, s.cols)
 	}
 	fillCellStyle(cells, style)
-	return Row{Cells: cells, ID: newRowID()}
+	return Row{Cells: cells, ID: newRowID(), Blank: true}
 }
 
 // clearRow reuses r's storage for a blank row.
@@ -498,6 +500,7 @@ func (s *Screen) print(r rune, opt printOptions) {
 			// The wide character does not fit on this row. Leave a spacer
 			// head in the final cell, then wrap to the next row.
 			s.lines[s.cursor.Y].Cells[s.cols-1] = Cell{Style: s.pen, Link: opt.link, Cont: true}
+			s.lines[s.cursor.Y].Blank = false
 			s.cursor.X = 0
 			s.cursor.PendingWrap = false
 			s.lines[s.cursor.Y].Wrapped = true
@@ -518,6 +521,7 @@ func (s *Screen) print(r rune, opt printOptions) {
 	}
 
 	cell := Cell{Rune: r, Style: s.pen, Link: opt.link, Wide: w == 2, Semantic: s.cursor.Semantic, Protected: s.cursor.Protected}
+	s.lines[s.cursor.Y].Blank = false
 	if !s.pen.IsDefault() {
 		s.lines[s.cursor.Y].Styled = true
 	}
@@ -598,6 +602,7 @@ func (s *Screen) printASCII(data []byte, opt printOptions) {
 			style, link := s.pen, opt.link
 			for i := 0; i < n; i++ {
 				row.Cells[x+i] = Cell{Rune: rune(data[i]), Style: style, Link: link, Semantic: s.cursor.Semantic, Protected: s.cursor.Protected}
+				row.Blank = false
 			}
 			s.cursor.X += n
 			s.lastRune = rune(data[n-1])
@@ -615,6 +620,7 @@ func (s *Screen) printASCII(data []byte, opt printOptions) {
 			row = &s.lines[y]
 		}
 		row.Cells[x] = Cell{Rune: rune(b), Style: s.pen, Link: opt.link, Semantic: s.cursor.Semantic, Protected: s.cursor.Protected}
+		row.Blank = false
 		s.lastRune = rune(b)
 		data = data[1:]
 		s.cursor.X++
@@ -895,6 +901,7 @@ func (s *Screen) eraseLine(mode int, style Style) {
 	if mode != 1 {
 		s.lines[y].Wrapped = false
 	}
+	s.syncBlank(y)
 	s.cursor.PendingWrap = false
 }
 
@@ -904,17 +911,20 @@ func (s *Screen) eraseDisplay(mode int, style Style) {
 		s.eraseLine(0, style)
 		for y := s.cursor.Y + 1; y < s.rows; y++ {
 			s.clearCellsErase(y, 0, s.cols-1, style)
+			s.syncBlank(y)
 			s.lines[y].Wrapped = false
 		}
 	case 1:
 		for y := 0; y < s.cursor.Y; y++ {
 			s.clearCellsErase(y, 0, s.cols-1, style)
+			s.syncBlank(y)
 			s.lines[y].Wrapped = false
 		}
 		s.eraseLine(1, style)
 	case 2:
 		for y := 0; y < s.rows; y++ {
 			s.clearCellsErase(y, 0, s.cols-1, style)
+			s.syncBlank(y)
 			s.lines[y].Wrapped = false
 		}
 	case 3:
@@ -934,6 +944,7 @@ func (s *Screen) eraseChars(n int) {
 		end++
 	}
 	s.clearCellsErase(s.cursor.Y, s.cursor.X, end, s.eraseStyle())
+	s.syncBlank(s.cursor.Y)
 	s.lines[s.cursor.Y].Wrapped = false
 	s.cursor.PendingWrap = false
 }
@@ -1440,6 +1451,12 @@ func (s *Screen) resize(cols, rows int) {
 	s.saved.Valid = false
 }
 
+func (s *Screen) syncBlank(y int) {
+	if y >= 0 && y < len(s.lines) {
+		s.lines[y].Blank = rowBlank(s.lines[y])
+	}
+}
+
 func rowBlank(r Row) bool {
 	for _, c := range r.Cells {
 		if c.Rune != 0 || c.Wide || c.Cont {
@@ -1463,11 +1480,11 @@ func resizeRow(r Row, cols int) Row {
 	if n == cols && n > 0 && cells[n-1].Wide {
 		cells[n-1] = Cell{Style: cells[n-1].Style}
 	}
-	return Row{Cells: cells, Wrapped: r.Wrapped, ID: r.ID}
+	return Row{Cells: cells, Wrapped: r.Wrapped, ID: r.ID, Blank: rowBlank(Row{Cells: cells})}
 }
 
 func blankRowOf(cols int, style Style) Row {
 	cells := make([]Cell, cols)
 	fillCellStyle(cells, style)
-	return Row{Cells: cells, ID: newRowID()}
+	return Row{Cells: cells, ID: newRowID(), Blank: true}
 }
