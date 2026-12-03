@@ -20,7 +20,6 @@ func CloneWithSelection(term *govt.Terminal, top, bottom int, sel *Selection) (*
 	end := r.End
 	if start.Row < top {
 		start.Row = top
-		start.Col = 0
 	}
 	if end.Row > bottom {
 		end.Row = bottom
@@ -44,5 +43,6 @@ func CloneWithSelection(term *govt.Terminal, top, bottom int, sel *Selection) (*
 	}
 	ns := NewAt(clone, start)
 	ns.ExtendAt(clone, end)
+	ns.rectangle = sel.rectangle
 	return clone, ns
 }
