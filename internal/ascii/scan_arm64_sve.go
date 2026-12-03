@@ -1,15 +1,14 @@
 //go:build arm64 && !purego && goexperiment.simd
 
-package vt
+package ascii
 
 import "github.com/mengzhuo/vt/internal/cpu"
 
-// scanASCII uses SVE when available, otherwise NEON.
-func scanASCII(p *byte, n int) int {
+func scan(b []byte) int {
 	if cpu.HasSVE {
-		return scanASCIISVE(p, n)
+		return scanASCIISVE(&b[0], len(b))
 	}
-	return scanASCIINEON(p, n)
+	return scanASCIINEON(&b[0], len(b))
 }
 
 //go:noescape

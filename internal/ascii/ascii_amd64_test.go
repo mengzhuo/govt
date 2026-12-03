@@ -1,6 +1,6 @@
 //go:build amd64 && !purego
 
-package vt
+package ascii
 
 import (
 	"bytes"
@@ -64,6 +64,7 @@ func BenchmarkScanASCIIAVX2(b *testing.B) {
 		scanASCIIAVX2(&data[0], len(data))
 	}
 }
+
 func TestScanASCIIFallback(t *testing.T) {
 	if !cpu.HasAVX2 {
 		t.Skip("already using fallback")
@@ -73,11 +74,11 @@ func TestScanASCIIFallback(t *testing.T) {
 	defer func() { cpu.HasAVX2 = old }()
 
 	data := bytes.Repeat([]byte("abc"), 40)
-	if got := scanASCII(&data[0], len(data)); got != len(data) {
+	if got := Scan(data); got != len(data) {
 		t.Fatalf("fallback scan = %d", got)
 	}
 	data[19] = 0x1b
-	if got := scanASCII(&data[0], len(data)); got != 19 {
+	if got := Scan(data); got != 19 {
 		t.Fatalf("fallback stop = %d", got)
 	}
 }

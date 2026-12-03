@@ -27,6 +27,8 @@ workspace; it is optional for normal use.
 - Parser, terminal state, and screen are separate layers. Keep protocol
   handling out of the renderer-facing screen API.
 - SIMD kernels live behind build tags and must have a pure-Go fallback.
+- Keep assembly under internal/ascii or the color package; the root vt package
+  stays pure Go.
 - Test assembly kernels against the scalar implementation at multiple lengths,
   including tails and unaligned offsets.
 - Run GOEXPERIMENT=simd GOOS=linux GOARCH=arm64 go build ./... when changing

@@ -1,4 +1,4 @@
-package vt
+package ascii
 
 import "unsafe"
 

@@ -72,6 +72,9 @@ jobs:
   coverage:
     name: Coverage
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-go@v5
@@ -86,6 +89,11 @@ jobs:
           name: coverage
           path: coverage.out
           if-no-files-found: error
+      - uses: codecov/codecov-action@v5
+        with:
+          files: ./coverage.out
+          use_oidc: true
+          fail_ci_if_error: false
 
   cross:
     name: Cross builds
