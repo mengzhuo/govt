@@ -190,8 +190,12 @@ func (t *Terminal) CSI(p *CSIParams, intermediates []byte, final byte) {
 	case 'D':
 		n := paramCount(p, 0)
 		x := s.cursor.X - n
-		if x < 0 {
-			x = 0
+		limit := 0
+		if s.cursor.X >= s.left {
+			limit = s.left
+		}
+		if x < limit {
+			x = limit
 		}
 		s.setCursor(x, s.cursor.Y)
 	case 'E':

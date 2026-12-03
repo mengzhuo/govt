@@ -697,7 +697,11 @@ func (t *Terminal) Execute(b byte) {
 		}
 	case 0x08: // BS
 		s.cursor.PendingWrap = false
-		if s.cursor.X > 0 {
+		limit := 0
+		if s.cursor.X >= s.left {
+			limit = s.left
+		}
+		if s.cursor.X > limit {
 			s.cursor.X--
 		}
 	case 0x09: // HT
