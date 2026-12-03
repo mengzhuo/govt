@@ -656,7 +656,7 @@ func (s *Screen) narrowLast() bool {
 		x--
 	}
 	c := row.Cells[x]
-	if c.Cont || c.Rune == 0 || !isEmojiPresentationBase(c.Rune) {
+	if c.Cont || c.Rune == 0 || !isVS15Base(c.Rune) {
 		return false
 	}
 	c.Combining = append(c.Combining, 0xFE0E)
@@ -679,6 +679,10 @@ func (s *Screen) narrowLast() bool {
 
 func isEmojiPresentationBase(r rune) bool {
 	return r >= 0x1f000 || (r >= 0x2300 && r <= 0x27bf)
+}
+
+func isVS15Base(r rune) bool {
+	return r >= 0x2300 && r <= 0x27bf
 }
 
 func isEmojiModifier(r rune) bool { return r >= 0x1f3fb && r <= 0x1f3ff }
