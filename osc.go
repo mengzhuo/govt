@@ -61,9 +61,22 @@ func (t *Terminal) OSC(data []byte) {
 		t.cursorColor = RGBColor(0xe5, 0xe5, 0xe5)
 	case 133:
 		if len(payload) > 0 {
-			switch payload[0] {
+			mark := payload[0]
+			switch mark {
 			case 'A', 'B', 'C', 'D':
-				t.promptMark = payload[0]
+				t.promptMark = mark
+			}
+			opts := ""
+			if i := strings.IndexByte(payload, ';'); i >= 0 {
+				opts = payload[i+1:]
+			}
+			switch mark {
+			case 'A':
+				t.SemanticPromptOptions(SemanticFreshLineNewPrompt, opts)
+			case 'B':
+				t.SemanticPromptOptions(SemanticEndPromptStartInput, opts)
+			case 'C':
+				t.SemanticPromptOptions(SemanticEndInputStartOutput, opts)
 			}
 		}
 	case 777:

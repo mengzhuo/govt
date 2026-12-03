@@ -29,9 +29,14 @@ func (t *Terminal) SemanticPrompt(action SemanticAction) {
 		}
 	case SemanticEndPromptStartInput:
 		s.cursor.Semantic = SemanticInput
-	case SemanticEndPromptStartInputEOL, SemanticEndInputStartOutput:
+	case SemanticEndPromptStartInputEOL:
 		s.cursor.Semantic = SemanticOutput
 		s.lines[s.cursor.Y].Prompt = SemanticPromptNone
+	case SemanticEndInputStartOutput:
+		s.cursor.Semantic = SemanticOutput
+		if s.cursor.X == 0 {
+			s.lines[s.cursor.Y].Prompt = SemanticPromptNone
+		}
 	}
 }
 
