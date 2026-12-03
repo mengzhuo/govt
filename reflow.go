@@ -4,6 +4,7 @@ package govt
 type reflowLine struct {
 	id        uint64
 	cells     []Cell
+	prompt    SemanticPromptKind
 	hasCursor bool
 	cursorOff int
 	hasTop    bool
@@ -70,6 +71,7 @@ func (s *Screen) resizeReflow(cols, rows int) {
 	for i, r := range all {
 		if cur.id == 0 {
 			cur.id = r.ID
+			cur.prompt = r.Prompt
 		}
 		if i == cursorAbs {
 			cur.hasCursor = true
@@ -115,6 +117,9 @@ func (s *Screen) resizeReflow(cols, rows int) {
 		}
 
 		rr, cp, tp := rewrapLogicalLine(cells[:trim], cols, ln.hasCursor, ln.cursorOff, ln.hasTop, ln.topOff, ln.id)
+		if len(rr) > 0 {
+			rr[0].Prompt = ln.prompt
+		}
 		base := len(rowsAll)
 		if cp.ok {
 			cp.row += base
