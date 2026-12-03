@@ -79,6 +79,8 @@ type Screen struct {
 
 	// protectedMode is ProtectedOff, ProtectedISO or ProtectedDEC.
 	protectedMode ProtectedMode
+	// promptClick is true when semantic prompt click-to-move is enabled.
+	promptClick bool
 
 	lastRune   rune
 	extendNext bool // the cluster ends with ZWJ; join the next rune
@@ -108,6 +110,7 @@ func newScreen(cols, rows, maxScrollback int) *Screen {
 
 // reset restores the screen to an empty initial state.
 func (s *Screen) reset() {
+	s.promptClick = true
 	s.lines = make([]Row, s.rows)
 	for i := range s.lines {
 		s.lines[i] = s.blankRow(Style{})

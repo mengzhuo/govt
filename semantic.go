@@ -34,6 +34,9 @@ func (t *Terminal) SemanticPrompt(action SemanticAction) {
 	}
 }
 
+// SetPromptClickEnabled toggles semantic prompt click-to-move.
+func (t *Terminal) SetPromptClickEnabled(v bool) { t.screen.promptClick = v }
+
 // SetProtectedMode sets the DECSCA protection mode and cursor state.
 func (t *Terminal) SetProtectedMode(m ProtectedMode) { t.screen.setProtectedMode(m) }
 
@@ -77,10 +80,39 @@ type PromptMove struct {
 // a click at (x,y). It only acts when the cursor is in input mode.
 func (t *Terminal) PromptClickMove(x, y int) PromptMove {
 	s := t.screen
-	if s.cursor.Semantic != SemanticInput || y != s.cursor.Y {
+	if !s.promptClick || s.cursor.Semantic != SemanticInput || y < s.cursor.Y {
 		return PromptMove{}
 	}
-	if x == s.cursor.X || x < 0 || x >= s.cols {
+	if x < 0 || x >= s.cols {
+		return PromptMove{}
+	}
+	if y > s.cursor.Y {
+		n := 0
+		for cx := s.cursor.X + 1; cx < s.cols; cx++ {
+			if s.lines[s.cursor.Y].Cells[cx].Semantic == SemanticInput {
+				n++
+			}
+		}
+		for yy := s.cursor.Y; yy < y; yy++ {
+			if !s.lines[yy].Wrapped {
+				return PromptMove{}
+			}
+			if yy+1 < y {
+				for cx := 0; cx < s.cols; cx++ {
+					if s.lines[yy+1].Cells[cx].Semantic == SemanticInput {
+						n++
+					}
+				}
+			}
+		}
+		for cx := 0; cx <= x; cx++ {
+			if s.lines[y].Cells[cx].Semantic == SemanticInput {
+				n++
+			}
+		}
+		return PromptMove{Right: n}
+	}
+	if x == s.cursor.X {
 		return PromptMove{}
 	}
 	if x > s.cursor.X {
