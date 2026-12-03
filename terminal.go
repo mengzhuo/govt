@@ -791,6 +791,9 @@ func (t *Terminal) ESC(intermediates []byte, final byte) {
 
 func (t *Terminal) decAlign() {
 	s := t.screen
+	s.setMargins(0, s.rows-1)
+	s.setLeftRightMargins(0, s.cols-1)
+	t.decModes[6] = false
 	for y := 0; y < s.rows; y++ {
 		for x := 0; x < s.cols; x++ {
 			s.lines[y].Cells[x] = Cell{Rune: 'E', Style: s.pen}
