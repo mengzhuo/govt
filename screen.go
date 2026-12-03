@@ -864,6 +864,60 @@ func (s *Screen) ScrollClear() {
 	s.cursor.PendingWrap = false
 }
 
+// BackIndex moves the cursor left. At the left margin it shifts the
+// scrolling region's columns right, inserting a blank column.
+func (s *Screen) BackIndex() {
+	s.cursor.PendingWrap = false
+	if s.cursor.X > s.left {
+		s.cursor.X--
+		return
+	}
+	if s.cursor.X < s.left {
+		if s.cursor.X > 0 {
+			s.cursor.X--
+		}
+		return
+	}
+	s.insertColumn(s.left, s.right)
+}
+
+// ForwardIndex moves the cursor right. At the right margin it shifts the
+// scrolling region's columns left, deleting the leftmost column.
+func (s *Screen) ForwardIndex() {
+	s.cursor.PendingWrap = false
+	if s.cursor.X < s.right {
+		if s.cursor.X < s.cols-1 {
+			s.cursor.X++
+		}
+		return
+	}
+	if s.cursor.X > s.right {
+		if s.cursor.X < s.cols-1 {
+			s.cursor.X++
+		}
+		return
+	}
+	s.deleteColumn(s.left, s.right)
+}
+
+func (s *Screen) insertColumn(left, right int) {
+	for y := s.top; y <= s.bottom && y < s.rows; y++ {
+		row := &s.lines[y]
+		copy(row.Cells[left+1:right+1], row.Cells[left:right])
+		row.Cells[left] = Cell{Style: s.eraseStyle()}
+		s.normalizeRow(y)
+	}
+}
+
+func (s *Screen) deleteColumn(left, right int) {
+	for y := s.top; y <= s.bottom && y < s.rows; y++ {
+		row := &s.lines[y]
+		copy(row.Cells[left:right], row.Cells[left+1:right+1])
+		row.Cells[right] = Cell{Style: s.eraseStyle()}
+		s.normalizeRow(y)
+	}
+}
+
 // CursorScrollRegionUp scrolls rows top..bottom up one row, leaving the
 // cursor in place on the new blank bottom row. Rows below bottom are
 // unchanged and nothing enters scrollback.

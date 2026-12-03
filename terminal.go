@@ -767,6 +767,10 @@ func (t *Terminal) ESC(intermediates []byte, final byte) {
 		t.decModes[66] = true
 	case '>':
 		t.decModes[66] = false
+	case '6':
+		s.BackIndex()
+	case '9':
+		s.ForwardIndex()
 	case 'D':
 		s.index()
 	case 'E':
