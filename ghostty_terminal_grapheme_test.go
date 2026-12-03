@@ -60,9 +60,8 @@ func TestGhosttyTerminalInvalidVS16(t *testing.T) {
 
 // Ghostty: "Terminal: VS15 to make narrow character"
 func TestGhosttyTerminalVS15Narrow(t *testing.T) {
-	t.Skip("VS15 narrowing of wide emoji is not implemented")
 	term := New(Options{Cols: 5, Rows: 5})
-	term.WriteString("⌚\uFE0E")
+	term.WriteString("\x1b[?2027h⌚\uFE0E")
 	if got := ghosttyScreenText(term, false); got != "⌚︎" {
 		t.Fatalf("text = %q", got)
 	}
