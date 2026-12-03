@@ -4,7 +4,7 @@ import "testing"
 
 func TestGhosttyScreenPromptClickMoveBasic(t *testing.T) {
 	term := New(Options{Cols: 20, Rows: 5})
-	term.SemanticPrompt(SemanticPromptStartAction)
+	term.SemanticPrompt(SemanticFreshLineNewPrompt)
 	term.WriteString("> ")
 	term.SemanticPrompt(SemanticEndPromptStartInput)
 	term.WriteString("hello")
@@ -16,7 +16,7 @@ func TestGhosttyScreenPromptClickMoveBasic(t *testing.T) {
 
 func TestGhosttyScreenPromptClickMoveNotInput(t *testing.T) {
 	term := New(Options{Cols: 20, Rows: 5})
-	term.SemanticPrompt(SemanticPromptStartAction)
+	term.SemanticPrompt(SemanticFreshLineNewPrompt)
 	term.WriteString("> ")
 	term.SemanticPrompt(SemanticEndPromptStartInput)
 	term.WriteString("hello")
@@ -29,7 +29,7 @@ func TestGhosttyScreenPromptClickMoveNotInput(t *testing.T) {
 
 func TestGhosttyScreenPromptClickMoveSkipNonInput(t *testing.T) {
 	term := New(Options{Cols: 20, Rows: 5})
-	term.SemanticPrompt(SemanticPromptStartAction)
+	term.SemanticPrompt(SemanticFreshLineNewPrompt)
 	term.WriteString("> ")
 	term.SemanticPrompt(SemanticEndPromptStartInput)
 	term.WriteString("h")
@@ -45,7 +45,7 @@ func TestGhosttyScreenPromptClickMoveSkipNonInput(t *testing.T) {
 
 func TestGhosttyScreenPromptClickMoveLeft(t *testing.T) {
 	term := New(Options{Cols: 20, Rows: 5})
-	term.SemanticPrompt(SemanticPromptStartAction)
+	term.SemanticPrompt(SemanticFreshLineNewPrompt)
 	term.WriteString("> ")
 	term.SemanticPrompt(SemanticEndPromptStartInput)
 	term.WriteString("hello")
@@ -57,7 +57,7 @@ func TestGhosttyScreenPromptClickMoveLeft(t *testing.T) {
 
 func TestGhosttyScreenPromptClickSamePosition(t *testing.T) {
 	term := New(Options{Cols: 20, Rows: 5})
-	term.SemanticPrompt(SemanticPromptStartAction)
+	term.SemanticPrompt(SemanticFreshLineNewPrompt)
 	term.WriteString("> ")
 	term.SemanticPrompt(SemanticEndPromptStartInput)
 	term.WriteString("hello")
@@ -70,7 +70,7 @@ func TestGhosttyScreenPromptClickSamePosition(t *testing.T) {
 func TestGhosttyScreenPromptClickDisabled(t *testing.T) {
 	term := New(Options{Cols: 20, Rows: 5})
 	term.SetPromptClickEnabled(false)
-	term.SemanticPrompt(SemanticPromptStartAction)
+	term.SemanticPrompt(SemanticFreshLineNewPrompt)
 	term.WriteString("> ")
 	term.SemanticPrompt(SemanticEndPromptStartInput)
 	term.WriteString("hello")
@@ -86,7 +86,7 @@ func TestGhosttyScreenPromptClickDisabled(t *testing.T) {
 
 func TestGhosttyScreenPromptClickSoftWrap(t *testing.T) {
 	term := New(Options{Cols: 10, Rows: 5})
-	term.SemanticPrompt(SemanticPromptStartAction)
+	term.SemanticPrompt(SemanticFreshLineNewPrompt)
 	term.WriteString("> ")
 	term.SemanticPrompt(SemanticEndPromptStartInput)
 	term.WriteString("abcdefghij")
@@ -98,7 +98,7 @@ func TestGhosttyScreenPromptClickSoftWrap(t *testing.T) {
 
 func TestGhosttyScreenPromptClickHardWrap(t *testing.T) {
 	term := New(Options{Cols: 10, Rows: 5})
-	term.SemanticPrompt(SemanticPromptStartAction)
+	term.SemanticPrompt(SemanticFreshLineNewPrompt)
 	term.WriteString("> ")
 	term.SemanticPrompt(SemanticEndPromptStartInput)
 	term.WriteString("hello\r\nworld")
@@ -110,7 +110,7 @@ func TestGhosttyScreenPromptClickHardWrap(t *testing.T) {
 
 func TestGhosttyScreenPromptClickRightSameLine(t *testing.T) {
 	term := New(Options{Cols: 20, Rows: 5})
-	term.SemanticPrompt(SemanticPromptStartAction)
+	term.SemanticPrompt(SemanticFreshLineNewPrompt)
 	term.WriteString("> ")
 	term.SemanticPrompt(SemanticEndPromptStartInput)
 	term.WriteString("hello")
@@ -122,7 +122,7 @@ func TestGhosttyScreenPromptClickRightSameLine(t *testing.T) {
 
 func TestGhosttyScreenPromptClickRightAtEnd(t *testing.T) {
 	term := New(Options{Cols: 20, Rows: 5})
-	term.SemanticPrompt(SemanticPromptStartAction)
+	term.SemanticPrompt(SemanticFreshLineNewPrompt)
 	term.WriteString("> ")
 	term.SemanticPrompt(SemanticEndPromptStartInput)
 	term.WriteString("hello")
@@ -133,7 +133,7 @@ func TestGhosttyScreenPromptClickRightAtEnd(t *testing.T) {
 
 func TestGhosttyScreenPromptClickRightLower(t *testing.T) {
 	term := New(Options{Cols: 20, Rows: 5})
-	term.SemanticPrompt(SemanticPromptStartAction)
+	term.SemanticPrompt(SemanticFreshLineNewPrompt)
 	term.WriteString("> ")
 	term.SemanticPrompt(SemanticEndPromptStartInput)
 	term.WriteString("hello")
@@ -145,7 +145,7 @@ func TestGhosttyScreenPromptClickRightLower(t *testing.T) {
 
 func TestGhosttyScreenPromptClickRightLowerEnd(t *testing.T) {
 	term := New(Options{Cols: 20, Rows: 5})
-	term.SemanticPrompt(SemanticPromptStartAction)
+	term.SemanticPrompt(SemanticFreshLineNewPrompt)
 	term.WriteString("> ")
 	term.SemanticPrompt(SemanticEndPromptStartInput)
 	term.WriteString("hello")
@@ -156,7 +156,7 @@ func TestGhosttyScreenPromptClickRightLowerEnd(t *testing.T) {
 
 func TestGhosttyScreenPromptClickRightLastChar(t *testing.T) {
 	term := New(Options{Cols: 20, Rows: 5})
-	term.SemanticPrompt(SemanticPromptStartAction)
+	term.SemanticPrompt(SemanticFreshLineNewPrompt)
 	term.WriteString("> ")
 	term.SemanticPrompt(SemanticEndPromptStartInput)
 	term.WriteString("hello")
@@ -168,7 +168,7 @@ func TestGhosttyScreenPromptClickRightLastChar(t *testing.T) {
 
 func TestGhosttyScreenPromptClickLeftSkip(t *testing.T) {
 	term := New(Options{Cols: 20, Rows: 5})
-	term.SemanticPrompt(SemanticPromptStartAction)
+	term.SemanticPrompt(SemanticFreshLineNewPrompt)
 	term.WriteString("> ")
 	term.SemanticPrompt(SemanticEndPromptStartInput)
 	term.WriteString("h")
@@ -184,7 +184,7 @@ func TestGhosttyScreenPromptClickLeftSkip(t *testing.T) {
 
 func TestGhosttyScreenPromptClickLeftSoftWrap(t *testing.T) {
 	term := New(Options{Cols: 10, Rows: 5})
-	term.SemanticPrompt(SemanticPromptStartAction)
+	term.SemanticPrompt(SemanticFreshLineNewPrompt)
 	term.WriteString("> ")
 	term.SemanticPrompt(SemanticEndPromptStartInput)
 	term.WriteString("abcdefghij")
@@ -196,12 +196,31 @@ func TestGhosttyScreenPromptClickLeftSoftWrap(t *testing.T) {
 
 func TestGhosttyScreenPromptClickLeftHardWrap(t *testing.T) {
 	term := New(Options{Cols: 20, Rows: 5})
-	term.SemanticPrompt(SemanticPromptStartAction)
+	term.SemanticPrompt(SemanticFreshLineNewPrompt)
 	term.WriteString("> ")
 	term.SemanticPrompt(SemanticEndPromptStartInput)
 	term.WriteString("hello\r\nworld")
 	term.WriteString("\x1b[2;5H")
 	if m := term.PromptClickMove(2, 0); m != (PromptMove{Left: 4}) {
 		t.Fatalf("move = %+v", m)
+	}
+}
+
+func TestGhosttyScreenPromptClickNonContinuation(t *testing.T) {
+	term := New(Options{Cols: 20, Rows: 5})
+	term.SemanticPrompt(SemanticFreshLineNewPrompt)
+	term.WriteString("> ")
+	term.SemanticPrompt(SemanticEndPromptStartInput)
+	term.WriteString("hello\r\n")
+	term.SemanticPrompt(SemanticPromptStartAction)
+	term.SemanticPrompt(SemanticEndPromptStartInput)
+	term.WriteString("world\r\n")
+	term.SemanticPrompt(SemanticFreshLineNewPrompt)
+	term.WriteString("> ")
+	term.SemanticPrompt(SemanticEndPromptStartInput)
+	term.WriteString("again")
+	term.WriteString("\x1b[2;1H")
+	if m := term.PromptClickMove(2, 2); m != (PromptMove{Right: 5}) {
+		t.Fatalf("move = %+v prompt=%v wrapped=%v cursor=%+v", m, term.RowPrompt(2), term.Screen().lines[1].Wrapped, term.Cursor())
 	}
 }
