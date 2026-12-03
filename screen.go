@@ -1245,6 +1245,30 @@ func (s *Screen) CursorScrollRegionUp(bottom int) {
 	s.lines[bottom] = s.blankRow(s.eraseStyle())
 }
 
+// CursorScrollAbove scrolls the active area at and above the cursor by one
+// row, leaving rows below the cursor in place.
+func (s *Screen) CursorScrollAbove() {
+	if s.cursor.Y == s.rows-1 {
+		s.scrollUp(1)
+		return
+	}
+	if s.maxScrollback > 0 {
+		s.pushScrollback(s.lines[0])
+	}
+	copy(s.lines[0:], s.lines[1:])
+	s.lines[s.rows-1] = s.blankRow(s.eraseStyle())
+	s.cursor.Y--
+	if s.cursor.Y < 0 {
+		s.cursor.Y = 0
+	}
+	at := s.cursor.Y + 1
+	if at >= s.rows {
+		return
+	}
+	copy(s.lines[at+1:], s.lines[at:s.rows-1])
+	s.lines[at] = s.blankRow(s.eraseStyle())
+}
+
 // scrollUp scrolls the scrolling region up by n rows, adding blank rows at
 // the bottom and pushing rows into scrollback when the region is the whole
 // screen.
