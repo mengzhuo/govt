@@ -1347,6 +1347,7 @@ func (s *Screen) selectGL(slot int) {
 // rows are dropped from the top as needed to keep the cursor visible; those
 // rows are pushed to scrollback when possible.
 func (s *Screen) resize(cols, rows int) {
+	oldCols := s.cols
 	if cols < 1 {
 		cols = 1
 	}
@@ -1414,6 +1415,10 @@ func (s *Screen) resize(cols, rows int) {
 	}
 
 	s.cols, s.rows = cols, rows
+	if s.cursor.PendingWrap && cols > oldCols {
+		s.cursor.X++
+		s.cursor.PendingWrap = false
+	}
 	s.top, s.bottom = 0, rows-1
 	s.left, s.right = 0, cols-1
 	s.cursor.Y += pull - dropTop
