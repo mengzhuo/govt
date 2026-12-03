@@ -406,7 +406,7 @@ func (s *Screen) print(r rune, opt printOptions) {
 	// Grapheme clustering: ZWJ joins the next rune into the current cell,
 	// regional indicators pair into flags, and emoji modifiers extend the
 	// preceding emoji.
-	if s.extendNext {
+	if s.extendNext && opt.grapheme {
 		if r == 0x200d {
 			s.combine(r)
 			return
@@ -457,7 +457,7 @@ func (s *Screen) print(r rune, opt printOptions) {
 	if w == 0 {
 		s.combine(r)
 		if r == 0x200d {
-			s.extendNext = true
+			s.extendNext = opt.grapheme
 		}
 		return
 	}

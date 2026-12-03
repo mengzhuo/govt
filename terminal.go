@@ -445,7 +445,7 @@ func (t *Terminal) initModes() {
 		1000: false, 1002: false, 1003: false, 1004: false, 1005: false,
 		1006: false, 1007: false, 1008: false, 1015: false, 1016: false,
 		1034: false, 1036: false, 1039: false, 1047: false, 1048: false,
-		1049: false, 2004: false, 2026: false, 2027: false,
+		1049: false, 2004: false, 2026: false, 2027: true,
 	}
 	t.ansiModes = map[int]bool{
 		2:  false, // KAM
