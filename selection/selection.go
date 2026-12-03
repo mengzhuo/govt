@@ -823,6 +823,9 @@ func (s *Selection) TextTrim(term govt.HistoryReader, trim bool) string {
 		if end >= len(rv.Cells) {
 			end = len(rv.Cells) - 1
 		}
+		for end >= start && rv.Cells[end].Rune == 0 && !rv.Cells[end].Cont && !rv.Cells[end].Wide && len(rv.Cells[end].Combining) == 0 {
+			end--
+		}
 		var b strings.Builder
 		for col := start; col <= end; col++ {
 			c := rv.Cells[col]
@@ -882,6 +885,9 @@ func (s *Selection) rectangleText(term govt.HistoryReader, trim bool, r Range) s
 		}
 		if end >= len(rv.Cells) {
 			end = len(rv.Cells) - 1
+		}
+		for end >= start && rv.Cells[end].Rune == 0 && !rv.Cells[end].Cont && !rv.Cells[end].Wide && len(rv.Cells[end].Combining) == 0 {
+			end--
 		}
 		var b strings.Builder
 		for col := start; col <= end; col++ {
