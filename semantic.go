@@ -278,6 +278,11 @@ func (t *Terminal) PromptClickMove(x, y int) PromptMove {
 	return PromptMove{Left: n}
 }
 
+// CursorIsAtPrompt reports whether the cursor row is a semantic prompt.
+func (t *Terminal) CursorIsAtPrompt() bool {
+	return t.screen == t.primary && t.screen.lines[t.screen.cursor.Y].Prompt != SemanticPromptNone
+}
+
 // Semantic returns the cursor's current semantic content.
 func (t *Terminal) Semantic() SemanticContent { return t.screen.cursor.Semantic }
 
