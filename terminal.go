@@ -236,6 +236,32 @@ func (t *Terminal) setKittyKeyboard(flags, mode int) {
 	t.touch()
 }
 
+// CopyCursorFrom copies the cursor position, style, visibility, blink and
+// active hyperlink from another terminal. The target screen size is not
+// changed; out-of-range positions are clamped.
+func (t *Terminal) CopyCursorFrom(other *Terminal) {
+	if t == nil || other == nil {
+		return
+	}
+	src := other.screen.cursor
+	if src.X < 0 {
+		src.X = 0
+	}
+	if src.X >= t.cols {
+		src.X = t.cols - 1
+	}
+	if src.Y < 0 {
+		src.Y = 0
+	}
+	if src.Y >= t.rows {
+		src.Y = t.rows - 1
+	}
+	t.screen.cursor = src
+	t.screen.pen = other.screen.pen
+	t.activeLink = other.activeLink
+	t.touch()
+}
+
 // Screen returns the active screen.
 func (t *Terminal) Screen() *Screen { return t.screen }
 
