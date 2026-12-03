@@ -62,3 +62,19 @@ func TestGhosttyTerminalCursorRightMargin(t *testing.T) {
 		t.Fatalf("right of margin = %q", got)
 	}
 }
+
+func TestGhosttyTerminalCursorRightLeftMargin(t *testing.T) {
+	term := New(Options{Cols: 5, Rows: 5})
+	term.WriteString("\x1b[?69h\x1b[1;3s\x1b[1;1H\x1b[100CX")
+	if got := ghosttyScreenText(term, true); got != "  X" {
+		t.Fatalf("text = %q", got)
+	}
+}
+
+func TestGhosttyTerminalCursorRightRightMargin(t *testing.T) {
+	term := New(Options{Cols: 5, Rows: 5})
+	term.WriteString("\x1b[?69h\x1b[1;3s\x1b[1;5H\x1b[100CX")
+	if got := ghosttyScreenText(term, true); got != "    X" {
+		t.Fatalf("text = %q", got)
+	}
+}
