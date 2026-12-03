@@ -43,7 +43,11 @@ func (s *Screen) setProtectedMode(m ProtectedMode) {
 }
 
 func (s *Screen) clearCellsErase(y, x0, x1 int, style Style) {
-	if s.protectedMode != ProtectedISO {
+	s.clearCellsEraseForce(y, x0, x1, style, false)
+}
+
+func (s *Screen) clearCellsEraseForce(y, x0, x1 int, style Style, force bool) {
+	if !force && s.protectedMode != ProtectedISO {
 		s.clearCells(y, x0, x1, style)
 		return
 	}

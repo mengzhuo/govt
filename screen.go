@@ -895,16 +895,21 @@ func (s *Screen) clearCells(y, x0, x1 int, style Style) {
 	}
 }
 
-func (s *Screen) eraseLine(mode int, style Style) {
+func (s *Screen) eraseLine(mode int, style Style) { s.eraseLineForce(mode, style, false) }
+
+// EraseLine erases a line, optionally respecting protected cells in DEC mode.
+func (s *Screen) EraseLine(mode int, style Style, force bool) { s.eraseLineForce(mode, style, force) }
+
+func (s *Screen) eraseLineForce(mode int, style Style, force bool) {
 	y := s.cursor.Y
 	s.markDirty(y)
 	switch mode {
 	case 0:
-		s.clearCellsErase(y, s.cursor.X, s.cols-1, style)
+		s.clearCellsEraseForce(y, s.cursor.X, s.cols-1, style, force)
 	case 1:
-		s.clearCellsErase(y, 0, s.cursor.X, style)
+		s.clearCellsEraseForce(y, 0, s.cursor.X, style, force)
 	case 2:
-		s.clearCellsErase(y, 0, s.cols-1, style)
+		s.clearCellsEraseForce(y, 0, s.cols-1, style, force)
 	}
 	if mode != 1 {
 		s.lines[y].Wrapped = false
