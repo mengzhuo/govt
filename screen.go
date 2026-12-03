@@ -263,9 +263,10 @@ func (s *Screen) clearRow(r Row, style Style) Row {
 	}
 	fillCellStyle(r.Cells, style)
 	r.Wrapped = false
-	if r.ID == 0 {
-		r.ID = newRowID()
-	}
+	r.Prompt = SemanticPromptNone
+	r.Styled = false
+	r.Blank = true
+	r.ID = newRowID()
 	return r
 }
 
