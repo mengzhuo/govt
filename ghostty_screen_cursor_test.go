@@ -57,5 +57,16 @@ func TestGhosttyScreenCursorCopyHyperlinkDeref(t *testing.T) {
 }
 
 func TestGhosttyScreenCursorCopyNewPage(t *testing.T) {
-	t.Skip("govt has no page model")
+	a := New(Options{Cols: 5, Rows: 3})
+	a.WriteString("\x1b[1;38:2::1:2:3m\x1b]8;;https://a\x1b\\")
+	b := New(Options{Cols: 5, Rows: 3})
+	b.CopyCursorFrom(a)
+	b.WriteString("X")
+	if got := b.Cell(0, 0).Style.FG; got != RGBColor(1, 2, 3) {
+		t.Fatalf("fg = %v", got)
+	}
+	id, uri := b.ActiveHyperlink()
+	if id == 0 || uri != "https://a" {
+		t.Fatalf("link = %d %q", id, uri)
+	}
 }
