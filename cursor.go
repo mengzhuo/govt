@@ -38,5 +38,6 @@ type savedCursor struct {
 	Origin      bool
 	PendingWrap bool
 	Protected   bool
+	Visible     bool
 	Valid       bool
 }

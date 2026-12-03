@@ -1462,6 +1462,7 @@ func (s *Screen) saveCursor(origin bool) {
 		Origin:      origin,
 		PendingWrap: s.cursor.PendingWrap,
 		Protected:   s.cursor.Protected,
+		Visible:     s.cursor.Visible,
 		Valid:       true,
 	}
 }
@@ -1474,6 +1475,7 @@ func (s *Screen) restoreCursor() (origin bool, ok bool) {
 	s.cursor.X, s.cursor.Y = sv.X, sv.Y
 	s.cursor.PendingWrap = sv.PendingWrap
 	s.cursor.Protected = sv.Protected
+	s.cursor.Visible = sv.Visible
 	s.pen = sv.Style
 	s.charsets = sv.Charsets
 	s.gl = sv.GL
