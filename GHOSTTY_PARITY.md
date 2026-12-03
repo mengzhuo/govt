@@ -11,7 +11,7 @@ commit locally after each module, and do not push before full parity.
 | --- | --- | ---: | --- |
 | Parser | src/terminal/Parser.zig | 25/25 | aligned |
 | Modes | src/terminal/modes.zig | 0 | pending |
-| SGR | src/terminal/sgr.zig | 0 | pending |
+| SGR | src/terminal/sgr.zig | 31/31 | aligned |
 | OSC | src/terminal/osc.zig | 0 | pending |
 | DCS | src/terminal/dcs.zig | 0 | pending |
 | Screen | src/terminal/Screen.zig | 0 | pending |
