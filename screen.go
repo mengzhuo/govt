@@ -1091,6 +1091,9 @@ func (s *Screen) insertLines(n int) {
 	for i := 0; i < n; i++ {
 		s.lines[y+i] = s.blankRow(s.eraseStyle())
 	}
+	for yy := y; yy <= s.bottom; yy++ {
+		s.markDirty(yy)
+	}
 }
 
 func (s *Screen) deleteLines(n int) {
@@ -1115,6 +1118,9 @@ func (s *Screen) deleteLines(n int) {
 	copy(s.lines[y:s.bottom+1-n], s.lines[y+n:s.bottom+1])
 	for i := 0; i < n; i++ {
 		s.lines[s.bottom-i] = s.blankRow(s.eraseStyle())
+	}
+	for yy := y; yy <= s.bottom; yy++ {
+		s.markDirty(yy)
 	}
 }
 
