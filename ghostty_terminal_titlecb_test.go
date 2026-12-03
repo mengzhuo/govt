@@ -76,3 +76,42 @@ func TestGhosttyTerminalIconTitleUTF8(t *testing.T) {
 		t.Fatalf("icons = %v", icons)
 	}
 }
+
+func TestGhosttyTerminalOSC0Empty(t *testing.T) {
+	var titles, icons []string
+	term := New(Options{Cols: 10, Rows: 5, Callbacks: Callbacks{
+		Title:     func(s string) { titles = append(titles, s) },
+		IconTitle: func(s string) { icons = append(icons, s) },
+	}})
+	term.WriteString("\x1b]0;both\x1b\\\x1b]0;\x1b\\")
+	if len(titles) != 2 || titles[1] != "" {
+		t.Fatalf("titles = %v", titles)
+	}
+	if len(icons) != 2 || icons[1] != "" {
+		t.Fatalf("icons = %v", icons)
+	}
+}
+
+func TestGhosttyTerminalOSC0EmptyTwice(t *testing.T) {
+	var titles, icons []string
+	term := New(Options{Cols: 10, Rows: 5, Callbacks: Callbacks{
+		Title:     func(s string) { titles = append(titles, s) },
+		IconTitle: func(s string) { icons = append(icons, s) },
+	}})
+	term.WriteString("\x1b]0;\x1b\\\x1b]0;\x1b\\")
+	if len(titles) != 0 {
+		t.Fatalf("titles = %v", titles)
+	}
+	if len(icons) != 0 {
+		t.Fatalf("icons = %v", icons)
+	}
+}
+
+func TestGhosttyTerminalIconTitleTwice(t *testing.T) {
+	var icons []string
+	term := New(Options{Cols: 10, Rows: 5, Callbacks: Callbacks{IconTitle: func(s string) { icons = append(icons, s) }}})
+	term.WriteString("\x1b]1;icon\x1b\\\x1b]1;icon\x1b\\")
+	if len(icons) != 1 || icons[0] != "icon" {
+		t.Fatalf("icons = %v", icons)
+	}
+}
