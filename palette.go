@@ -1,0 +1,48 @@
+package vt
+
+import "github.com/mengzhuo/vt/color"
+
+// Palette is the xterm 256-color palette.
+type Palette = color.Palette
+
+// DefaultPalette returns the xterm 256-color palette.
+func DefaultPalette() Palette { return color.DefaultPalette() }
+
+func (t *Terminal) defaultPalette() {
+	t.palette = color.DefaultPalette()
+	t.defaultFG = RGBColor(0xe5, 0xe5, 0xe5)
+	t.defaultBG = RGBColor(0x00, 0x00, 0x00)
+	t.cursorColor = RGBColor(0xe5, 0xe5, 0xe5)
+}
+
+// PaletteColor returns palette entry i.
+func (t *Terminal) PaletteColor(i int) Color {
+	return t.palette[uint8(i)]
+}
+
+// SetPaletteColor replaces palette entry i.
+func (t *Terminal) SetPaletteColor(i int, c Color) {
+	if i < 0 || i > 255 {
+		return
+	}
+	t.palette[i] = c
+}
+
+// DefaultForeground returns the default foreground color.
+func (t *Terminal) DefaultForeground() Color { return t.defaultFG }
+
+// DefaultBackground returns the default background color.
+func (t *Terminal) DefaultBackground() Color { return t.defaultBG }
+
+// CursorColor returns the current cursor color.
+func (t *Terminal) CursorColor() Color { return t.cursorColor }
+
+// ResolveColor turns a Color into an RGB triple, resolving palette entries and
+// the default foreground.
+func (t *Terminal) ResolveColor(c Color) (r, g, b uint8) {
+	return t.resolvePalette(c)
+}
+
+func parseColorSpec(spec string) (Color, bool) { return color.Parse(spec) }
+
+func formatColor(c Color) string { return color.Format(c) }

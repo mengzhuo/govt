@@ -1,0 +1,685 @@
+package vt
+
+import (
+	"bytes"
+	"io"
+	"strings"
+)
+
+// Callbacks are optional notifications from the terminal.
+type Callbacks struct {
+	// Title is called when the window title (OSC 0/2) changes.
+	Title func(string)
+	// IconTitle is called when the icon title (OSC 0/1) changes.
+	IconTitle func(string)
+	// Bell is called on BEL.
+	Bell func()
+	// Clipboard is called when an application sets the clipboard (OSC 52).
+	Clipboard func(selection string, data []byte)
+	// ClipboardQuery returns clipboard contents for an OSC 52 query.
+	ClipboardQuery func(selection string) ([]byte, bool)
+	// Notification is called for OSC 9/777 desktop notifications.
+	Notification func(title, body string)
+	// Pwd is called when the working directory is reported (OSC 7).
+	Pwd func(string)
+	// ResizeRequest is called when the application asks for a different
+	// screen width (DECCOLM). The host may resize its window and then call
+	// Terminal.Resize.
+	ResizeRequest func(cols, rows int)
+}
+
+// Options configures a Terminal.
+type Options struct {
+	// Cols and Rows are the initial screen size. Defaults are 80x24.
+	Cols, Rows int
+	// MaxScrollback is the number of primary-screen rows kept above the
+	// viewport. Zero means the default of 1000; negative disables
+	// scrollback.
+	MaxScrollback int
+	// DisableReflow turns off re-wrapping of the primary screen when the
+	// column count changes.
+	DisableReflow bool
+	// Callbacks receives optional notifications.
+	Callbacks Callbacks
+	// ResponseWriter receives terminal responses (DA, DSR, DECRQSS, ...).
+	// If nil, responses are buffered and can be read with TakeResponses.
+	ResponseWriter io.Writer
+}
+
+const defaultScrollback = 1000
+
+// Terminal is a VT-series terminal emulator: parser, screen state, modes,
+// styles and scrollback.
+//
+// A Terminal is not safe for concurrent use.
+type Terminal struct {
+	parser *Parser
+
+	primary *Screen
+	alt     *Screen
+	screen  *Screen
+
+	cols, rows int
+
+	decModes  map[int]bool
+	ansiModes map[int]bool
+	tabs      []bool
+
+	title     string
+	iconTitle string
+	pwd       string
+
+	palette     Palette
+	defaultFG   Color
+	defaultBG   Color
+	cursorColor Color
+
+	links      map[uint32]hyperlink
+	linkKeys   map[string]uint32
+	nextLink   uint32
+	activeLink uint32
+
+	resp bytes.Buffer
+	out  io.Writer
+
+	cb Callbacks
+
+	dcsBuf    []byte
+	dcsFinal  byte
+	dcsInterm []byte
+	dcsParams CSIParams
+
+	promptMark byte
+	titleStack []string
+}
+
+type hyperlink struct {
+	id  string
+	uri string
+}
+
+// New returns a terminal with the given options.
+func New(opts Options) *Terminal {
+	cols, rows := opts.Cols, opts.Rows
+	if cols < 1 {
+		cols = 80
+	}
+	if rows < 1 {
+		rows = 24
+	}
+	maxSB := opts.MaxScrollback
+	if maxSB == 0 {
+		maxSB = defaultScrollback
+	}
+	if maxSB < 0 {
+		maxSB = 0
+	}
+
+	t := &Terminal{
+		cols:        cols,
+		rows:        rows,
+		out:         opts.ResponseWriter,
+		cb:          opts.Callbacks,
+		links:       make(map[uint32]hyperlink),
+		linkKeys:    make(map[string]uint32),
+		cursorColor: RGBColor(0xe5, 0xe5, 0xe5),
+	}
+	t.primary = newScreen(cols, rows, maxSB)
+	t.primary.reflow = !opts.DisableReflow
+	t.alt = newScreen(cols, rows, 0)
+	t.screen = t.primary
+	t.defaultPalette()
+	t.initModes()
+	t.initTabs()
+	t.parser = NewParser(t)
+	return t
+}
+
+// Write feeds terminal output into the emulator.
+func (t *Terminal) Write(p []byte) (int, error) {
+	t.parser.Write(p)
+	return len(p), nil
+}
+
+// WriteString feeds a string into the emulator.
+func (t *Terminal) WriteString(s string) (int, error) { return t.Write([]byte(s)) }
+
+// Size returns the screen size in cells.
+func (t *Terminal) Size() (cols, rows int) { return t.cols, t.rows }
+
+// Screen returns the active screen.
+func (t *Terminal) Screen() *Screen { return t.screen }
+
+// Cell returns the visible cell at (x, y).
+func (t *Terminal) Cell(x, y int) Cell { return t.screen.Cell(x, y) }
+
+// ScrollbackLen returns the number of retained rows above the viewport.
+func (t *Terminal) ScrollbackLen() int { return t.screen.ScrollbackLen() }
+
+// SetPalette replaces the 256-color palette.
+func (t *Terminal) SetPalette(p Palette) { t.palette = p }
+
+// SetDefaultColors sets the default foreground, background and cursor colors.
+func (t *Terminal) SetDefaultColors(fg, bg, cursor Color) {
+	t.defaultFG, t.defaultBG, t.cursorColor = fg, bg, cursor
+}
+
+// SetTitle sets the window title programmatically (the host may also receive
+// OSC-driven titles through Callbacks.Title).
+func (t *Terminal) SetTitle(s string) { t.setTitle(s) }
+
+// Cursor returns the active cursor state.
+func (t *Terminal) Cursor() Cursor { return t.screen.cursor }
+
+// UsingAltScreen reports whether the alternate screen is active.
+func (t *Terminal) UsingAltScreen() bool { return t.screen == t.alt }
+
+// Title returns the current window title.
+func (t *Terminal) Title() string { return t.title }
+
+// IconTitle returns the current icon title.
+func (t *Terminal) IconTitle() string { return t.iconTitle }
+
+// Pwd returns the working directory reported by OSC 7, if any.
+func (t *Terminal) Pwd() string { return t.pwd }
+
+// PromptMark returns the last OSC 133 prompt mark (A, B, C or D), or zero.
+func (t *Terminal) PromptMark() byte { return t.promptMark }
+
+// PlainText returns the visible screen as plain text without trailing blanks.
+func (t *Terminal) PlainText() string {
+	var b strings.Builder
+	for y := 0; y < t.screen.rows; y++ {
+		b.WriteString(t.screen.Line(y))
+		if y < t.screen.rows-1 {
+			b.WriteByte('\n')
+		}
+	}
+	return b.String()
+}
+
+// TakeResponses returns and clears buffered terminal responses. Responses are
+// only buffered when no ResponseWriter was configured.
+func (t *Terminal) TakeResponses() []byte {
+	b := t.resp.Bytes()
+	if len(b) == 0 {
+		return nil
+	}
+	out := make([]byte, len(b))
+	copy(out, b)
+	t.resp.Reset()
+	return out
+}
+
+// SetResponseWriter changes where terminal responses are written.
+func (t *Terminal) SetResponseWriter(w io.Writer) { t.out = w }
+
+// SetCallbacks replaces the callback set.
+func (t *Terminal) SetCallbacks(cb Callbacks) { t.cb = cb }
+
+// Resize changes the terminal size. Neither screen reflows text.
+func (t *Terminal) Resize(cols, rows int) {
+	if cols < 1 {
+		cols = 1
+	}
+	if rows < 1 {
+		rows = 1
+	}
+	if cols == t.cols && rows == t.rows {
+		return
+	}
+	t.primary.resize(cols, rows)
+	t.alt.resize(cols, rows)
+	t.cols, t.rows = cols, rows
+	t.resizeTabs()
+}
+
+// Reset performs a full terminal reset (RIS), preserving the size, palette
+// and callbacks.
+func (t *Terminal) Reset() {
+	t.primary.reset()
+	t.alt.reset()
+	t.screen = t.primary
+	t.initModes()
+	t.initTabs()
+	t.activeLink = 0
+	t.links = make(map[uint32]hyperlink)
+	t.linkKeys = make(map[string]uint32)
+	t.nextLink = 0
+	t.promptMark = 0
+	t.titleStack = nil
+	t.dcsBuf = t.dcsBuf[:0]
+	t.parser.Reset()
+	t.resp.Reset()
+}
+
+// softReset implements DECSTR (CSI ! p).
+func (t *Terminal) softReset() {
+	t.screen.setCursor(0, 0)
+	t.screen.setMargins(0, t.rows-1)
+	t.screen.setLeftRightMargins(0, t.cols-1)
+	t.screen.pen = Style{}
+	t.screen.charsets = [4]Charset{}
+	t.screen.gl = 0
+	t.screen.ss = 0
+	t.screen.cursor.Visible = true
+	t.screen.cursor.Blink = true
+	t.screen.cursor.Style = CursorBlock
+	t.decModes[6] = false
+	t.decModes[7] = true
+	t.decModes[12] = true
+	t.decModes[25] = true
+	t.decModes[69] = false
+	t.screen.scrollRect = false
+	t.alt.scrollRect = false
+	t.screen.left, t.screen.right = 0, t.cols-1
+	t.alt.left, t.alt.right = 0, t.cols-1
+	t.ansiModes[4] = false
+	t.ansiModes[20] = false
+}
+
+func (t *Terminal) initModes() {
+	t.decModes = map[int]bool{
+		1: false, 2: true, 3: false, 4: false, 5: false, 6: false,
+		7: true, 8: false, 9: false, 12: true, 25: true, 40: false,
+		45: false, 47: false, 66: false, 69: false,
+		1000: false, 1002: false, 1003: false, 1004: false, 1005: false,
+		1006: false, 1007: false, 1008: false, 1015: false, 1016: false,
+		1034: false, 1036: false, 1039: false, 1047: false, 1048: false,
+		1049: false, 2004: false, 2026: false, 2027: false,
+	}
+	t.ansiModes = map[int]bool{
+		2:  false, // KAM
+		4:  false, // IRM
+		12: false, // SRM
+		20: false, // LNM
+	}
+}
+
+func (t *Terminal) initTabs() {
+	t.tabs = make([]bool, t.cols)
+	for i := 8; i < t.cols; i += 8 {
+		t.tabs[i] = true
+	}
+}
+
+func (t *Terminal) resizeTabs() {
+	tabs := make([]bool, t.cols)
+	copy(tabs, t.tabs)
+	for i := len(t.tabs); i < t.cols; i++ {
+		if i%8 == 0 {
+			tabs[i] = true
+		}
+	}
+	t.tabs = tabs
+}
+
+func (t *Terminal) decMode(mode int) bool {
+	return t.decModes[mode]
+}
+
+func (t *Terminal) ansiMode(mode int) bool {
+	return t.ansiModes[mode]
+}
+
+// DECMode reports whether DEC private mode mode is set.
+func (t *Terminal) DECMode(mode int) bool { return t.decMode(mode) }
+
+// ANSIMode reports whether ANSI mode mode is set.
+func (t *Terminal) ANSIMode(mode int) bool { return t.ansiMode(mode) }
+
+// Autowrap reports whether DECAWM is set.
+func (t *Terminal) Autowrap() bool { return t.decMode(7) }
+
+// OriginMode reports whether DECOM is set.
+func (t *Terminal) OriginMode() bool { return t.decMode(6) }
+
+// InsertMode reports whether IRM is set.
+func (t *Terminal) InsertMode() bool { return t.ansiMode(4) }
+
+// NewlineMode reports whether LNM is set.
+func (t *Terminal) NewlineMode() bool { return t.ansiMode(20) }
+
+// ReverseVideo reports whether DECSCNM is set.
+func (t *Terminal) ReverseVideo() bool { return t.decMode(5) }
+
+// BracketedPaste reports whether bracketed paste mode is enabled.
+func (t *Terminal) BracketedPaste() bool { return t.decMode(2004) }
+
+// FocusEvents reports whether focus reporting is enabled.
+func (t *Terminal) FocusEvents() bool { return t.decMode(1004) }
+
+// SGRMouse reports whether SGR mouse encoding is enabled.
+func (t *Terminal) SGRMouse() bool { return t.decMode(1006) }
+
+// UTF8Mouse reports whether UTF-8 mouse encoding is enabled.
+func (t *Terminal) UTF8Mouse() bool { return t.decMode(1005) }
+
+// SynchronizedOutput reports whether synchronized output (mode 2026) is on.
+func (t *Terminal) SynchronizedOutput() bool { return t.decMode(2026) }
+
+// ApplicationCursorKeys reports whether DECCKM is set. Input layers should
+// encode cursor keys as SS3 sequences when true.
+func (t *Terminal) ApplicationCursorKeys() bool { return t.decMode(1) }
+
+// ApplicationKeypad reports whether DECKPAM (application keypad) is set.
+func (t *Terminal) ApplicationKeypad() bool { return t.decMode(66) }
+
+// AlternateScroll reports whether alternate-screen wheel scrolling (mode
+// 1007) is enabled.
+func (t *Terminal) AlternateScroll() bool { return t.decMode(1007) }
+
+// KeyboardLocked reports whether KAM (ANSI mode 2) is set.
+func (t *Terminal) KeyboardLocked() bool { return t.ansiMode(2) }
+
+// MouseTracking is the active mouse reporting mode.
+type MouseTracking uint8
+
+const (
+	MouseTrackingOff MouseTracking = iota
+	MouseTrackingX10
+	MouseTrackingButton
+	MouseTrackingDrag
+	MouseTrackingAny
+)
+
+// MouseTracking returns the active mouse reporting mode.
+func (t *Terminal) MouseTracking() MouseTracking {
+	switch {
+	case t.decMode(1003):
+		return MouseTrackingAny
+	case t.decMode(1002):
+		return MouseTrackingDrag
+	case t.decMode(1000), t.decMode(1015):
+		return MouseTrackingButton
+	case t.decMode(9):
+		return MouseTrackingX10
+	default:
+		return MouseTrackingOff
+	}
+}
+
+// setANSIMode implements SM/RM.
+func (t *Terminal) setANSIMode(mode int, on bool) {
+	if _, ok := t.ansiModes[mode]; !ok {
+		return
+	}
+	t.ansiModes[mode] = on
+}
+
+// setDECMode implements DECSET/DECRST.
+func (t *Terminal) setDECMode(mode int, on bool) {
+	if _, ok := t.decModes[mode]; !ok {
+		return
+	}
+	was := t.decModes[mode]
+	t.decModes[mode] = on
+
+	switch mode {
+	case 3: // DECCOLM
+		t.screen.eraseDisplay(2, t.screen.eraseStyle())
+		t.screen.setMargins(0, t.rows-1)
+		t.screen.setCursor(0, 0)
+		width := 80
+		if on {
+			width = 132
+		}
+		if t.cb.ResizeRequest != nil {
+			t.cb.ResizeRequest(width, t.rows)
+		}
+	case 5: // DECSCNM: renderer reads the mode
+	case 6: // DECOM
+		t.screen.setCursor(0, 0)
+	case 7: // DECAWM
+		if !on {
+			t.screen.cursor.PendingWrap = false
+		}
+	case 12: // cursor blink
+		t.screen.cursor.Blink = on
+	case 25: // DECTCEM
+		t.screen.cursor.Visible = on
+	case 47:
+		t.useAltScreen(on, false, false)
+	case 1047:
+		t.useAltScreen(on, true, false)
+	case 1048:
+		if on {
+			t.screen.saveCursor(t.decMode(6))
+		} else {
+			if origin, ok := t.screen.restoreCursor(); ok {
+				t.decModes[6] = origin
+			}
+		}
+	case 1049:
+		if on && !was {
+			t.useAltScreen(true, true, true)
+		} else if !on && was {
+			t.useAltScreen(false, false, true)
+		}
+	case 69: // DECLRMM
+		t.screen.scrollRect = on
+		t.alt.scrollRect = on
+		if !on {
+			t.screen.left, t.screen.right = 0, t.cols-1
+			t.alt.left, t.alt.right = 0, t.cols-1
+		}
+	}
+}
+
+func (t *Terminal) useAltScreen(on, clear, saveCursor bool) {
+	if on {
+		if t.screen == t.alt {
+			if clear {
+				t.alt.eraseDisplay(2, t.alt.eraseStyle())
+				t.alt.setCursor(0, 0)
+			}
+			return
+		}
+		if saveCursor {
+			t.primary.saveCursor(t.decMode(6))
+		}
+		if t.alt.cols != t.cols || t.alt.rows != t.rows {
+			t.alt.resize(t.cols, t.rows)
+		}
+		t.screen = t.alt
+		if clear {
+			t.alt.eraseDisplay(2, t.alt.eraseStyle())
+			t.alt.setCursor(0, 0)
+		}
+		return
+	}
+	if t.screen != t.alt {
+		return
+	}
+	t.screen = t.primary
+	if saveCursor {
+		if origin, ok := t.primary.restoreCursor(); ok {
+			t.decModes[6] = origin
+		}
+	}
+	t.primary.cursor.PendingWrap = false
+	if clear {
+		// 1047 clears the alternate screen on exit.
+		t.alt.eraseDisplay(2, t.alt.eraseStyle())
+	}
+}
+
+// ---------------------------------------------------------------------------
+// Handler implementation
+
+// Print draws a rune.
+func (t *Terminal) Print(r rune) {
+	t.screen.print(r, printOptions{
+		autowrap: t.decMode(7),
+		insert:   t.ansiMode(4),
+		link:     t.activeLink,
+	})
+}
+
+// PrintASCII consumes a run of printable ASCII bytes. It implements the
+// optional ASCIIHandler interface so the parser can batch plain text.
+func (t *Terminal) PrintASCII(data []byte) {
+	if len(data) == 0 {
+		return
+	}
+	s := t.screen
+	opt := printOptions{
+		autowrap: t.decMode(7),
+		insert:   t.ansiMode(4),
+		link:     t.activeLink,
+	}
+	if opt.insert || s.ss != 0 || s.extendNext || s.lastRI || s.charsets[s.gl] != CharsetASCII {
+		for _, b := range data {
+			s.print(rune(b), opt)
+		}
+		return
+	}
+	s.printASCII(data, opt)
+}
+
+// Execute runs a C0 or C1 control.
+func (t *Terminal) Execute(b byte) {
+	s := t.screen
+	switch b {
+	case 0x07:
+		if t.cb.Bell != nil {
+			t.cb.Bell()
+		}
+	case 0x08: // BS
+		s.cursor.PendingWrap = false
+		if s.cursor.X > 0 {
+			s.cursor.X--
+		}
+	case 0x09: // HT
+		s.tabForward(1, t.tabs)
+	case 0x0a, 0x0b, 0x0c: // LF, VT, FF
+		if t.ansiMode(20) {
+			s.carriageReturn()
+		}
+		s.lineFeed()
+	case 0x0d: // CR
+		s.carriageReturn()
+	case 0x0e: // SO
+		s.selectGL(1)
+	case 0x0f: // SI
+		s.selectGL(0)
+	case 0x84: // IND
+		s.index()
+	case 0x85: // NEL
+		s.nextLine()
+	case 0x88: // HTS
+		if s.cursor.X < len(t.tabs) {
+			t.tabs[s.cursor.X] = true
+		}
+	case 0x8d: // RI
+		s.reverseIndex()
+	}
+}
+
+// ESC dispatches an escape sequence.
+func (t *Terminal) ESC(intermediates []byte, final byte) {
+	s := t.screen
+	if len(intermediates) == 1 {
+		switch intermediates[0] {
+		case '(', ')', '*', '+':
+			slot := int(intermediates[0] - '(')
+			if cs, ok := DesignateCharset(final); ok {
+				s.setCharset(slot, cs)
+			}
+			return
+		case '#':
+			if final == '8' {
+				t.decAlign()
+			}
+			return
+		case '%', ' ', '"':
+			return
+		}
+	}
+
+	switch final {
+	case '7':
+		s.saveCursor(t.decMode(6))
+	case '8':
+		if origin, ok := s.restoreCursor(); ok {
+			t.decModes[6] = origin
+		}
+	case '=':
+		t.decModes[66] = true
+	case '>':
+		t.decModes[66] = false
+	case 'D':
+		s.index()
+	case 'E':
+		s.nextLine()
+	case 'H':
+		if s.cursor.X < len(t.tabs) {
+			t.tabs[s.cursor.X] = true
+		}
+	case 'M':
+		s.reverseIndex()
+	case 'N':
+		s.singleShift(2)
+	case 'O':
+		s.singleShift(3)
+	case 'Z':
+		t.respondDA1()
+	case 'c':
+		t.Reset()
+	case 'n':
+		s.selectGL(2)
+	case 'o':
+		s.selectGL(3)
+	case '|':
+		s.selectGL(3)
+	case '}':
+		s.selectGL(2)
+	case '~':
+		s.selectGL(1)
+	}
+}
+
+func (t *Terminal) decAlign() {
+	s := t.screen
+	for y := 0; y < s.rows; y++ {
+		for x := 0; x < s.cols; x++ {
+			s.lines[y].Cells[x] = Cell{Rune: 'E', Style: s.pen}
+		}
+		s.lines[y].Wrapped = false
+	}
+	s.setCursor(0, 0)
+}
+
+// APCStart implements Handler.
+func (t *Terminal) APCStart() {}
+
+// APCData implements Handler.
+func (t *Terminal) APCData(byte) {}
+
+// APCEnd implements Handler.
+func (t *Terminal) APCEnd() {}
+
+func (t *Terminal) respond(s string) {
+	if t.out != nil {
+		_, _ = io.WriteString(t.out, s)
+		return
+	}
+	t.resp.WriteString(s)
+}
+
+func (t *Terminal) respondDA1() {
+	t.respond("\x1b[?62;22c")
+}
+
+func (t *Terminal) resolvePalette(c Color) (uint8, uint8, uint8) {
+	if c.IsDefault() {
+		c = t.defaultFG
+	}
+	if c.IsPalette() {
+		c = t.palette[c.PaletteIndex()]
+	}
+	if c.IsRGB() {
+		return c.RGB()
+	}
+	return 0, 0, 0
+}
