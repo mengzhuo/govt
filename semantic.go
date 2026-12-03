@@ -34,6 +34,36 @@ func (t *Terminal) SemanticPrompt(action SemanticAction) {
 	}
 }
 
+// SetProtectedMode sets the DECSCA protection mode and cursor state.
+func (t *Terminal) SetProtectedMode(m ProtectedMode) { t.screen.setProtectedMode(m) }
+
+func (s *Screen) setProtectedMode(m ProtectedMode) {
+	s.protectedMode = m
+	s.cursor.Protected = m != ProtectedOff
+}
+
+func (s *Screen) clearCellsErase(y, x0, x1 int, style Style) {
+	if s.protectedMode != ProtectedISO {
+		s.clearCells(y, x0, x1, style)
+		return
+	}
+	if y < 0 || y >= s.rows {
+		return
+	}
+	if x0 < 0 {
+		x0 = 0
+	}
+	if x1 >= s.cols {
+		x1 = s.cols - 1
+	}
+	for x := x0; x <= x1; x++ {
+		if s.lines[y].Cells[x].Protected {
+			continue
+		}
+		s.lines[y].Cells[x] = Cell{Style: style}
+	}
+}
+
 // Semantic returns the cursor's current semantic content.
 func (t *Terminal) Semantic() SemanticContent { return t.screen.cursor.Semantic }
 
