@@ -37,3 +37,11 @@ func TestGhosttyScreenCloneEmptyActive(t *testing.T) {
 		t.Fatalf("empty = %q", got)
 	}
 }
+
+func TestGhosttyScreenCloneOneLineSpace(t *testing.T) {
+	term := New(Options{Cols: 10, Rows: 3})
+	term.WriteString("1ABC")
+	if got := ghosttyViewportText(term.CloneRows(0, 0)); got != "1ABC" {
+		t.Fatalf("line = %q", got)
+	}
+}
