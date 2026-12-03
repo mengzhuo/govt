@@ -445,7 +445,7 @@ func (t *Terminal) initModes() {
 		1000: false, 1002: false, 1003: false, 1004: false, 1005: false,
 		1006: false, 1007: false, 1008: false, 1015: false, 1016: false,
 		1034: false, 1036: false, 1039: false, 1047: false, 1048: false,
-		1049: false, 2004: false, 2026: false, 2027: true,
+		1045: false, 1049: false, 2004: false, 2026: false, 2027: true,
 	}
 	t.ansiModes = map[int]bool{
 		2:  false, // KAM
@@ -697,6 +697,46 @@ func (t *Terminal) PrintASCII(data []byte) {
 	s.printASCII(data, opt)
 }
 
+func (t *Terminal) cursorBack(n int) {
+	s := t.screen
+	s.breakCluster()
+	if n < 1 {
+		n = 1
+	}
+	if s.cursor.PendingWrap {
+		s.cursor.PendingWrap = false
+		if !t.decMode(45) && !t.decMode(1045) && s.cursor.X > s.left {
+			s.cursor.X--
+		}
+		n--
+	}
+	for n > 0 {
+		if s.cursor.X > s.left {
+			s.cursor.X--
+			n--
+			continue
+		}
+		if t.decMode(1045) {
+			if s.cursor.Y > s.top {
+				s.cursor.Y--
+			} else {
+				s.cursor.Y = s.bottom
+			}
+			s.cursor.X = s.right
+			n--
+			continue
+		}
+		if t.decMode(45) && s.cursor.Y > s.top && s.lines[s.cursor.Y-1].Wrapped {
+			s.cursor.Y--
+			s.cursor.X = s.right
+			n--
+			continue
+		}
+		break
+	}
+	s.cursor.PendingWrap = false
+}
+
 // Execute runs a C0 or C1 control.
 func (t *Terminal) Execute(b byte) {
 	s := t.screen
@@ -706,14 +746,7 @@ func (t *Terminal) Execute(b byte) {
 			t.cb.Bell()
 		}
 	case 0x08: // BS
-		s.cursor.PendingWrap = false
-		limit := 0
-		if s.cursor.X >= s.left {
-			limit = s.left
-		}
-		if s.cursor.X > limit {
-			s.cursor.X--
-		}
+		t.cursorBack(1)
 	case 0x09: // HT
 		s.tabForward(1, t.tabs)
 	case 0x0a, 0x0b, 0x0c: // LF, VT, FF

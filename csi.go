@@ -188,16 +188,8 @@ func (t *Terminal) CSI(p *CSIParams, intermediates []byte, final byte) {
 		}
 		s.setCursor(x, s.cursor.Y)
 	case 'D':
-		n := paramCount(p, 0)
-		x := s.cursor.X - n
-		limit := 0
-		if s.cursor.X >= s.left {
-			limit = s.left
-		}
-		if x < limit {
-			x = limit
-		}
-		s.setCursor(x, s.cursor.Y)
+		t.cursorBack(paramCount(p, 0))
+		return
 	case 'E':
 		n := paramCount(p, 0)
 		y := s.cursor.Y + n
