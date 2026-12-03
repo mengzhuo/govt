@@ -1143,8 +1143,16 @@ func (s *Screen) deleteLines(n int) {
 	for i := 0; i < n; i++ {
 		s.lines[s.bottom-i] = s.blankRow(s.eraseStyle())
 	}
-	for yy := y; yy <= s.bottom; yy++ {
+	for yy := y; yy <= s.bottom-n; yy++ {
+		if s.lines[yy].Wrapped && (yy+n+1 > s.bottom || yy+n+1 < y) {
+			s.lines[yy].Wrapped = false
+		}
 		s.markDirty(yy)
+	}
+	for yy := s.bottom - n + 1; yy <= s.bottom; yy++ {
+		if yy >= y {
+			s.markDirty(yy)
+		}
 	}
 }
 

@@ -36,7 +36,6 @@ cases remain explicitly skipped:
 - ghostty_screen_style_test.go: style interning allocation failure
 - ghostty_tabs_test.go: allocator fault injection
 - ghostty_terminal_deletewide_test.go: wide char at final column split
-- ghostty_terminal_delete_test.go: deleteLines wrap fixture
 - ghostty_terminal_indexhistory_test.go: two index-region fixtures
 - ghostty_terminal_insertmargins_test.go: insertLines both-margin fixture
 - ghostty_dcs_test.go: tmux control mode

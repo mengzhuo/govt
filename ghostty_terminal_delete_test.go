@@ -50,8 +50,7 @@ func TestGhosttyTerminalDeleteLinesPending(t *testing.T) {
 func TestGhosttyTerminalDeleteLinesWrap(t *testing.T) {
 	term := New(Options{Cols: 3, Rows: 3})
 	term.WriteString("1\r\nABCDEF")
-	t.Skip("deleteLines wrap fixture uses Ghostty's internal cursor semantics")
-	term.WriteString("\x1b[2;3r\x1b[1;1H\x1b[MX")
+	term.WriteString("\x1b[1;2r\x1b[1;1H\x1b[MX")
 	if got := ghosttyScreenText(term, true); got != "XBC\n\nDEF" {
 		t.Fatalf("text = %q", got)
 	}
