@@ -878,11 +878,11 @@ func (s *Screen) insertChars(n int) {
 }
 
 func (s *Screen) deleteChars(n int) {
-	if s.cursor.X < s.left || s.cursor.X > s.right {
+	if n < 1 {
 		return
 	}
-	if n < 1 {
-		n = 1
+	if s.cursor.X < s.left || s.cursor.X > s.right {
+		return
 	}
 	if n > s.right-s.cursor.X+1 {
 		n = s.right - s.cursor.X + 1
@@ -897,7 +897,7 @@ func (s *Screen) deleteChars(n int) {
 
 func (s *Screen) insertLines(n int) {
 	if n < 1 {
-		n = 1
+		return
 	}
 	y := s.cursor.Y
 	if y < s.top || y > s.bottom {
@@ -922,7 +922,7 @@ func (s *Screen) insertLines(n int) {
 
 func (s *Screen) deleteLines(n int) {
 	if n < 1 {
-		n = 1
+		return
 	}
 	y := s.cursor.Y
 	if y < s.top || y > s.bottom {
