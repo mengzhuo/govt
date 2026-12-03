@@ -89,7 +89,7 @@ jobs:
           name: coverage
           path: coverage.out
           if-no-files-found: error
-      - uses: codecov/codecov-action@v5
+      - uses: codecov/codecov-action@v7
         with:
           files: ./coverage.out
           use_oidc: true
