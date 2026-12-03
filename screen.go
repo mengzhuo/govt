@@ -1376,13 +1376,18 @@ func (s *Screen) resize(cols, rows int) {
 	if dropTop > len(s.lines) {
 		dropTop = len(s.lines)
 	}
+	dropBottom := 0
+	for dropBottom < dropTop && len(s.lines)-dropBottom-1 > s.cursor.Y && rowBlank(s.lines[len(s.lines)-1-dropBottom]) {
+		dropBottom++
+	}
+	dropTop -= dropBottom
 	for i := 0; i < dropTop; i++ {
 		if s.maxScrollback > 0 {
 			s.pushScrollback(resizeRow(s.lines[i], cols))
 		}
 	}
 
-	keep := len(s.lines) - dropTop
+	keep := len(s.lines) - dropTop - dropBottom
 	if keep > rows-pull {
 		keep = rows - pull
 	}
@@ -1414,6 +1419,15 @@ func (s *Screen) resize(cols, rows int) {
 	s.cursor.Y += pull - dropTop
 	s.clampCursor()
 	s.saved.Valid = false
+}
+
+func rowBlank(r Row) bool {
+	for _, c := range r.Cells {
+		if c.Rune != 0 || c.Wide || c.Cont {
+			return false
+		}
+	}
+	return true
 }
 
 func resizeRow(r Row, cols int) Row {
