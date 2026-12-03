@@ -81,7 +81,6 @@ func TestGhosttySelectionStringWide(t *testing.T) {
 }
 
 func TestGhosttySelectionStringWideHeader(t *testing.T) {
-	t.Skip("govt wraps a wide char that does not fit at the final column")
 	term := govt.New(govt.Options{Cols: 5, Rows: 3})
 	term.WriteString("1ABC⚡")
 	sel := selectionAt(term, Point{Row: 0, Col: 0}, Point{Row: 0, Col: 4})
