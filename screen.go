@@ -432,12 +432,17 @@ func (s *Screen) print(r rune, opt printOptions) {
 
 	if w == 2 && s.cursor.X >= s.cols-1 {
 		if opt.autowrap && s.cols >= 2 {
+			// The wide character does not fit on this row. Leave a spacer
+			// head in the final cell, then wrap to the next row.
+			s.lines[s.cursor.Y].Cells[s.cols-1] = Cell{Style: s.pen, Link: opt.link, Cont: true}
 			s.cursor.X = 0
 			s.cursor.PendingWrap = false
 			s.lines[s.cursor.Y].Wrapped = true
 			s.lineFeed()
 		} else {
 			if s.cols < 2 {
+				s.cursor.X = 0
+				s.cursor.PendingWrap = opt.autowrap
 				return
 			}
 			s.cursor.X = s.cols - 2
