@@ -808,6 +808,23 @@ func (s *Screen) EraseActive(y int) {
 	s.clampCursor()
 }
 
+// ScrollClear moves all non-blank active rows into scrollback, clears the
+// active screen, and returns the cursor to the top-left.
+func (s *Screen) ScrollClear() {
+	if s.maxScrollback > 0 {
+		for i := range s.lines {
+			if rowText(s.lines[i]) != "" {
+				s.pushScrollback(s.lines[i])
+			}
+		}
+	}
+	for i := range s.lines {
+		s.lines[i] = s.blankRow(s.eraseStyle())
+	}
+	s.cursor.X, s.cursor.Y = 0, 0
+	s.cursor.PendingWrap = false
+}
+
 // CursorScrollRegionUp scrolls rows top..bottom up one row, leaving the
 // cursor in place on the new blank bottom row. Rows below bottom are
 // unchanged and nothing enters scrollback.
