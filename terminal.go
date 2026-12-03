@@ -240,6 +240,11 @@ func (t *Terminal) setKittyKeyboard(flags, mode int) {
 // active hyperlink from another terminal. The target screen size is not
 // changed; out-of-range positions are clamped.
 func (t *Terminal) CopyCursorFrom(other *Terminal) {
+	t.CopyCursorFromHyperlink(other, true)
+}
+
+// CopyCursorFromHyperlink copies a cursor and optionally its active hyperlink.
+func (t *Terminal) CopyCursorFromHyperlink(other *Terminal, copyHyperlink bool) {
 	if t == nil || other == nil {
 		return
 	}
@@ -258,7 +263,17 @@ func (t *Terminal) CopyCursorFrom(other *Terminal) {
 	}
 	t.screen.cursor = src
 	t.screen.pen = other.screen.pen
-	t.activeLink = other.activeLink
+	if copyHyperlink && other.activeLink != 0 {
+		link, ok := other.links[other.activeLink]
+		if ok {
+			t.links[other.activeLink] = link
+			t.activeLink = other.activeLink
+		} else {
+			t.activeLink = 0
+		}
+	} else {
+		t.activeLink = 0
+	}
 	t.touch()
 }
 
