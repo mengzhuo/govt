@@ -187,6 +187,32 @@ func (t *Terminal) DECCOLM(cols int) {
 	t.decModes[3] = cols == 132
 }
 
+// SetScrollbackMaxBytes changes the primary scrollback byte budget and trims
+// existing history until it fits.
+func (t *Terminal) SetScrollbackMaxBytes(n int) {
+	s := t.primary
+	if n <= 0 {
+		s.scrollback = nil
+		return
+	}
+	total := 0
+	keep := len(s.scrollback)
+	for keep > 0 {
+		row := s.scrollback[keep-1]
+		size := len(rowText(row)) + 1
+		if total+size > n {
+			break
+		}
+		total += size
+		keep--
+	}
+	if keep == 0 {
+		s.scrollback = nil
+		return
+	}
+	s.scrollback = append([]Row(nil), s.scrollback[len(s.scrollback)-keep:]...)
+}
+
 // SetScrollbackMaxRows changes the row cap of the primary scrollback and
 // trims existing history to fit.
 func (t *Terminal) SetScrollbackMaxRows(n int) {
