@@ -730,6 +730,7 @@ func (t *Terminal) cursorBack(n int) {
 	if n < 1 {
 		n = 1
 	}
+	startedLeft := s.cursor.X == s.left && s.cursor.Y == 0
 	if s.cursor.PendingWrap {
 		s.cursor.PendingWrap = false
 		if !t.decMode(45) && !t.decMode(1045) && s.cursor.X > s.left {
@@ -755,6 +756,12 @@ func (t *Terminal) cursorBack(n int) {
 				s.cursor.Y = s.bottom
 			}
 			s.cursor.X = s.right
+			n--
+			continue
+		}
+		if startedLeft && t.decMode(45) && s.cursor.Y == 0 && s.cursor.X == s.left && s.top > 0 {
+			s.cursor.Y = s.top
+			s.cursor.X = s.left
 			n--
 			continue
 		}
