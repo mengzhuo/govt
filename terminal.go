@@ -149,6 +149,33 @@ func New(opts Options) *Terminal {
 	return t
 }
 
+// CloneRows returns a terminal containing a copy of rows top through bottom.
+// The rows are copied, not shared, and the source terminal is unchanged.
+func (t *Terminal) CloneRows(top, bottom int) *Terminal {
+	if top < 0 {
+		top = 0
+	}
+	if bottom >= t.rows {
+		bottom = t.rows - 1
+	}
+	count := bottom - top + 1
+	if count < 0 {
+		count = 0
+	}
+	rows := count
+	if rows < 1 {
+		rows = 1
+	}
+	c := New(Options{Cols: t.cols, Rows: rows, MaxScrollback: -1})
+	for i := 0; i < count; i++ {
+		src := t.screen.lines[top+i]
+		dst := Row{Cells: append([]Cell(nil), src.Cells...), Wrapped: src.Wrapped, ID: src.ID, Styled: src.Styled, Blank: src.Blank, Dirty: src.Dirty}
+		c.screen.lines[i] = dst
+	}
+	c.screen.cursor = Cursor{X: 0, Y: 0, Style: t.screen.cursor.Style, Blink: t.screen.cursor.Blink, Visible: true}
+	return c
+}
+
 // Write feeds terminal output into the emulator.
 func (t *Terminal) Write(p []byte) (int, error) {
 	if len(p) == 0 {
