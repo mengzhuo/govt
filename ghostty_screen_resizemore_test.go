@@ -23,3 +23,12 @@ func TestGhosttyScreenResizeMoreRowsWrapped(t *testing.T) {
 		t.Fatalf("text = %q", got)
 	}
 }
+
+func TestGhosttyScreenResizeMoreRowsCursorEnd(t *testing.T) {
+	term := New(Options{Cols: 7, Rows: 3, MaxScrollback: 2})
+	term.WriteString("1ABCD\r\n2EFGH\r\n3IJKL\r\n4ABCD\r\n5EFGH")
+	term.Resize(7, 10)
+	if got := ghosttyViewportText(term); got != "1ABCD\n2EFGH\n3IJKL\n4ABCD\n5EFGH" {
+		t.Fatalf("text = %q", got)
+	}
+}
