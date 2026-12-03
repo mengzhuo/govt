@@ -17,11 +17,11 @@ commit locally after each module, and do not push before full parity.
 | Device attributes | src/terminal/device_attributes.zig | 7/7 | aligned |
 | Device status | src/terminal/device_status.zig | 3/3 | aligned |
 | Tabstops | src/terminal/Tabstops.zig | 7/7 | aligned (allocator fault case skipped) |
-| Screen | src/terminal/Screen.zig | 97/232 | in progress (+ hyperlink state) |
+| Screen | src/terminal/Screen.zig | 101/232 | in progress (+ prompt click move) |
 | Input mouse encoding | src/input/mouse_encode.zig | 24/24 | aligned |
 | Input paste | src/input/paste.zig | 14/14 | aligned |
 | Input key remap | src/input/key_mods.zig | 22/22 | aligned |
-| Terminal | src/terminal/Terminal.zig | 300/511 | in progress (+ protected display force) |
+| Terminal | src/terminal/Terminal.zig | 301/511 | in progress (+ protected force chars) |
 | Selection | src/terminal/Selection.zig | 19/20 | aligned (1 mixed-width page case skipped) |
 | Input | src/input | 0 | pending |
 

@@ -194,3 +194,19 @@ func TestGhosttyTerminalProtectedForceAbove(t *testing.T) {
 		t.Fatalf("above = %q", got)
 	}
 }
+
+func TestGhosttyTerminalProtectedForceChars(t *testing.T) {
+	term := New(Options{Cols: 5, Rows: 5})
+	term.SetProtectedMode(ProtectedDEC)
+	term.WriteString("ABCDE")
+	term.WriteString("\x1b[1;1H")
+	scr := term.Screen()
+	scr.EraseChars(3, true)
+	if got := ghosttyScreenText(term, true); got != "ABCDE" {
+		t.Fatalf("forced = %q", got)
+	}
+	scr.EraseChars(3, false)
+	if got := ghosttyScreenText(term, true); got != "   DE" {
+		t.Fatalf("normal = %q", got)
+	}
+}
