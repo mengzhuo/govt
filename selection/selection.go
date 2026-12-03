@@ -617,6 +617,28 @@ func wordBoundary(r rune, custom []rune) bool {
 	return !isWordRune(r)
 }
 
+// SelectAll selects from the first cell to the last written cell.
+func SelectAll(term Screen) *Selection {
+	cols, rows := term.Size()
+	lastRow, lastCol := -1, 0
+	for y := 0; y < rows; y++ {
+		row := term.HistoryRow(y)
+		for x := 0; x < cols && x < len(row.Cells); x++ {
+			if !row.Cells[x].IsBlank() {
+				lastRow, lastCol = y, x
+			}
+		}
+	}
+	if lastRow < 0 {
+		return nil
+	}
+	s := NewAt(term, Point{Row: 0, Col: 0})
+	s.cursor = Point{Row: lastRow, Col: lastCol}
+	s.cursorOff = lastCol
+	s.cursorID = term.RowID(lastRow)
+	return s
+}
+
 // SelectLine selects the whole logical line containing p, spanning soft
 // wraps, with leading and trailing whitespace trimmed.
 func SelectLine(term govt.HistoryReader, p Point) *Selection {
