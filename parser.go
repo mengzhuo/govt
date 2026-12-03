@@ -151,7 +151,9 @@ type Parser struct {
 	accN     int
 	overflow bool
 
-	oscBuf []byte
+	oscBuf      []byte
+	maxOSC      int
+	oscOverflow bool
 
 	utf8Buf [4]byte
 	utf8N   int
@@ -159,7 +161,16 @@ type Parser struct {
 
 // NewParser returns a parser in the ground state delivering to h.
 func NewParser(h Handler) *Parser {
-	return &Parser{h: h, state: StateGround}
+	return &Parser{h: h, state: StateGround, maxOSC: maxStringLength}
+}
+
+// SetMaxOSC bounds the OSC payload retained by the parser. A payload over the
+// limit is consumed but not dispatched.
+func (p *Parser) SetMaxOSC(n int) {
+	if n < 0 {
+		n = 0
+	}
+	p.maxOSC = n
 }
 
 // State returns the current parser state.
@@ -174,6 +185,8 @@ func (p *Parser) Reset() {
 	p.accN = 0
 	p.overflow = false
 	p.oscBuf = p.oscBuf[:0]
+	p.oscOverflow = false
+	p.maxOSC = maxStringLength
 	p.utf8N = 0
 }
 
@@ -295,7 +308,9 @@ func (p *Parser) next(c byte) {
 	case actParam:
 		p.param(c)
 	case actOSCPut:
-		if len(p.oscBuf) < maxStringLength {
+		if len(p.oscBuf) >= p.maxOSC {
+			p.oscOverflow = true
+		} else {
 			p.oscBuf = append(p.oscBuf, c)
 		}
 	case actPut:
@@ -325,6 +340,7 @@ func (p *Parser) enterState(c byte) {
 		p.clear()
 	case StateOSCString:
 		p.oscBuf = p.oscBuf[:0]
+		p.oscOverflow = false
 	case StateDCSPassthrough:
 		p.finalizeParams()
 		if p.overflow {
@@ -343,9 +359,12 @@ func (p *Parser) leaveState(c byte) {
 	case StateOSCString:
 		// BEL and ESC terminate an OSC. CAN/SUB abort it silently.
 		if c == 0x07 || c == 0x1b {
-			p.h.OSC(p.oscBuf)
+			if !p.oscOverflow {
+				p.h.OSC(p.oscBuf)
+			}
 		}
 		p.oscBuf = p.oscBuf[:0]
+		p.oscOverflow = false
 	case StateDCSPassthrough:
 		p.h.DCSEnd()
 	case StateSOSPMAPCString:
