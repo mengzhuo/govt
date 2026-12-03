@@ -437,6 +437,9 @@ func (s *Screen) print(r rune, opt printOptions) {
 		if r >= 0x20 {
 			if c := s.lastCellPtr(); c != nil {
 				c.Combining = append(c.Combining, r)
+				if !c.Wide && isDevanagariConsonant(r) && hasViramaZWJ(c) {
+					s.widenLastBare()
+				}
 				s.extendNext = false
 				s.lastRI = false
 				return
@@ -656,7 +659,11 @@ func (s *Screen) combine(r rune) {
 // requests emoji presentation.
 func (s *Screen) widenLast() bool { return s.widenLastWith(0xFE0F) }
 
-func (s *Screen) widenLastWith(sel rune) bool {
+func (s *Screen) widenLastWith(sel rune) bool { return s.widenLastSel(sel, true) }
+
+func (s *Screen) widenLastBare() bool { return s.widenLastSel(0, false) }
+
+func (s *Screen) widenLastSel(sel rune, appendSel bool) bool {
 	if s.cursor.PendingWrap && s.cols >= 2 && s.cursor.X == s.cols-1 {
 		row := &s.lines[s.cursor.Y]
 		old := row.Cells[s.cursor.X]
@@ -668,7 +675,9 @@ func (s *Screen) widenLastWith(sel rune) bool {
 			s.lineFeed()
 			newRow := &s.lines[s.cursor.Y]
 			old.Wide = true
-			old.Combining = append(old.Combining, sel)
+			if appendSel {
+				old.Combining = append(old.Combining, sel)
+			}
 			newRow.Cells[0] = old
 			newRow.Cells[1] = Cell{Style: old.Style, Link: old.Link, Cont: true}
 			s.cursor.X = 2
@@ -687,7 +696,10 @@ func (s *Screen) widenLastWith(sel rune) bool {
 		return false
 	}
 	row := &s.lines[y]
-	if row.Cells[x].Wide || row.Cells[x].Cont || row.Cells[x].Rune == 0 || !isEmojiPresentationBase(row.Cells[x].Rune) {
+	if row.Cells[x].Wide || row.Cells[x].Cont || row.Cells[x].Rune == 0 {
+		return false
+	}
+	if appendSel && !isEmojiPresentationBase(row.Cells[x].Rune) {
 		return false
 	}
 	if x+1 > s.right {
@@ -696,7 +708,9 @@ func (s *Screen) widenLastWith(sel rune) bool {
 	copy(row.Cells[x+2:s.right+1], row.Cells[x+1:s.right])
 	row.Cells[x+1] = Cell{Style: s.pen, Cont: true}
 	row.Cells[x].Wide = true
-	row.Cells[x].Combining = append(row.Cells[x].Combining, sel)
+	if appendSel {
+		row.Cells[x].Combining = append(row.Cells[x].Combining, sel)
+	}
 	s.cursor.X = x + 2
 	s.cursor.PendingWrap = false
 	if s.cursor.X >= s.cols {
@@ -744,6 +758,23 @@ func (s *Screen) narrowLast() bool {
 	row.Cells[x] = c
 	s.cursor.PendingWrap = false
 	return true
+}
+
+func isDevanagariConsonant(r rune) bool {
+	return r >= 0x0915 && r <= 0x0939 || r >= 0x0958 && r <= 0x095f
+}
+
+func hasViramaZWJ(c *Cell) bool {
+	virama, zwj := false, false
+	for _, r := range c.Combining {
+		if r == 0x094d {
+			virama = true
+		}
+		if r == 0x200d {
+			zwj = true
+		}
+	}
+	return virama && zwj
 }
 
 func isEmojiPresentationBase(r rune) bool {
