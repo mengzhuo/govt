@@ -337,6 +337,14 @@ func (t *Terminal) setLeftRightMargins(p *CSIParams) {
 
 func (t *Terminal) reportMode(priv byte, mode int) {
 	state := 0
+	if priv == '?' && mode == 117 {
+		t.respond(fmt.Sprintf("\x1b[?%d;4$y", mode))
+		return
+	}
+	if priv != '?' && permanentANSI(mode) {
+		t.respond(fmt.Sprintf("\x1b[%d;4$y", mode))
+		return
+	}
 	if priv == '?' {
 		if _, ok := t.decModes[mode]; ok {
 			if t.decModes[mode] {
@@ -356,6 +364,14 @@ func (t *Terminal) reportMode(priv byte, mode int) {
 		}
 	}
 	t.respond(fmt.Sprintf("\x1b[%d;%d$y", mode, state))
+}
+
+func permanentANSI(mode int) bool {
+	switch mode {
+	case 1, 5, 7, 10, 11, 13, 14, 15, 16, 17, 18, 19:
+		return true
+	}
+	return false
 }
 
 func (t *Terminal) deviceStatusReport(priv byte, n int) {
