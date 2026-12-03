@@ -78,3 +78,11 @@ func TestGhosttyTerminalCursorVisibleSoftReset(t *testing.T) {
 		t.Fatal("cursor hidden after soft reset")
 	}
 }
+
+func TestGhosttyTerminalCursorVisibleSoftSaved(t *testing.T) {
+	term := New(Options{Cols: 10, Rows: 5})
+	term.WriteString("\x1b[?25l\x1b7\x1b[?25h\x1b[!p\x1b8")
+	if term.Cursor().Visible {
+		t.Fatal("cursor visible after restore")
+	}
+}
