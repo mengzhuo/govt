@@ -642,8 +642,10 @@ func (s *Screen) printASCII(data []byte, opt printOptions) {
 }
 
 // combine appends a zero-width rune to the previously drawn cell.
+const maxGraphemeLen = 8
+
 func (s *Screen) combine(r rune) {
-	if c := s.lastCellPtr(); c != nil {
+	if c := s.lastCellPtr(); c != nil && len(c.Combining) < maxGraphemeLen {
 		c.Combining = append(c.Combining, r)
 	}
 }
