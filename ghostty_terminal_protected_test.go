@@ -119,3 +119,23 @@ func TestGhosttyTerminalDECSCA(t *testing.T) {
 		t.Fatalf("text = %q", got)
 	}
 }
+
+func TestGhosttyTerminalProtectedEraseDisplayComplete(t *testing.T) {
+	term := New(Options{Cols: 10, Rows: 5})
+	term.SetProtectedMode(ProtectedISO)
+	term.WriteString("ABCDE\r\n123456789")
+	term.WriteString("\x1b[2J")
+	if got := ghosttyScreenText(term, true); got != "ABCDE\n123456789" {
+		t.Fatalf("text = %q", got)
+	}
+}
+
+func TestGhosttyTerminalProtectedEraseDisplayCompleteDEC(t *testing.T) {
+	term := New(Options{Cols: 10, Rows: 5})
+	term.SetProtectedMode(ProtectedDEC)
+	term.WriteString("ABCDE\r\n123456789")
+	term.WriteString("\x1b[2J")
+	if got := ghosttyScreenText(term, true); got != "" {
+		t.Fatalf("text = %q", got)
+	}
+}

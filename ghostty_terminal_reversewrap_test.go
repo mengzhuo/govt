@@ -57,3 +57,11 @@ func TestGhosttyTerminalReverseWrapTopMargin(t *testing.T) {
 		t.Fatalf("cursor = %+v", c)
 	}
 }
+
+func TestGhosttyTerminalReverseWrapExtendedAboveTop(t *testing.T) {
+	term := New(Options{Cols: 5, Rows: 5})
+	term.WriteString("\x1b[?7h\x1b[?1045h\x1b[3;5r\x1b[2;1H\x1b[1000D")
+	if c := term.Cursor(); c.X != 0 || c.Y != 0 {
+		t.Fatalf("cursor = %+v", c)
+	}
+}
