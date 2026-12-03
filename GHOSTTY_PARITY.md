@@ -1,0 +1,28 @@
+# Ghostty parity
+
+Source: https://github.com/ghostty-org/ghostty
+Revision: 5207048aea7d069085138ae3c756ea221d2f99cf
+Rules: port tests module by module, keep Ghostty test names in comments,
+commit locally after each module, and do not push before full parity.
+
+## Progress
+
+| Module | Ghostty source | Ported | Status |
+| --- | --- | ---: | --- |
+| Parser | src/terminal/Parser.zig | 25/25 | aligned |
+| Modes | src/terminal/modes.zig | 0 | pending |
+| SGR | src/terminal/sgr.zig | 0 | pending |
+| OSC | src/terminal/osc.zig | 0 | pending |
+| DCS | src/terminal/dcs.zig | 0 | pending |
+| Screen | src/terminal/Screen.zig | 0 | pending |
+| Terminal | src/terminal/Terminal.zig | 0 | pending |
+| Selection | src/terminal/Selection.zig | 0 | pending |
+| Input | src/input | 0 | pending |
+
+## Parser notes
+
+- Tests live in ghostty_parser_test.go.
+- Ghostty's parsed OSC command assertions are expressed through the Terminal
+  API because govt's Parser deliberately emits raw OSC payloads.
+- Parser parameter overflow now drops the whole CSI/DCS command, matching
+  Ghostty rather than dispatching a truncated parameter list.
