@@ -688,6 +688,7 @@ func (s *Screen) eraseLine(mode int, style Style) {
 		s.clearCells(y, 0, s.cols-1, style)
 	}
 	s.lines[y].Wrapped = false
+	s.cursor.PendingWrap = false
 }
 
 func (s *Screen) eraseDisplay(mode int, style Style) {
