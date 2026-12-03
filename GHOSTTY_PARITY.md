@@ -16,6 +16,7 @@ commit locally after each module, and do not push before full parity.
 | DCS | src/terminal/dcs.zig | 10/10 | aligned (tmux case skipped) |
 | Device attributes | src/terminal/device_attributes.zig | 7/7 | aligned |
 | Device status | src/terminal/device_status.zig | 3/3 | aligned |
+| Tabstops | src/terminal/Tabstops.zig | 7/7 | aligned (allocator fault case skipped) |
 | Screen | src/terminal/Screen.zig | 0 | pending |
 | Terminal | src/terminal/Terminal.zig | 0 | pending |
 | Selection | src/terminal/Selection.zig | 0 | pending |
