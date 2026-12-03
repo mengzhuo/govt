@@ -1414,7 +1414,12 @@ func (s *Screen) resize(cols, rows int) {
 		return
 	}
 	if s.reflow && cols != s.cols {
+		pending := s.cursor.PendingWrap
 		s.resizeReflow(cols, rows)
+		if pending && s.cursor.X+1 < s.cols {
+			s.cursor.X++
+			s.cursor.PendingWrap = false
+		}
 		s.fixWideEdges()
 		s.fixSpacerHeads()
 		return
