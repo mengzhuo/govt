@@ -262,6 +262,9 @@ func (t *Terminal) oscClipboard(payload string) {
 	if sel == "" {
 		sel = "c"
 	}
+	if len(sel) != 1 || !strings.ContainsRune("cps01234567", rune(sel[0])) {
+		return
+	}
 	body := payload[semi+1:]
 	if body == "?" {
 		if t.cb.ClipboardQuery != nil {
