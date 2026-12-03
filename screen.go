@@ -861,6 +861,10 @@ func (s *Screen) eraseChars(n int) {
 }
 
 func (s *Screen) insertChars(n int) {
+	if s.cursor.X < s.left || s.cursor.X > s.right {
+		s.cursor.PendingWrap = false
+		return
+	}
 	if n < 1 {
 		n = 1
 	}
