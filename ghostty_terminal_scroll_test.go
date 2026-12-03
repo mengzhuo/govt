@@ -139,3 +139,12 @@ func TestGhosttyTerminalScrollNoHistoryColumns(t *testing.T) {
 		t.Fatalf("text = %q", got)
 	}
 }
+
+func TestGhosttyTerminalScrollTopNoHistory(t *testing.T) {
+	term := New(Options{Cols: 5, Rows: 5, MaxScrollback: -1})
+	term.WriteString("A\r\nB\r\nC\r\nD\r\nE")
+	term.WriteString("\x1b[1;3r\x1b[S")
+	if got := ghosttyScreenText(term, true); got != "B\nC\n\nD\nE" {
+		t.Fatalf("text = %q", got)
+	}
+}
