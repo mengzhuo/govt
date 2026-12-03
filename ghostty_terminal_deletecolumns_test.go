@@ -1,0 +1,30 @@
+package govt
+
+import "testing"
+
+func TestGhosttyTerminalDeleteLinesColumns(t *testing.T) {
+	term := New(Options{Cols: 10, Rows: 10})
+	term.WriteString("ABC123\r\nDEF456\r\nGHI789")
+	term.WriteString("\x1b[?69h\x1b[2;4s\x1b[2;2H\x1b[M")
+	if got := ghosttyScreenText(term, true); got != "ABC123\nDHI756\nG   89" {
+		t.Fatalf("text = %q", got)
+	}
+}
+
+func TestGhosttyTerminalDeleteLinesColumnsTop(t *testing.T) {
+	term := New(Options{Cols: 10, Rows: 10})
+	term.WriteString("ABC123\r\nDEF456\r\nGHI789")
+	term.WriteString("\x1b[?69h\x1b[2;4s\x1b[1;2H\x1b[M")
+	if got := ghosttyScreenText(term, true); got != "AEF423\nDHI756\nG   89" {
+		t.Fatalf("text = %q", got)
+	}
+}
+
+func TestGhosttyTerminalDeleteLinesColumnsHigh(t *testing.T) {
+	term := New(Options{Cols: 10, Rows: 10})
+	term.WriteString("ABC123\r\nDEF456\r\nGHI789")
+	term.WriteString("\x1b[?69h\x1b[2;4s\x1b[2;2H\x1b[100M")
+	if got := ghosttyScreenText(term, true); got != "ABC123\nD   56\nG   89" {
+		t.Fatalf("text = %q", got)
+	}
+}
