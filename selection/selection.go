@@ -40,6 +40,350 @@ type Selection struct {
 	cursorID       uint64
 	anchorOff      int
 	cursorOff      int
+	rectangle      bool
+}
+
+// Screen is the coordinate source used by selection adjustments.
+type Screen interface {
+	govt.HistoryReader
+	Size() (cols, rows int)
+}
+
+// Direction is a cursor adjustment direction.
+type Direction uint8
+
+const (
+	DirectionRight Direction = iota
+	DirectionLeft
+	DirectionUp
+	DirectionDown
+	DirectionHome
+	DirectionEnd
+	DirectionBeginningOfLine
+	DirectionEndOfLine
+)
+
+// Order describes the orientation of a selection.
+type Order uint8
+
+const (
+	OrderForward Order = iota
+	OrderReverse
+	OrderMirroredForward
+	OrderMirroredReverse
+)
+
+// NewRect starts a rectangle selection.
+func NewRect(term govt.HistoryReader, anchor Point) *Selection {
+	s := NewAt(term, anchor)
+	s.rectangle = true
+	return s
+}
+
+// Rectangle reports whether this is a rectangle selection.
+func (s *Selection) Rectangle() bool { return s != nil && s.rectangle }
+
+// SetRectangle changes the selection shape.
+func (s *Selection) SetRectangle(rect bool) {
+	if s != nil {
+		s.rectangle = rect
+	}
+}
+
+func (s *Selection) resolvedPoints(term govt.HistoryReader) (Point, Point, bool) {
+	a, c := s.anchor, s.cursor
+	if s.anchorID != 0 {
+		row, col, ok := resolveOffset(term, s.anchorID, s.anchorOff)
+		if !ok {
+			return Point{}, Point{}, false
+		}
+		a.Row, a.Col = row, col
+	}
+	if s.cursorID != 0 {
+		row, col, ok := resolveOffset(term, s.cursorID, s.cursorOff)
+		if !ok {
+			return Point{}, Point{}, false
+		}
+		c.Row, c.Col = row, col
+	}
+	return a, c, true
+}
+
+func (s *Selection) rebind(term Screen) {
+	if s == nil || term == nil {
+		return
+	}
+	s.bind(term)
+}
+
+// Adjust moves the cursor endpoint in dir.
+func (s *Selection) Adjust(term Screen, dir Direction) {
+	if s == nil || term == nil {
+		return
+	}
+	a, c, ok := s.resolvedPoints(term)
+	if !ok {
+		return
+	}
+	cols, _ := term.Size()
+	last := lastContentRow(term)
+	switch dir {
+	case DirectionRight:
+		if c.Col < lineEnd(term, c.Row) {
+			c.Col++
+		} else if c.Row < last {
+			c.Row++
+			c.Col = 0
+		}
+	case DirectionLeft:
+		if c.Col > 0 {
+			c.Col--
+			for c.Col > 0 && isBlankCell(term, c.Row, c.Col) {
+				c.Col--
+			}
+		} else if c.Row > 0 {
+			c.Row--
+			c.Col = lineEnd(term, c.Row)
+		}
+	case DirectionUp:
+		if c.Row > 0 {
+			c.Row--
+		} else {
+			c.Col = 0
+		}
+	case DirectionDown:
+		if c.Row < last {
+			c.Row++
+		} else {
+			c.Row = last
+			c.Col = cols - 1
+		}
+	case DirectionHome:
+		c = Point{}
+	case DirectionEnd:
+		c = Point{Row: last, Col: cols - 1}
+	case DirectionBeginningOfLine:
+		c.Col = 0
+	case DirectionEndOfLine:
+		c.Col = cols - 1
+	}
+	s.anchor, s.cursor = a, c
+	s.rebind(term)
+}
+
+// Order returns the selection orientation.
+func (s *Selection) Order(term govt.HistoryReader) Order {
+	if s == nil || term == nil {
+		return OrderForward
+	}
+	a, c, ok := s.resolvedPoints(term)
+	if !ok {
+		return OrderForward
+	}
+	if s.rectangle {
+		switch {
+		case a.Row > c.Row && a.Col >= c.Col:
+			return OrderReverse
+		case a.Row >= c.Row && a.Col > c.Col:
+			return OrderReverse
+		case a.Row > c.Row && a.Col < c.Col:
+			return OrderMirroredReverse
+		case a.Row < c.Row && a.Col > c.Col:
+			return OrderMirroredForward
+		}
+		return OrderForward
+	}
+	if a.Row < c.Row || (a.Row == c.Row && a.Col <= c.Col) {
+		return OrderForward
+	}
+	return OrderReverse
+}
+
+// Ordered returns a selection expressed in the requested orientation.
+func (s *Selection) Ordered(term govt.HistoryReader, order Order) *Selection {
+	if s == nil {
+		return nil
+	}
+	a, c, ok := s.resolvedPoints(term)
+	if !ok {
+		return nil
+	}
+	var start, end Point
+	switch order {
+	case OrderReverse, OrderMirroredReverse:
+		if s.rectangle {
+			end, start = s.TopLeft(term), s.BottomRight(term)
+		} else {
+			if a.Row < c.Row || (a.Row == c.Row && a.Col <= c.Col) {
+				start, end = c, a
+			} else {
+				start, end = a, c
+			}
+		}
+	default:
+		if s.rectangle {
+			start, end = s.TopLeft(term), s.BottomRight(term)
+		} else if a.Row < c.Row || (a.Row == c.Row && a.Col <= c.Col) {
+			start, end = a, c
+		} else {
+			start, end = c, a
+		}
+	}
+	return &Selection{anchor: start, cursor: end, kind: s.kind, rectangle: s.rectangle}
+}
+
+// TopLeft returns the top-left point of the selection.
+func (s *Selection) TopLeft(term govt.HistoryReader) Point {
+	a, c, ok := s.resolvedPoints(term)
+	if !ok {
+		return Point{}
+	}
+	switch s.Order(term) {
+	case OrderReverse:
+		return c
+	case OrderMirroredForward:
+		a.Col = minInt(c.Col, s.colsFor(term))
+		return a
+	case OrderMirroredReverse:
+		c.Col = minInt(a.Col, s.colsFor(term))
+		return c
+	default:
+		return a
+	}
+}
+
+// BottomRight returns the bottom-right point of the selection.
+func (s *Selection) BottomRight(term govt.HistoryReader) Point {
+	a, c, ok := s.resolvedPoints(term)
+	if !ok {
+		return Point{}
+	}
+	switch s.Order(term) {
+	case OrderReverse:
+		return a
+	case OrderMirroredForward:
+		c.Col = minInt(a.Col, s.colsFor(term))
+		return c
+	case OrderMirroredReverse:
+		a.Col = minInt(c.Col, s.colsFor(term))
+		return a
+	default:
+		return c
+	}
+}
+
+func (s *Selection) colsFor(term govt.HistoryReader) int {
+	if t, ok := term.(interface{ Size() (int, int) }); ok {
+		c, _ := t.Size()
+		return c - 1
+	}
+	return 0
+}
+
+// Contains reports whether p is inside the selection.
+func (s *Selection) Contains(term govt.HistoryReader, p Point) bool {
+	if s == nil || term == nil {
+		return false
+	}
+	a, c, ok := s.resolvedPoints(term)
+	if !ok {
+		return false
+	}
+	if s.rectangle {
+		minX, maxX := minInt(a.Col, c.Col), maxInt(a.Col, c.Col)
+		minY, maxY := minInt(a.Row, c.Row), maxInt(a.Row, c.Row)
+		return p.Col >= minX && p.Col <= maxX && p.Row >= minY && p.Row <= maxY
+	}
+	if a.Row > c.Row || (a.Row == c.Row && a.Col > c.Col) {
+		a, c = c, a
+	}
+	switch {
+	case p.Row < a.Row || p.Row > c.Row:
+		return false
+	case a.Row == c.Row:
+		return p.Col >= a.Col && p.Col <= c.Col
+	case p.Row == a.Row:
+		return p.Col >= a.Col
+	case p.Row == c.Row:
+		return p.Col <= c.Col
+	default:
+		return true
+	}
+}
+
+// ContainedRow returns the part of the selection on the row containing p, or
+// nil when that row is not selected.
+func (s *Selection) ContainedRow(term govt.HistoryReader, p Point) *Selection {
+	if s == nil || term == nil {
+		return nil
+	}
+	a, c, ok := s.resolvedPoints(term)
+	if !ok {
+		return nil
+	}
+	cols := s.colsFor(term)
+	if s.rectangle {
+		minX, maxX := minInt(a.Col, c.Col), maxInt(a.Col, c.Col)
+		minY, maxY := minInt(a.Row, c.Row), maxInt(a.Row, c.Row)
+		if p.Row < minY || p.Row > maxY {
+			return nil
+		}
+		return &Selection{anchor: Point{Row: p.Row, Col: minX}, cursor: Point{Row: p.Row, Col: maxX}, kind: Cell, rectangle: true}
+	}
+	if a.Row > c.Row || (a.Row == c.Row && a.Col > c.Col) {
+		a, c = c, a
+	}
+	if p.Row < a.Row || p.Row > c.Row {
+		return nil
+	}
+	start, end := 0, cols
+	if p.Row == a.Row {
+		start = a.Col
+	}
+	if p.Row == c.Row {
+		end = c.Col
+	}
+	return &Selection{anchor: Point{Row: p.Row, Col: start}, cursor: Point{Row: p.Row, Col: end}, kind: Cell}
+}
+
+func lineEnd(term govt.HistoryReader, row int) int {
+	rv := term.HistoryRow(row)
+	for i := len(rv.Cells) - 1; i >= 0; i-- {
+		if !rv.Cells[i].IsBlank() {
+			return i
+		}
+	}
+	return 0
+}
+
+func isBlankCell(term govt.HistoryReader, row, col int) bool {
+	rv := term.HistoryRow(row)
+	if col < 0 || col >= len(rv.Cells) {
+		return true
+	}
+	return rv.Cells[col].IsBlank()
+}
+
+func lastContentRow(term govt.HistoryReader) int {
+	for row := term.HistoryLen() - 1; row >= 0; row-- {
+		if rv := term.HistoryRow(row); rv.Text() != "" {
+			return row
+		}
+	}
+	return 0
+}
+
+func minInt(a, b int) int {
+	if a < b {
+		return a
+	}
+	return b
+}
+func maxInt(a, b int) int {
+	if a > b {
+		return a
+	}
+	return b
 }
 
 // New starts an unbound cell selection at anchor.
