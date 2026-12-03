@@ -284,9 +284,13 @@ func (s *Screen) setCursor(x, y int) {
 	s.clampCursor()
 }
 
-func (s *Screen) carriageReturn() {
+func (s *Screen) carriageReturn(origin bool) {
 	s.breakCluster()
-	s.cursor.X = 0
+	if origin || s.cursor.X >= s.left {
+		s.cursor.X = s.left
+	} else {
+		s.cursor.X = 0
+	}
 	s.cursor.PendingWrap = false
 }
 

@@ -704,11 +704,11 @@ func (t *Terminal) Execute(b byte) {
 		s.tabForward(1, t.tabs)
 	case 0x0a, 0x0b, 0x0c: // LF, VT, FF
 		if t.ansiMode(20) {
-			s.carriageReturn()
+			s.carriageReturn(t.decMode(6))
 		}
 		s.lineFeed()
 	case 0x0d: // CR
-		s.carriageReturn()
+		s.carriageReturn(t.decMode(6))
 	case 0x0e: // SO
 		s.selectGL(1)
 	case 0x0f: // SI
