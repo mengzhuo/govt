@@ -14,6 +14,8 @@ commit locally after each module, and do not push before full parity.
 | SGR | src/terminal/sgr.zig | 31/31 | aligned |
 | OSC | src/terminal/osc.zig | 0 | pending |
 | DCS | src/terminal/dcs.zig | 10/10 | aligned (tmux case skipped) |
+| Device attributes | src/terminal/device_attributes.zig | 7/7 | aligned |
+| Device status | src/terminal/device_status.zig | 3/3 | aligned |
 | Screen | src/terminal/Screen.zig | 0 | pending |
 | Terminal | src/terminal/Terminal.zig | 0 | pending |
 | Selection | src/terminal/Selection.zig | 0 | pending |
