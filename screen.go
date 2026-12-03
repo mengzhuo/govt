@@ -320,6 +320,9 @@ func (s *Screen) index() { s.lineFeed() }
 func (s *Screen) reverseIndex() {
 	s.breakCluster()
 	s.cursor.PendingWrap = false
+	if s.scrollRect && (s.cursor.X < s.left || s.cursor.X > s.right) {
+		return
+	}
 	if s.cursor.Y == s.top {
 		s.scrollDown(1)
 	} else if s.cursor.Y > 0 {
