@@ -41,8 +41,8 @@ release. They cannot be satisfied by files in this checkout alone.
 After the repository is public:
 
 ~~~sh
-git tag -a v0.3.0 -m "govt v0.3.0"
-git push origin v0.3.0
+git tag -a v0.4.0 -m "govt v0.4.0"
+git push origin v0.4.0
 ~~~
 
 The Release workflow will create the GitHub release for the tag.

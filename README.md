@@ -32,7 +32,8 @@ not contain or link Ghostty (Zig) code.
 - Reusable color package: palettes, parsing, RGBA fill, and alpha blending.
 - SIMD acceleration on amd64 and arm64, with pure-Go fallbacks. SVE is
   opt-in through Go's SIMD experiment; amd64 also has AVX2 cell-style fills.
-- Windows ConPTY support in pty/windows; Unix PTY remains a backend boundary.
+- Linux PTY support in pty/unix and Windows ConPTY in pty/windows.
+- Other Unix platforms remain a backend boundary.
 - Assembly stays in subpackages (internal/ascii, color, internal/cpu); the root
   package is pure Go.
 
@@ -77,6 +78,7 @@ See the [API documentation](https://pkg.go.dev/github.com/mengzhuo/govt) and
 | github.com/mengzhuo/govt/search | Text search over frames and terminal history |
 | github.com/mengzhuo/govt/session | Locking, coalesced redraw, send queue, OnExit and process exit |
 | github.com/mengzhuo/govt/pty | Transport interface with resize and process wait |
+| github.com/mengzhuo/govt/pty/unix | Linux PTY implementation |
 | github.com/mengzhuo/govt/pty/windows | Windows ConPTY implementation |
 | github.com/mengzhuo/govt/testkit | Reusable byte fixtures and test assertions |
 | github.com/mengzhuo/govt/color | Palette, color parsing, RGBA and blending helpers |
@@ -140,9 +142,9 @@ s.Close()
 `Wait() (int, error)`, and `pty/windows.Close` gives ConPTY a short graceful
 shutdown window before terminating the child.
 
-`pty` defines the transport boundary. `pty/windows` implements ConPTY;
-`pty/unix` remains a first-version backend boundary and returns
-`pty.ErrUnsupported` until a host implements it.
+`pty` defines the transport boundary. `pty/unix` implements Linux PTYs and
+`pty/windows` implements ConPTY; other Unix targets return `pty.ErrUnsupported`
+until a host implements them.
 
 ## Package boundaries
 

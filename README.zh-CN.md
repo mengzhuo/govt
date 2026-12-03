@@ -27,7 +27,8 @@ govt 是一个可嵌入的 VT 终端仿真内核，面向终端库和渲染器�
 - Session 提供发送队列、合并重绘、进程退出码和 OnExit。
 - 独立 color 子包：调色板、颜色解析、RGBA 填充与 alpha 合成。
 - amd64/arm64 SIMD 加速，并提供纯 Go 回退；SVE 通过 Go SIMD 实验启用，amd64 还提供 AVX2 Cell 样式填充。
-- pty/windows 提供 Windows ConPTY；Unix PTY 仍是平台边界。
+- pty/unix 提供 Linux PTY；pty/windows 提供 Windows ConPTY。
+- 其他 Unix 平台仍是平台边界。
 - 汇编集中在 internal/ascii、color、internal/cpu 子包，根包保持纯 Go。
 
 ## 安装
@@ -71,6 +72,7 @@ func main() {
 | github.com/mengzhuo/govt/search | 对渲染帧和终端历史做文本搜索 |
 | github.com/mengzhuo/govt/session | 加锁、合并重绘、发送队列、OnExit 与进程退出 |
 | github.com/mengzhuo/govt/pty | 支持 resize 与进程 wait 的 Transport 接口 |
+| github.com/mengzhuo/govt/pty/unix | Linux PTY 实现 |
 | github.com/mengzhuo/govt/pty/windows | Windows ConPTY 实现 |
 | github.com/mengzhuo/govt/testkit | 可复用的字节样例和测试断言 |
 | github.com/mengzhuo/govt/color | 调色板、颜色解析、RGBA 与合成 |
@@ -131,8 +133,8 @@ s.Close()
 `session` 不导入 PTY 后端；`pty.Transport` 现在包含 `Wait() (int, error)`，
 `pty/windows.Close` 会先给 ConPTY 一段短暂的优雅退出时间，再终止子进程。
 
-`pty` 只定义 Transport 边界；`pty/windows` 已实现 ConPTY，`pty/unix` 仍是
-首版平台占位，在宿主实现前返回 `pty.ErrUnsupported`。
+`pty` 只定义 Transport 边界；`pty/unix` 实现 Linux PTY，`pty/windows` 实现
+ConPTY；其他 Unix 目标在宿主实现前返回 `pty.ErrUnsupported`。
 
 ## 包边界
 

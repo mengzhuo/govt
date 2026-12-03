@@ -2,6 +2,13 @@
 
 All notable changes to this project are documented here.
 
+## [0.4.0] - 2026-12-03
+
+### Added
+
+- Linux PTY backend with raw mode, resize, process group hangup, exit codes
+  and graceful close.
+
 ## [0.3.0] - 2026-12-03
 
 ### Added
