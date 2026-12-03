@@ -421,6 +421,9 @@ func (s *Screen) print(r rune, opt printOptions) {
 	}
 
 	w := runeWidth(r)
+	if r == 0xFE0E && opt.grapheme && s.narrowLast() {
+		return
+	}
 	if r == 0xFE0F && opt.grapheme && s.widenLast() {
 		return
 	}
@@ -603,6 +606,37 @@ func (s *Screen) widenLast() bool {
 		s.cursor.X = s.cols - 1
 		s.cursor.PendingWrap = true
 	}
+	return true
+}
+
+// narrowLast applies VS15 to the preceding cell, making a wide grapheme
+// narrow and reclaiming its spacer tail.
+func (s *Screen) narrowLast() bool {
+	x, y := s.cursor.X-1, s.cursor.Y
+	if s.cursor.PendingWrap {
+		x = s.cursor.X
+	}
+	if x < 0 || y < 0 || y >= s.rows || x >= s.cols {
+		return false
+	}
+	row := &s.lines[y]
+	if row.Cells[x].Cont && x > 0 {
+		x--
+	}
+	c := row.Cells[x]
+	if c.Cont || c.Rune == 0 {
+		return false
+	}
+	c.Combining = append(c.Combining, 0xFE0E)
+	if c.Wide {
+		copy(row.Cells[x+1:s.right+1], row.Cells[x+2:s.right+1])
+		row.Cells[s.right] = Cell{Style: s.eraseStyle()}
+		c.Wide = false
+		if s.cursor.X > 0 && !s.cursor.PendingWrap {
+			s.cursor.X--
+		}
+	}
+	row.Cells[x] = c
 	return true
 }
 
