@@ -22,3 +22,13 @@ func TestGhosttyTerminalCursorExplicit(t *testing.T) {
 		t.Fatalf("default = %+v", c)
 	}
 }
+
+func TestGhosttyTerminalCursorFullReset(t *testing.T) {
+	term := New(Options{Cols: 10, Rows: 10})
+	term.SetDefaultCursor(CursorUnderline, false)
+	term.WriteString("[5 q")
+	term.Reset()
+	if c := term.Cursor(); c.Style != CursorUnderline || c.Blink {
+		t.Fatalf("cursor = %+v", c)
+	}
+}
