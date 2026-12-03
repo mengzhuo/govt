@@ -428,7 +428,7 @@ func (s *Screen) print(r rune, opt printOptions) {
 		return
 	}
 	if r == 0xFE0F && opt.grapheme {
-		if s.widenLast() {
+		if s.widenLast() || s.appendVS16Wide() {
 			return
 		}
 		return
@@ -686,6 +686,27 @@ func isEmojiPresentationBase(r rune) bool {
 
 func isVS15Base(r rune) bool {
 	return r >= 0x2300 && r <= 0x27bf
+}
+
+func (s *Screen) appendVS16Wide() bool {
+	x, y := s.cursor.X-1, s.cursor.Y
+	if s.cursor.PendingWrap {
+		x = s.cursor.X
+	}
+	if x < 0 || y < 0 || y >= s.rows || x >= s.cols {
+		return false
+	}
+	row := &s.lines[y]
+	if row.Cells[x].Cont && x > 0 {
+		x--
+	}
+	c := row.Cells[x]
+	if !c.Wide || !isEmojiPresentationBase(c.Rune) {
+		return false
+	}
+	c.Combining = append(c.Combining, 0xFE0F)
+	row.Cells[x] = c
+	return true
 }
 
 func isEmojiModifier(r rune) bool { return r >= 0x1f3fb && r <= 0x1f3ff }
