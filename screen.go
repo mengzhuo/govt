@@ -783,6 +783,19 @@ func (s *Screen) deleteLines(n int) {
 	}
 }
 
+// ClearRows blanks active rows top through bottom without removing them.
+func (s *Screen) ClearRows(top, bottom int) {
+	if top < 0 {
+		top = 0
+	}
+	if bottom >= s.rows {
+		bottom = s.rows - 1
+	}
+	for y := top; y <= bottom; y++ {
+		s.lines[y] = s.clearRow(s.lines[y], s.eraseStyle())
+	}
+}
+
 // EraseActive removes active rows 0 through y, shifting the remaining rows
 // up and leaving blank rows at the bottom.
 func (s *Screen) EraseActive(y int) {
