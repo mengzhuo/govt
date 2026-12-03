@@ -1543,7 +1543,7 @@ func (s *Screen) syncBlank(y int) {
 
 func rowBlank(r Row) bool {
 	for _, c := range r.Cells {
-		if c.Rune != 0 || c.Wide || c.Cont {
+		if c.Rune != 0 || c.Wide || c.Cont || c.Style != (Style{}) || c.Protected || c.Link != 0 || c.Semantic != SemanticNone {
 			return false
 		}
 	}
