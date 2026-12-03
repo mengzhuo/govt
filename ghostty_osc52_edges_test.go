@@ -64,3 +64,39 @@ func TestGhosttyOSC52Selection7(t *testing.T) {
 		t.Fatalf("sel = %q", sel)
 	}
 }
+
+func TestGhosttyOSC52DefaultSelector(t *testing.T) {
+	sel := ""
+	term := New(Options{Cols: 10, Rows: 5, Callbacks: Callbacks{Clipboard: func(s string, d []byte) { sel = s }}})
+	term.WriteString("\x1b]52;;QQ==\x1b\\")
+	if sel != "c" {
+		t.Fatalf("sel = %q", sel)
+	}
+}
+
+func TestGhosttyOSC52MultiSelector(t *testing.T) {
+	n := 0
+	term := New(Options{Cols: 10, Rows: 5, Callbacks: Callbacks{Clipboard: func(s string, d []byte) { n++ }}})
+	term.WriteString("\x1b]52;cc;QQ==\x1b\\")
+	if n != 0 {
+		t.Fatalf("calls = %d", n)
+	}
+}
+
+func TestGhosttyOSC52URLSafe(t *testing.T) {
+	n := 0
+	term := New(Options{Cols: 10, Rows: 5, Callbacks: Callbacks{Clipboard: func(s string, d []byte) { n++ }}})
+	term.WriteString("\x1b]52;c;-_-_\x1b\\")
+	if n != 0 {
+		t.Fatalf("calls = %d", n)
+	}
+}
+
+func TestGhosttyOSC52NoPadding(t *testing.T) {
+	n := 0
+	term := New(Options{Cols: 10, Rows: 5, Callbacks: Callbacks{Clipboard: func(s string, d []byte) { n++ }}})
+	term.WriteString("\x1b]52;c;QQ\x1b\\")
+	if n != 0 {
+		t.Fatalf("calls = %d", n)
+	}
+}
