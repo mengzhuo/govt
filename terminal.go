@@ -187,6 +187,14 @@ func (t *Terminal) DECCOLM(cols int) {
 	t.decModes[3] = cols == 132
 }
 
+// ClearHistory drops primary scrollback without changing active rows.
+func (t *Terminal) ClearHistory() {
+	t.primary.scrollback = nil
+	if t.viewportOffset > 0 {
+		t.viewportOffset = 0
+	}
+}
+
 // SetScrollbackMaxBytes changes the primary scrollback byte budget and trims
 // existing history until it fits.
 func (t *Terminal) SetScrollbackMaxBytes(n int) {
