@@ -169,10 +169,12 @@ func (t *Terminal) CloneRows(top, bottom int) *Terminal {
 	c := New(Options{Cols: t.cols, Rows: rows, MaxScrollback: -1})
 	for i := 0; i < count; i++ {
 		src := t.screen.lines[top+i]
-		dst := Row{Cells: append([]Cell(nil), src.Cells...), Wrapped: src.Wrapped, ID: src.ID, Styled: src.Styled, Blank: src.Blank, Dirty: src.Dirty}
+		dst := Row{Cells: append([]Cell(nil), src.Cells...), Wrapped: src.Wrapped, ID: src.ID, Styled: src.Styled, Blank: src.Blank, Dirty: src.Dirty, Prompt: src.Prompt}
 		c.screen.lines[i] = dst
 	}
 	c.screen.cursor = Cursor{X: 0, Y: 0, Style: t.screen.cursor.Style, Blink: t.screen.cursor.Blink, Visible: true}
+	c.screen.semanticClick = t.screen.semanticClick
+	c.screen.promptClick = t.screen.promptClick
 	return c
 }
 
