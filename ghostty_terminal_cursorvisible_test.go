@@ -46,3 +46,19 @@ func TestGhosttyTerminalCursorVisibleAlt47(t *testing.T) {
 		t.Fatal("cursor visible after 47")
 	}
 }
+
+func TestGhosttyTerminalCursorVisibleAlt1047(t *testing.T) {
+	term := New(Options{Cols: 10, Rows: 5})
+	term.WriteString("\x1b[?25l\x1b[?1047h\x1b[?25h\x1b[?1047l")
+	if term.Cursor().Visible {
+		t.Fatal("cursor visible after 1047")
+	}
+}
+
+func TestGhosttyTerminalCursorVisibleAlt1049(t *testing.T) {
+	term := New(Options{Cols: 10, Rows: 5})
+	term.WriteString("\x1b[?25l\x1b[?1049h\x1b[?25h\x1b[?1049l")
+	if term.Cursor().Visible {
+		t.Fatal("cursor visible after 1049")
+	}
+}
