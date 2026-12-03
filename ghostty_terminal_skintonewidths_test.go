@@ -53,7 +53,7 @@ func TestGhosttyTerminalSkinToneLastColumn(t *testing.T) {
 }
 
 func TestGhosttyTerminalSkinToneNoWrap(t *testing.T) {
-	t.Skip("govt does not set pending wrap when autowrap is disabled")
+
 	bases := []rune{0x261D, 0x26F9, 0x270C, 0x270D, 0x1F3CB, 0x1F3CC, 0x1F574, 0x1F575, 0x1F590}
 	seconds := []rune{0xFE0F, 0x1F3FB, 0x1F3FC, 0x1F3FD, 0x1F3FE, 0x1F3FF}
 	for _, base := range bases {

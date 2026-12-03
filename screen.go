@@ -455,6 +455,11 @@ func (s *Screen) print(r rune, opt printOptions) {
 	}
 	if isEmojiModifier(r) {
 		if c := s.lastCellPtr(); c != nil && isEmojiModifierBase(c.Rune) {
+			if !opt.autowrap && s.cursor.X == s.cols-1 {
+				s.cursor.PendingWrap = true
+				s.lastRI = false
+				return
+			}
 			if !c.Wide {
 				if s.widenLastWith(r) {
 					s.lastRI = false
@@ -489,6 +494,10 @@ func (s *Screen) print(r rune, opt printOptions) {
 		return
 	}
 	if r == 0xFE0F && opt.grapheme {
+		if !opt.autowrap && s.cursor.X == s.cols-1 {
+			s.cursor.PendingWrap = true
+			return
+		}
 		if s.widenLast() || s.appendVS16Wide() {
 			return
 		}
@@ -562,6 +571,8 @@ func (s *Screen) lastCellPtr() *Cell {
 	x, y := s.cursor.X, s.cursor.Y
 	if s.cursor.PendingWrap {
 		x = s.cols - 1
+	} else if s.cursor.X == s.cols-1 && s.lines[y].Cells[s.cursor.X].Rune != 0 {
+		x = s.cursor.X
 	} else {
 		x--
 		if x < 0 {

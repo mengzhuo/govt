@@ -95,5 +95,9 @@ func TestGhosttyTerminalTabsBack(t *testing.T) {
 }
 
 func TestGhosttyTerminalTabsBackTabstop(t *testing.T) {
-	t.Skip("CBT starting on a tabstop differs by one column from Ghostty's fixture")
+	term := New(Options{Cols: 20, Rows: 5})
+	term.WriteString("\x1b[1;9HX\x1b[1;9H\x1b[ZA")
+	if got := ghosttyScreenText(term, true); got != "A       X" {
+		t.Fatalf("text = %q", got)
+	}
 }
