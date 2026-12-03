@@ -146,9 +146,10 @@ type Parser struct {
 	interm  [maxIntermediates]byte
 	intermN int
 
-	params CSIParams
-	acc    uint16
-	accN   int
+	params   CSIParams
+	acc      uint16
+	accN     int
+	overflow bool
 
 	oscBuf []byte
 
@@ -171,6 +172,7 @@ func (p *Parser) Reset() {
 	p.params.clear()
 	p.acc = 0
 	p.accN = 0
+	p.overflow = false
 	p.oscBuf = p.oscBuf[:0]
 	p.utf8N = 0
 }
@@ -302,7 +304,11 @@ func (p *Parser) next(c byte) {
 		p.h.APCData(c)
 	case actCSIDispatch:
 		p.finalizeParams()
-		p.h.CSI(&p.params, p.interm[:p.intermN], c)
+		if p.overflow {
+			p.overflow = false
+		} else {
+			p.h.CSI(&p.params, p.interm[:p.intermN], c)
+		}
 	case actESCDispatch:
 		p.h.ESC(p.interm[:p.intermN], c)
 	}
@@ -321,6 +327,11 @@ func (p *Parser) enterState(c byte) {
 		p.oscBuf = p.oscBuf[:0]
 	case StateDCSPassthrough:
 		p.finalizeParams()
+		if p.overflow {
+			p.overflow = false
+			p.state = StateDCSIgnore
+			return
+		}
 		p.h.DCS(&p.params, p.interm[:p.intermN], c)
 	case StateSOSPMAPCString:
 		p.h.APCStart()
@@ -347,11 +358,13 @@ func (p *Parser) clear() {
 	p.params.clear()
 	p.acc = 0
 	p.accN = 0
+	p.overflow = false
 }
 
 func (p *Parser) param(c byte) {
 	if c == ';' || c == ':' {
 		if p.params.N >= MaxParams {
+			p.overflow = true
 			p.acc = 0
 			p.accN = 0
 			return
@@ -377,9 +390,13 @@ func (p *Parser) param(c byte) {
 }
 
 func (p *Parser) finalizeParams() {
-	if p.accN > 0 && p.params.N < MaxParams {
-		p.params.V[p.params.N] = p.acc
-		p.params.N++
+	if p.accN > 0 {
+		if p.params.N >= MaxParams {
+			p.overflow = true
+		} else {
+			p.params.V[p.params.N] = p.acc
+			p.params.N++
+		}
 	}
 	p.acc = 0
 	p.accN = 0

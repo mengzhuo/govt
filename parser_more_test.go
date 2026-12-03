@@ -55,8 +55,8 @@ func TestParserParamOverflow(t *testing.T) {
 
 func TestParserTooManyParams(t *testing.T) {
 	r := feed("\x1b[?1;2;3;4;5;6;7;8;9;10;11;12;13;14;15;16;17;18;19;20;21;22;23;24;25;26m")
-	if len(r.csi) != 1 {
-		t.Fatalf("csi = %v", r.csi)
+	if len(r.csi) != 0 {
+		t.Fatalf("overflow dispatched csi = %v", r.csi)
 	}
 }
 func TestParserLeadThenEscape(t *testing.T) {
