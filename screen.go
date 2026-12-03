@@ -918,27 +918,34 @@ func (s *Screen) eraseLineForce(mode int, style Style, force bool) {
 	s.cursor.PendingWrap = false
 }
 
-func (s *Screen) eraseDisplay(mode int, style Style) {
+func (s *Screen) eraseDisplay(mode int, style Style) { s.eraseDisplayForce(mode, style, false) }
+
+// EraseDisplay erases the display, optionally respecting protected cells in DEC mode.
+func (s *Screen) EraseDisplay(mode int, style Style, force bool) {
+	s.eraseDisplayForce(mode, style, force)
+}
+
+func (s *Screen) eraseDisplayForce(mode int, style Style, force bool) {
 	switch mode {
 	case 0:
-		s.eraseLine(0, style)
+		s.eraseLineForce(0, style, force)
 		for y := s.cursor.Y + 1; y < s.rows; y++ {
 			s.markDirty(y)
-			s.clearCellsErase(y, 0, s.cols-1, style)
+			s.clearCellsEraseForce(y, 0, s.cols-1, style, force)
 			s.syncBlank(y)
 			s.lines[y].Wrapped = false
 		}
 	case 1:
 		for y := 0; y < s.cursor.Y; y++ {
-			s.clearCellsErase(y, 0, s.cols-1, style)
+			s.clearCellsEraseForce(y, 0, s.cols-1, style, force)
 			s.syncBlank(y)
 			s.lines[y].Wrapped = false
 		}
-		s.eraseLine(1, style)
+		s.eraseLineForce(1, style, force)
 	case 2:
 		for y := 0; y < s.rows; y++ {
 			s.markDirty(y)
-			s.clearCellsErase(y, 0, s.cols-1, style)
+			s.clearCellsEraseForce(y, 0, s.cols-1, style, force)
 			s.syncBlank(y)
 			s.lines[y].Wrapped = false
 		}
