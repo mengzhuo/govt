@@ -94,3 +94,12 @@ func TestGhosttyTerminalCursorSoftResetSaved(t *testing.T) {
 		t.Fatalf("text = %q", got)
 	}
 }
+
+func TestGhosttyTerminalCursorSoftResetDefaultState(t *testing.T) {
+	term := New(Options{Cols: 10, Rows: 5})
+	term.WriteString("\x1b[5 q\x1b[!p")
+	term.SetDefaultCursor(CursorUnderline, false)
+	if c := term.Cursor(); c.Style != CursorUnderline || c.Blink {
+		t.Fatalf("cursor = %+v", c)
+	}
+}
