@@ -27,7 +27,6 @@ func (t *Terminal) SemanticPrompt(action SemanticAction) {
 		}
 	case SemanticEndPromptStartInput:
 		s.cursor.Semantic = SemanticInput
-		s.lines[s.cursor.Y].Prompt = SemanticPromptNone
 	case SemanticEndPromptStartInputEOL, SemanticEndInputStartOutput:
 		s.cursor.Semantic = SemanticOutput
 		s.lines[s.cursor.Y].Prompt = SemanticPromptNone
@@ -141,9 +140,11 @@ func (t *Terminal) PromptClickMove(x, y int) PromptMove {
 			}
 		}
 		if !wrapped {
-			for cx := 0; cx < s.cols; cx++ {
-				if s.lines[y].Cells[cx].Semantic == SemanticInput {
-					return PromptMove{}
+			if s.lines[y].Prompt != SemanticPromptStartKind {
+				for cx := 0; cx < s.cols; cx++ {
+					if s.lines[y].Cells[cx].Semantic == SemanticInput {
+						return PromptMove{}
+					}
 				}
 			}
 			if last := lastInput(s.cursor.Y); last >= 0 {
