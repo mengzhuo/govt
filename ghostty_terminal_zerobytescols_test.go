@@ -1,0 +1,26 @@
+package govt
+
+import "testing"
+
+func TestGhosttyTerminalScrollZeroBytesColumns(t *testing.T) {
+	term := New(Options{Cols: 10, Rows: 10, MaxScrollback: 10})
+	term.SetScrollbackMaxBytes(0)
+	term.WriteString("ABC123\r\nDEF456\r\nGHI789")
+	term.WriteString("\x1b[?69h\x1b[2;4s\x1b[2;2H\x1b[S")
+	if got := ghosttyScreenText(term, true); got != "AEF423\nDHI756\nG   89" {
+		t.Fatalf("text = %q", got)
+	}
+	if got := term.ScrollbackLen(); got != 0 {
+		t.Fatalf("history = %d", got)
+	}
+}
+
+func TestGhosttyTerminalScrollZeroBytesDown(t *testing.T) {
+	term := New(Options{Cols: 10, Rows: 10, MaxScrollback: 10})
+	term.SetScrollbackMaxBytes(0)
+	term.WriteString("ABC123\r\nDEF456\r\nGHI789")
+	term.WriteString("\x1b[?69h\x1b[2;4s\x1b[2;2H\x1b[T")
+	if got := ghosttyScreenText(term, true); got != "A   23\nDBC156\nGEF489\n HI7" {
+		t.Fatalf("text = %q", got)
+	}
+}
