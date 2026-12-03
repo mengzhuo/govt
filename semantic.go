@@ -71,6 +71,12 @@ func (t *Terminal) SemanticPromptOptions(action SemanticAction, options string) 
 			}
 		}
 	}
+	if action == SemanticPromptStartAction && strings.Contains(options, "k=c") {
+		t.screen.lines[t.screen.cursor.Y].Prompt = SemanticPromptContinuation
+	}
+	if action == SemanticPromptStartAction && strings.Contains(options, "k=i") {
+		t.screen.lines[t.screen.cursor.Y].Prompt = SemanticPromptStartKind
+	}
 	t.screen.semanticClick = click
 	t.screen.promptClick = click != SemanticClickNone
 }
