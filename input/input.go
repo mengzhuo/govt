@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"strconv"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/mengzhuo/govt/mode"
 )
@@ -471,6 +472,12 @@ const (
 	MouseNone
 	MouseWheelUp
 	MouseWheelDown
+	MouseFour
+	MouseFive
+	MouseSix
+	MouseSeven
+	MouseEight
+	MouseNine
 )
 
 // MouseAction is the mouse event phase.
@@ -495,51 +502,86 @@ type MouseEncoder struct{}
 
 // Encode returns the bytes for one mouse event under modes.
 func (MouseEncoder) Encode(ev MouseEvent, modes ModeState) []byte {
-	if modes.MouseTracking == mode.MouseTrackingOff {
+	if !mouseShouldReport(ev, modes) {
 		return nil
 	}
-	if modes.MouseTracking == mode.MouseTrackingX10 && ev.Action != MousePress {
+	code, ok := mouseButtonCode(ev.Button)
+	if !ok {
 		return nil
 	}
-	button := mouseButtonCode(ev.Button)
+	legacy := ev.Action == MouseRelease && !modes.SGRMouse
+	if legacy {
+		code = 3
+	}
+	if modes.MouseTracking != mode.MouseTrackingX10 {
+		code += mouseModifierBits(ev.Mods)
+	}
 	if ev.Action == MouseMotion {
-		button += 32
+		code += 32
 	}
-	button += mouseModifierBits(ev.Mods)
 	x, y := ev.X+1, ev.Y+1
 	if modes.SGRMouse {
 		final := byte('M')
 		if ev.Action == MouseRelease {
 			final = 'm'
 		}
-		return []byte(fmt.Sprintf("\x1b[<%d;%d;%d%c", button, x, y, final))
+		return []byte(fmt.Sprintf("\x1b[<%d;%d;%d%c", code, x, y, final))
 	}
-	if ev.Action == MouseRelease {
-		button = 3 + mouseModifierBits(ev.Mods)
+	if modes.URXVTMouse {
+		return []byte(fmt.Sprintf("\x1b[%d;%d;%dM", 32+code, x, y))
 	}
-	if x > 223 {
-		x = 223
+	if modes.UTF8Mouse {
+		out := []byte("\x1b[M")
+		out = utf8.AppendRune(out, rune(32+code))
+		out = utf8.AppendRune(out, rune(ev.X+33))
+		out = utf8.AppendRune(out, rune(ev.Y+33))
+		return out
 	}
-	if y > 223 {
-		y = 223
+	if ev.X > 222 || ev.Y > 222 {
+		return nil
 	}
-	return []byte{0x1b, '[', 'M', byte(32 + button), byte(32 + x), byte(32 + y)}
+	return []byte{0x1b, '[', 'M', byte(32 + code), byte(32 + x), byte(32 + y)}
 }
 
-func mouseButtonCode(b MouseButton) int {
+func mouseShouldReport(ev MouseEvent, modes ModeState) bool {
+	switch modes.MouseTracking {
+	case mode.MouseTrackingX10:
+		return ev.Action == MousePress && (ev.Button == MouseLeft || ev.Button == MouseMiddle || ev.Button == MouseRight)
+	case mode.MouseTrackingButton:
+		return ev.Action != MouseMotion
+	case mode.MouseTrackingDrag:
+		return ev.Button != MouseNone
+	case mode.MouseTrackingAny:
+		return true
+	default:
+		return false
+	}
+}
+
+func mouseButtonCode(b MouseButton) (int, bool) {
 	switch b {
 	case MouseLeft:
-		return 0
+		return 0, true
 	case MouseMiddle:
-		return 1
+		return 1, true
 	case MouseRight:
-		return 2
-	case MouseWheelUp:
-		return 64
-	case MouseWheelDown:
-		return 65
+		return 2, true
+	case MouseNone:
+		return 3, true
+	case MouseWheelUp, MouseFour:
+		return 64, true
+	case MouseWheelDown, MouseFive:
+		return 65, true
+	case MouseSix:
+		return 66, true
+	case MouseSeven:
+		return 67, true
+	case MouseEight:
+		return 128, true
+	case MouseNine:
+		return 129, true
 	default:
-		return 3
+		return 0, false
 	}
 }
 

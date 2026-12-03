@@ -22,6 +22,7 @@ type State struct {
 	MouseTracking     MouseTracking
 	SGRMouse          bool
 	UTF8Mouse         bool
+	URXVTMouse        bool
 	AlternateScroll   bool
 	KittyKeyboard     uint8
 	ModifyOtherKeys   uint8
