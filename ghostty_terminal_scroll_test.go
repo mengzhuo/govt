@@ -91,3 +91,51 @@ func TestGhosttyTerminalScrollDownOutside(t *testing.T) {
 		t.Fatalf("text = %q", got)
 	}
 }
+
+func TestGhosttyTerminalScrollPendingWrap(t *testing.T) {
+	term := New(Options{Cols: 5, Rows: 5})
+	term.WriteString("\x1b[1;5HA\x1b[2;5HB\x1b[3;5HC\x1b[S")
+	term.WriteString("X")
+	if got := ghosttyScreenText(term, true); got != "    B\n    C\n\nX" {
+		t.Fatalf("text = %q", got)
+	}
+}
+
+func TestGhosttyTerminalScrollFullRegion(t *testing.T) {
+	term := New(Options{Cols: 5, Rows: 5})
+	term.WriteString("top\x1b[5;1HABCDE")
+	term.WriteString("\x1b[2;5r\x1b[4S")
+	if got := ghosttyScreenText(term, true); got != "top" {
+		t.Fatalf("text = %q", got)
+	}
+}
+
+func TestGhosttyTerminalScrollNoHistory(t *testing.T) {
+	term := New(Options{Cols: 5, Rows: 5, MaxScrollback: -1})
+	term.WriteString("AAAAA\r\nBBBBB\r\nCCCCC\x1b[S")
+	if got := ghosttyScreenText(term, true); got != "BBBBB\nCCCCC" {
+		t.Fatalf("text = %q", got)
+	}
+	term.ScrollToRow(0)
+	if got := ghosttyScreenText(term, true); got != "BBBBB\nCCCCC" {
+		t.Fatalf("top = %q", got)
+	}
+}
+
+func TestGhosttyTerminalScrollNoHistoryTopMargin(t *testing.T) {
+	term := New(Options{Cols: 5, Rows: 5, MaxScrollback: -1})
+	term.WriteString("AAAAA\r\nBBBBB\r\nCCCCC\r\nDDDDD")
+	term.WriteString("\x1b[2;5r\x1b[S")
+	if got := ghosttyScreenText(term, true); got != "AAAAA\nCCCCC\nDDDDD" {
+		t.Fatalf("text = %q", got)
+	}
+}
+
+func TestGhosttyTerminalScrollNoHistoryColumns(t *testing.T) {
+	term := New(Options{Cols: 10, Rows: 5, MaxScrollback: -1})
+	term.WriteString("AAAAABBBBB\r\nCCCCCDDDDD\r\nEEEEEFFFFF")
+	term.WriteString("\x1b[?69h\x1b[2;6s\x1b[S")
+	if got := ghosttyScreenText(term, true); got != "ACCCCDBBBB\nCEEEEFDDDD\nE     FFFF" {
+		t.Fatalf("text = %q", got)
+	}
+}
