@@ -2,6 +2,7 @@ package govt
 
 import (
 	"bytes"
+	"errors"
 	"io"
 	"strings"
 
@@ -362,6 +363,9 @@ func (t *Terminal) Resize(cols, rows int) {
 	if rows < 1 {
 		rows = 1
 	}
+	if t.decMode(2026) {
+		t.setDECMode(2026, false)
+	}
 	if cols == t.cols && rows == t.rows {
 		return
 	}
@@ -371,6 +375,18 @@ func (t *Terminal) Resize(cols, rows int) {
 	t.resizeTabs()
 	t.clampViewport()
 	t.touch()
+}
+
+// ErrInvalidSize reports a zero or negative terminal dimension.
+var ErrInvalidSize = errors.New("invalid terminal size")
+
+// ResizeExact validates dimensions before mutating terminal state.
+func (t *Terminal) ResizeExact(cols, rows int) error {
+	if cols < 1 || rows < 1 {
+		return ErrInvalidSize
+	}
+	t.Resize(cols, rows)
+	return nil
 }
 
 // Reset performs a full terminal reset (RIS), preserving the size, palette
