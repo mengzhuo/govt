@@ -1,5 +1,7 @@
 package govt
 
+import "strings"
+
 // SemanticAction selects a semantic prompt transition.
 type SemanticAction uint8
 
@@ -32,6 +34,44 @@ func (t *Terminal) SemanticPrompt(action SemanticAction) {
 		s.lines[s.cursor.Y].Prompt = SemanticPromptNone
 	}
 }
+
+// SemanticClickMode is the OSC 133 click-to-move mode.
+type SemanticClickMode uint8
+
+const (
+	SemanticClickNone SemanticClickMode = iota
+	SemanticClickLine
+	SemanticClickAbsolute
+	SemanticClickRelative
+)
+
+// SemanticPromptOptions applies a semantic prompt transition with OSC 133
+// click options such as cl=line and click_events=1.
+func (t *Terminal) SemanticPromptOptions(action SemanticAction, options string) {
+	t.SemanticPrompt(action)
+	click := SemanticClickNone
+	for _, part := range strings.Split(options, ";") {
+		for _, kv := range strings.Split(part, ",") {
+			switch kv {
+			case "cl=line":
+				click = SemanticClickLine
+			case "click_events=0":
+				if click != SemanticClickLine {
+					click = SemanticClickNone
+				}
+			case "click_events=1":
+				click = SemanticClickAbsolute
+			case "click_events=2":
+				click = SemanticClickRelative
+			}
+		}
+	}
+	t.screen.semanticClick = click
+	t.screen.promptClick = click != SemanticClickNone
+}
+
+// SemanticClickMode returns the current OSC 133 click mode.
+func (t *Terminal) SemanticClickMode() SemanticClickMode { return t.screen.semanticClick }
 
 // SetPromptClickEnabled toggles semantic prompt click-to-move.
 func (t *Terminal) SetPromptClickEnabled(v bool) { t.screen.promptClick = v }
