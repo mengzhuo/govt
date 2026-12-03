@@ -293,8 +293,22 @@ func TestGhosttySelectionOrdered(t *testing.T) {
 }
 
 func TestGhosttySelectionMixedWidthPages(t *testing.T) {
-	t.Skip("govt has no mixed-width Screen pages")
+	term := govt.New(govt.Options{Cols: 6, Rows: 3})
+	term.WriteString("😀BC\r\nDE😀")
+	s := ghosttySel(term, Point{0, 0}, Point{1, 3}, false)
+	if got := s.TextTrim(term, false); got != "😀BC\nDE😀" {
+		t.Fatalf("text = %q", got)
+	}
 }
 func TestGhosttySelectionContainedRowMixedWidth(t *testing.T) {
-	t.Skip("govt has no mixed-width Screen pages")
+	term := govt.New(govt.Options{Cols: 6, Rows: 3})
+	term.WriteString("😀BC\r\nDE😀")
+	s := ghosttySel(term, Point{0, 0}, Point{1, 2}, false)
+	r := s.ContainedRow(term, Point{0, 1})
+	if r == nil {
+		t.Fatal("no contained row")
+	}
+	if got := r.TextTrim(term, false); got != "😀BC" {
+		t.Fatalf("text = %q", got)
+	}
 }
