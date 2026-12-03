@@ -1,0 +1,45 @@
+package govt
+
+import "testing"
+
+func TestGhosttyTerminalTitleCallbackOnce(t *testing.T) {
+	var got []string
+	term := New(Options{Cols: 10, Rows: 5, Callbacks: Callbacks{Title: func(s string) { got = append(got, s) }}})
+	term.WriteString("\x1b]0;title\x1b\\")
+	term.WriteString("\x1b]0;title\x1b\\")
+	if len(got) != 1 || got[0] != "title" {
+		t.Fatalf("callbacks = %v", got)
+	}
+}
+
+func TestGhosttyTerminalTitleCallbackChange(t *testing.T) {
+	var got []string
+	term := New(Options{Cols: 10, Rows: 5, Callbacks: Callbacks{Title: func(s string) { got = append(got, s) }}})
+	term.WriteString("\x1b]0;a\x1b\\\x1b]0;b\x1b\\\x1b]0;\x1b\\")
+	if len(got) != 3 || got[0] != "a" || got[1] != "b" || got[2] != "" {
+		t.Fatalf("callbacks = %v", got)
+	}
+}
+
+func TestGhosttyTerminalIconTitleCallback(t *testing.T) {
+	var titles, icons []string
+	term := New(Options{Cols: 10, Rows: 5, Callbacks: Callbacks{
+		Title:     func(s string) { titles = append(titles, s) },
+		IconTitle: func(s string) { icons = append(icons, s) },
+	}})
+	term.WriteString("\x1b]1;icon\x1b\\")
+	if len(icons) != 1 || icons[0] != "icon" {
+		t.Fatalf("icons = %v", icons)
+	}
+	if len(titles) != 0 {
+		t.Fatalf("titles = %v", titles)
+	}
+}
+
+func TestGhosttyTerminalTitleUTF8(t *testing.T) {
+	term := New(Options{Cols: 10, Rows: 5})
+	term.WriteString("\x1b]0;título 😀\x1b\\")
+	if got := term.Title(); got != "título 😀" {
+		t.Fatalf("title = %q", got)
+	}
+}
