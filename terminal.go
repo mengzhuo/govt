@@ -65,7 +65,7 @@ type Terminal struct {
 
 	decModes  map[int]bool
 	ansiModes map[int]bool
-	tabs      []bool
+	tabs      *Tabstops
 
 	title     string
 	iconTitle string
@@ -399,21 +399,11 @@ func (t *Terminal) initModes() {
 }
 
 func (t *Terminal) initTabs() {
-	t.tabs = make([]bool, t.cols)
-	for i := 8; i < t.cols; i += 8 {
-		t.tabs[i] = true
-	}
+	t.tabs = NewTabstops(t.cols, 8)
 }
 
 func (t *Terminal) resizeTabs() {
-	tabs := make([]bool, t.cols)
-	copy(tabs, t.tabs)
-	for i := len(t.tabs); i < t.cols; i++ {
-		if i%8 == 0 {
-			tabs[i] = true
-		}
-	}
-	t.tabs = tabs
+	t.tabs.Resize(t.cols)
 }
 
 func (t *Terminal) decMode(mode int) bool {
@@ -671,9 +661,7 @@ func (t *Terminal) Execute(b byte) {
 	case 0x85: // NEL
 		s.nextLine()
 	case 0x88: // HTS
-		if s.cursor.X < len(t.tabs) {
-			t.tabs[s.cursor.X] = true
-		}
+		t.tabs.Set(s.cursor.X)
 	case 0x8d: // RI
 		s.reverseIndex()
 	}
@@ -716,9 +704,7 @@ func (t *Terminal) ESC(intermediates []byte, final byte) {
 	case 'E':
 		s.nextLine()
 	case 'H':
-		if s.cursor.X < len(t.tabs) {
-			t.tabs[s.cursor.X] = true
-		}
+		t.tabs.Set(s.cursor.X)
 	case 'M':
 		s.reverseIndex()
 	case 'N':

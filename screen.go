@@ -328,11 +328,11 @@ func (s *Screen) nextLine() {
 	s.lineFeed()
 }
 
-func (s *Screen) tabForward(count int, tabs []bool) {
+func (s *Screen) tabForward(count int, tabs *Tabstops) {
 	s.breakCluster()
 	for ; count > 0; count-- {
 		x := s.cursor.X + 1
-		for x < s.cols && (x >= len(tabs) || !tabs[x]) {
+		for x < s.cols && !tabs.Get(x) {
 			x++
 		}
 		if x >= s.cols {
@@ -343,11 +343,11 @@ func (s *Screen) tabForward(count int, tabs []bool) {
 	s.cursor.PendingWrap = false
 }
 
-func (s *Screen) tabBackward(count int, tabs []bool) {
+func (s *Screen) tabBackward(count int, tabs *Tabstops) {
 	s.breakCluster()
 	for ; count > 0; count-- {
 		x := s.cursor.X - 1
-		for x > 0 && (x >= len(tabs) || !tabs[x]) {
+		for x > 0 && !tabs.Get(x) {
 			x--
 		}
 		if x < 0 {

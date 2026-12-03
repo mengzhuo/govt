@@ -420,13 +420,9 @@ func (t *Terminal) setCursorStyle(n int) {
 func (t *Terminal) tabClear(mode int) {
 	switch mode {
 	case 0:
-		if t.screen.cursor.X < len(t.tabs) {
-			t.tabs[t.screen.cursor.X] = false
-		}
+		t.tabs.Unset(t.screen.cursor.X)
 	case 3:
-		for i := range t.tabs {
-			t.tabs[i] = false
-		}
+		t.tabs.Clear()
 	}
 }
 
