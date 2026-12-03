@@ -48,3 +48,15 @@ func TestGhosttyScreenLineIteratorEnd(t *testing.T) {
 		t.Fatal("iterator did not end")
 	}
 }
+
+func TestGhosttyScreenLineIteratorBlank(t *testing.T) {
+	term := govt.New(govt.Options{Cols: 5, Rows: 5})
+	term.WriteString("1ABCD2EFGH\r\n\r\n3ABCD")
+	it := NewLineIterator(term)
+	if sel := it.Next(); sel == nil || sel.TextTrim(term, false) != "1ABCD2EFGH" {
+		t.Fatalf("first = %v", sel)
+	}
+	if sel := it.Next(); sel == nil || sel.TextTrim(term, false) != "3ABCD" {
+		t.Fatalf("second = %v", sel)
+	}
+}
