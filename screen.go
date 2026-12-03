@@ -20,6 +20,8 @@ type Row struct {
 	Styled bool
 	// Blank reports that the row contains no visible cell content.
 	Blank bool
+	// Dirty reports that the row changed since the last clear.
+	Dirty bool
 	// Prompt records semantic prompt state for this row.
 	Prompt SemanticPromptKind
 }
@@ -307,7 +309,9 @@ func (s *Screen) clampCursor() {
 
 func (s *Screen) setCursor(x, y int) {
 	s.breakCluster()
+	s.markDirty(s.cursor.Y)
 	s.cursor.X, s.cursor.Y = x, y
+	s.markDirty(y)
 	s.cursor.PendingWrap = false
 	s.clampCursor()
 }
@@ -522,6 +526,7 @@ func (s *Screen) print(r rune, opt printOptions) {
 
 	cell := Cell{Rune: r, Style: s.pen, Link: opt.link, Wide: w == 2, Semantic: s.cursor.Semantic, Protected: s.cursor.Protected}
 	s.lines[s.cursor.Y].Blank = false
+	s.markDirty(s.cursor.Y)
 	if !s.pen.IsDefault() {
 		s.lines[s.cursor.Y].Styled = true
 	}
@@ -603,6 +608,7 @@ func (s *Screen) printASCII(data []byte, opt printOptions) {
 			for i := 0; i < n; i++ {
 				row.Cells[x+i] = Cell{Rune: rune(data[i]), Style: style, Link: link, Semantic: s.cursor.Semantic, Protected: s.cursor.Protected}
 				row.Blank = false
+				s.markDirty(s.cursor.Y)
 			}
 			s.cursor.X += n
 			s.lastRune = rune(data[n-1])
@@ -621,6 +627,7 @@ func (s *Screen) printASCII(data []byte, opt printOptions) {
 		}
 		row.Cells[x] = Cell{Rune: rune(b), Style: s.pen, Link: opt.link, Semantic: s.cursor.Semantic, Protected: s.cursor.Protected}
 		row.Blank = false
+		s.markDirty(s.cursor.Y)
 		s.lastRune = rune(b)
 		data = data[1:]
 		s.cursor.X++
@@ -890,6 +897,7 @@ func (s *Screen) clearCells(y, x0, x1 int, style Style) {
 
 func (s *Screen) eraseLine(mode int, style Style) {
 	y := s.cursor.Y
+	s.markDirty(y)
 	switch mode {
 	case 0:
 		s.clearCellsErase(y, s.cursor.X, s.cols-1, style)
@@ -910,6 +918,7 @@ func (s *Screen) eraseDisplay(mode int, style Style) {
 	case 0:
 		s.eraseLine(0, style)
 		for y := s.cursor.Y + 1; y < s.rows; y++ {
+			s.markDirty(y)
 			s.clearCellsErase(y, 0, s.cols-1, style)
 			s.syncBlank(y)
 			s.lines[y].Wrapped = false
@@ -923,6 +932,7 @@ func (s *Screen) eraseDisplay(mode int, style Style) {
 		s.eraseLine(1, style)
 	case 2:
 		for y := 0; y < s.rows; y++ {
+			s.markDirty(y)
 			s.clearCellsErase(y, 0, s.cols-1, style)
 			s.syncBlank(y)
 			s.lines[y].Wrapped = false
@@ -943,6 +953,7 @@ func (s *Screen) eraseChars(n int) {
 	if end+1 < s.cols && s.lines[s.cursor.Y].Cells[end].Wide {
 		end++
 	}
+	s.markDirty(s.cursor.Y)
 	s.clearCellsErase(s.cursor.Y, s.cursor.X, end, s.eraseStyle())
 	s.syncBlank(s.cursor.Y)
 	s.lines[s.cursor.Y].Wrapped = false
@@ -1449,6 +1460,24 @@ func (s *Screen) resize(cols, rows int) {
 	s.cursor.Y += pull - dropTop
 	s.clampCursor()
 	s.saved.Valid = false
+}
+
+func (s *Screen) markDirty(y int) {
+	if y >= 0 && y < len(s.lines) {
+		s.lines[y].Dirty = true
+	}
+}
+
+// ClearDirty resets all dirty row flags.
+func (t *Terminal) ClearDirty() {
+	for i := range t.screen.lines {
+		t.screen.lines[i].Dirty = false
+	}
+}
+
+// IsDirty reports whether a screen row changed since ClearDirty.
+func (t *Terminal) IsDirty(y int) bool {
+	return y >= 0 && y < len(t.screen.lines) && t.screen.lines[y].Dirty
 }
 
 func (s *Screen) syncBlank(y int) {
