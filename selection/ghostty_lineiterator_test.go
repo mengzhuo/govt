@@ -36,3 +36,15 @@ func TestGhosttyScreenLineIteratorEmpty(t *testing.T) {
 		t.Fatalf("empty = %v", sel)
 	}
 }
+
+func TestGhosttyScreenLineIteratorEnd(t *testing.T) {
+	term := govt.New(govt.Options{Cols: 5, Rows: 5})
+	term.WriteString("1ABCD\r\n2EFGH")
+	it := NewLineIterator(term)
+	if it.Next() == nil || it.Next() == nil {
+		t.Fatal("missing lines")
+	}
+	if it.Next() != nil {
+		t.Fatal("iterator did not end")
+	}
+}

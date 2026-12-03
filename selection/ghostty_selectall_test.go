@@ -24,3 +24,10 @@ func TestGhosttyScreenSelectAll(t *testing.T) {
 		t.Fatalf("second = %+v %+v %v", start, end, ok)
 	}
 }
+
+func TestGhosttyScreenSelectAllEmpty(t *testing.T) {
+	term := govt.New(govt.Options{Cols: 5, Rows: 3})
+	if SelectAll(term) != nil {
+		t.Fatal("empty selectAll")
+	}
+}
