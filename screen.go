@@ -1030,6 +1030,11 @@ func (s *Screen) eraseCharsForce(n int, force bool) {
 	if n < 1 {
 		return
 	}
+	if s.cursor.X == 0 && s.cursor.Y > 0 && s.lines[s.cursor.Y].Cells[0].Wide && s.lines[s.cursor.Y-1].Wrapped && s.lines[s.cursor.Y-1].Cells[s.cols-1].Cont {
+		s.lines[s.cursor.Y-1].Cells[s.cols-1] = Cell{Style: s.eraseStyle()}
+		s.lines[s.cursor.Y-1].Wrapped = false
+		s.markDirty(s.cursor.Y - 1)
+	}
 	if n > s.cols-s.cursor.X {
 		n = s.cols - s.cursor.X
 	}
