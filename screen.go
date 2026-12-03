@@ -1050,6 +1050,14 @@ func (s *Screen) insertChars(n int) {
 	if n > s.right-s.cursor.X+1 {
 		n = s.right - s.cursor.X + 1
 	}
+	for x := s.cursor.X; x <= s.right; x++ {
+		c := s.lines[s.cursor.Y].Cells[x]
+		if c.Wide {
+			s.clearWideAt(x, s.cursor.Y)
+		} else if c.Cont && x > 0 {
+			s.clearWideAt(x-1, s.cursor.Y)
+		}
+	}
 	row := &s.lines[s.cursor.Y]
 	copy(row.Cells[s.cursor.X+n:s.right+1], row.Cells[s.cursor.X:s.right+1-n])
 	s.clearCells(s.cursor.Y, s.cursor.X, s.cursor.X+n-1, s.eraseStyle())

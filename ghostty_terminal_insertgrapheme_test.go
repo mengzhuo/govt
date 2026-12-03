@@ -3,7 +3,6 @@ package govt
 import "testing"
 
 func TestGhosttyTerminalInsertBlanksGrapheme(t *testing.T) {
-	t.Skip("grapheme insert fixture depends on Ghostty page/row layout")
 	term := New(Options{Cols: 5, Rows: 5})
 	term.WriteString("\x1b[?2027hABC👨‍👩‍👧")
 	term.WriteString("\x1b[1;1H\x1b[4@")
