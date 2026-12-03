@@ -23,8 +23,10 @@ func CloneWithSelection(term *govt.Terminal, top, bottom int, sel *Selection) (*
 	}
 	if end.Row > bottom {
 		end.Row = bottom
-		cols, _ := term.Size()
-		end.Col = cols - 1
+		if !sel.rectangle {
+			cols, _ := term.Size()
+			end.Col = cols - 1
+		}
 	}
 	start.Row -= top
 	end.Row -= top
