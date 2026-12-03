@@ -1026,9 +1026,9 @@ func (s *Screen) resize(cols, rows int) {
 		}
 	}
 
-	dropTop := 0
-	if s.cursor.Y >= rows {
-		dropTop = s.cursor.Y - rows + 1
+	dropTop := s.rows - rows
+	if dropTop < 0 {
+		dropTop = 0
 	}
 	if dropTop > len(s.lines) {
 		dropTop = len(s.lines)
