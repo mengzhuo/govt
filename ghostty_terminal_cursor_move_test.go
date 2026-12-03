@@ -97,3 +97,11 @@ func TestGhosttyTerminalCursorLeftNoWrap(t *testing.T) {
 		t.Fatalf("cursor = %+v", c)
 	}
 }
+
+func TestGhosttyTerminalCursorLeftPendingLonger(t *testing.T) {
+	term := New(Options{Cols: 5, Rows: 5})
+	term.WriteString("ABCDE\x1b[4DX")
+	if got := ghosttyScreenText(term, true); got != "XBCDE" {
+		t.Fatalf("text = %q", got)
+	}
+}

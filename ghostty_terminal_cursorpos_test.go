@@ -41,3 +41,11 @@ func TestGhosttyTerminalCursorPosOffScreen(t *testing.T) {
 		t.Fatalf("cursor = %+v", c)
 	}
 }
+
+func TestGhosttyTerminalCursorPosRegionLimit(t *testing.T) {
+	term := New(Options{Cols: 10, Rows: 5})
+	term.WriteString("\x1b[?69h\x1b[2;4r\x1b[3;6s\x1b[?6h\x1b[100;100H")
+	if c := term.Cursor(); c.X != 5 || c.Y != 3 {
+		t.Fatalf("cursor = %+v", c)
+	}
+}
