@@ -257,7 +257,7 @@ func TestSGRAttributes(t *testing.T) {
 		attr Attr
 	}{
 		{1, AttrBold}, {2, AttrFaint}, {3, AttrItalic}, {5, AttrBlink},
-		{6, AttrRapidBlink}, {7, AttrReverse}, {8, AttrConceal},
+		{6, AttrBlink}, {7, AttrReverse}, {8, AttrConceal},
 		{9, AttrStrike}, {53, AttrOverline},
 	}
 	for _, tc := range attrs {
@@ -272,7 +272,7 @@ func TestSGRAttributes(t *testing.T) {
 		attr Attr
 	}{
 		{22, AttrBold | AttrFaint}, {23, AttrItalic}, {24, AttrUnderline},
-		{25, AttrBlink | AttrRapidBlink}, {27, AttrReverse}, {28, AttrConceal},
+		{25, AttrBlink}, {27, AttrReverse}, {28, AttrConceal},
 		{29, AttrStrike}, {55, AttrOverline},
 	}
 	for _, tc := range resets {
@@ -294,7 +294,7 @@ func TestSGRUnderlineStyles(t *testing.T) {
 		}
 	}
 	feedTerm(term, "\x1b[4:9m")
-	if got := term.Screen().Pen().Underline(); got != UnderlineNone {
+	if got := term.Screen().Pen().Underline(); got != UnderlineSingle {
 		t.Fatalf("4:9 = %d", got)
 	}
 }

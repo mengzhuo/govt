@@ -15,6 +15,11 @@ func (t *Terminal) sgr(p *CSIParams) {
 	}
 	for i := 0; i < p.N; i++ {
 		v := int(p.V[i])
+		colon := p.ColonAfter(i)
+		if colon && v != 4 && v != 38 && v != 48 && v != 58 {
+			i = colonEnd(p, i)
+			continue
+		}
 		switch {
 		case v == 0:
 			*st = Style{}
@@ -25,10 +30,14 @@ func (t *Terminal) sgr(p *CSIParams) {
 		case v == 3:
 			st.Attrs |= AttrItalic
 		case v == 4:
-			if p.ColonAfter(i) && i+1 < p.N {
+			if colon {
+				if i+1 >= p.N || p.ColonAfter(i+1) {
+					i = colonEnd(p, i)
+					continue
+				}
 				u := UnderlineStyle(p.V[i+1])
 				if u > UnderlineDashed {
-					u = UnderlineNone
+					u = UnderlineSingle
 				}
 				st.SetUnderline(u)
 				i++
@@ -38,7 +47,7 @@ func (t *Terminal) sgr(p *CSIParams) {
 		case v == 5:
 			st.Attrs |= AttrBlink
 		case v == 6:
-			st.Attrs |= AttrRapidBlink
+			st.Attrs |= AttrBlink
 		case v == 7:
 			st.Attrs |= AttrReverse
 		case v == 8:
@@ -100,53 +109,73 @@ func (t *Terminal) sgr(p *CSIParams) {
 	}
 }
 
+// colonEnd returns the last parameter connected to i by colon separators.
+func colonEnd(p *CSIParams, i int) int {
+	j := i
+	for j < p.N-1 && p.ColonAfter(j) {
+		j++
+	}
+	return j
+}
+
 // parseExtendedColor parses the arguments of SGR 38/48/58 starting at index i.
 // It returns the color and the index of the first parameter after the color.
 func parseExtendedColor(p *CSIParams, i int) (Color, int, bool) {
 	if i+1 >= p.N {
-		return 0, i + 2, false
+		return 0, p.N, false
 	}
 	colon := p.ColonAfter(i)
 	kind := int(p.V[i+1])
+	if colon {
+		switch kind {
+		case 5:
+			if i+2 >= p.N {
+				return 0, colonEnd(p, i) + 1, false
+			}
+			idx := p.V[i+2]
+			if idx > 255 {
+				return 0, colonEnd(p, i) + 1, false
+			}
+			return PaletteColor(uint8(idx)), i + 3, true
+		case 2:
+			count := 0
+			for j := i + 1; j < p.N-1 && p.ColonAfter(j); j++ {
+				count++
+			}
+			switch count {
+			case 3:
+				if i+4 >= p.N {
+					return 0, colonEnd(p, i) + 1, false
+				}
+				return RGBColor(clampChannel(p.V[i+2]), clampChannel(p.V[i+3]), clampChannel(p.V[i+4])), i + 5, true
+			case 4:
+				if i+5 >= p.N {
+					return 0, colonEnd(p, i) + 1, false
+				}
+				return RGBColor(clampChannel(p.V[i+3]), clampChannel(p.V[i+4]), clampChannel(p.V[i+5])), i + 6, true
+			default:
+				return 0, colonEnd(p, i) + 1, false
+			}
+		}
+		return 0, colonEnd(p, i) + 1, false
+	}
 	switch kind {
 	case 5:
 		if i+2 >= p.N {
-			return 0, i + 3, false
+			return 0, p.N, false
 		}
 		idx := p.V[i+2]
 		if idx > 255 {
-			return 0, i + 3, false
+			return 0, p.N, false
 		}
 		return PaletteColor(uint8(idx)), i + 3, true
 	case 2:
-		if !colon {
-			if i+4 >= p.N {
-				return 0, i + 5, false
-			}
-			return RGBColor(clampChannel(p.V[i+2]), clampChannel(p.V[i+3]), clampChannel(p.V[i+4])), i + 5, true
+		if i+4 >= p.N {
+			return 0, p.N, false
 		}
-		vals := make([]int, 0, 5)
-		j := i + 1
-		for {
-			vals = append(vals, int(p.V[j]))
-			if j+1 >= p.N || !p.ColonAfter(j) {
-				break
-			}
-			j++
-			if j >= p.N {
-				break
-			}
-		}
-		rest := vals[1:]
-		if len(rest) >= 4 {
-			rest = rest[1:]
-		}
-		if len(rest) < 3 {
-			return 0, j + 1, false
-		}
-		return RGBColor(clampChannel(uint16(rest[0])), clampChannel(uint16(rest[1])), clampChannel(uint16(rest[2]))), j + 1, true
+		return RGBColor(clampChannel(p.V[i+2]), clampChannel(p.V[i+3]), clampChannel(p.V[i+4])), i + 5, true
 	}
-	return 0, i + 2, false
+	return 0, i + 1, false
 }
 
 func clampChannel(v uint16) uint8 {
