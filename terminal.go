@@ -675,9 +675,7 @@ func (t *Terminal) setDECMode(mode int, on bool) {
 	case 6: // DECOM
 		t.screen.setCursor(0, 0)
 	case 7: // DECAWM
-		if !on {
-			t.screen.cursor.PendingWrap = false
-		}
+		// Disabling wraparound preserves any pending wrap already set.
 	case 12: // cursor blink
 		t.screen.cursor.Blink = on
 	case 25: // DECTCEM

@@ -415,7 +415,6 @@ func (s *Screen) tabBackward(count int, tabs *Tabstops, limit int) {
 		}
 		s.cursor.X = x
 	}
-	s.cursor.PendingWrap = false
 }
 
 // print draws r at the cursor, handling wide characters, combining marks,
@@ -511,6 +510,9 @@ func (s *Screen) print(r rune, opt printOptions) {
 		return
 	}
 
+	if s.cursor.PendingWrap && !opt.autowrap {
+		s.cursor.PendingWrap = false
+	}
 	if s.cursor.PendingWrap && opt.autowrap {
 		s.lines[s.cursor.Y].Wrapped = true
 		s.cursor.X = 0
@@ -562,7 +564,7 @@ func (s *Screen) print(r rune, opt printOptions) {
 	s.cursor.X += w
 	if s.cursor.X >= s.cols {
 		s.cursor.X = s.cols - 1
-		s.cursor.PendingWrap = opt.autowrap
+		s.cursor.PendingWrap = true
 	}
 }
 
@@ -603,6 +605,9 @@ func (s *Screen) printASCII(data []byte, opt printOptions) {
 	s.extendNext = false
 	s.lastRI = false
 	for len(data) > 0 {
+		if s.cursor.PendingWrap && !opt.autowrap {
+			s.cursor.PendingWrap = false
+		}
 		if s.cursor.PendingWrap && opt.autowrap {
 			s.lines[s.cursor.Y].Wrapped = true
 			s.cursor.X = 0
@@ -640,7 +645,7 @@ func (s *Screen) printASCII(data []byte, opt printOptions) {
 			data = data[n:]
 			if s.cursor.X >= s.cols {
 				s.cursor.X = s.cols - 1
-				s.cursor.PendingWrap = opt.autowrap
+				s.cursor.PendingWrap = true
 			}
 			continue
 		}
