@@ -840,7 +840,9 @@ func (s *Screen) eraseLine(mode int, style Style) {
 	case 2:
 		s.clearCells(y, 0, s.cols-1, style)
 	}
-	s.lines[y].Wrapped = false
+	if mode != 1 {
+		s.lines[y].Wrapped = false
+	}
 	s.cursor.PendingWrap = false
 }
 
