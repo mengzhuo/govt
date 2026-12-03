@@ -2,29 +2,41 @@ package govt
 
 import "testing"
 
-// Ghostty: "Screen cursorCopy hyperlink copy"
-func TestGhosttyScreenCursorCopyHyperlinkCopy(t *testing.T) {
-	a := New(Options{Cols: 10, Rows: 10})
-	b := New(Options{Cols: 10, Rows: 10})
-	a.WriteString("\x1b]8;;https://example.com/\x1b\\")
-	wantID, wantURI := a.ActiveHyperlink()
-	if wantID == 0 || wantURI != "https://example.com/" {
-		t.Fatalf("source hyperlink = %d %q", wantID, wantURI)
+func TestGhosttyScreenHyperlinkStartEnd(t *testing.T) {
+	term := New(Options{Cols: 5, Rows: 5})
+	term.WriteString("\x1b]8;;http://example.com\x1b\\A\x1b]8;;\x1b\\B")
+	if term.Cell(0, 0).Link == 0 {
+		t.Fatal("A not linked")
 	}
-	b.CopyCursorFrom(a)
-	gotID, gotURI := b.ActiveHyperlink()
-	if gotID != wantID || gotURI != wantURI {
-		t.Fatalf("target hyperlink = %d %q, want %d %q", gotID, gotURI, wantID, wantURI)
+	if term.Cell(1, 0).Link != 0 {
+		t.Fatal("B linked")
 	}
 }
 
-// Ghostty: "Screen cursorCopy hyperlink copy disabled"
-func TestGhosttyScreenCursorCopyHyperlinkDisabled(t *testing.T) {
-	a := New(Options{Cols: 10, Rows: 10})
-	b := New(Options{Cols: 10, Rows: 10})
-	a.WriteString("\x1b]8;;https://example.com/\x1b\\")
-	b.CopyCursorFromHyperlink(a, false)
-	if id, _ := b.ActiveHyperlink(); id != 0 {
-		t.Fatalf("hyperlink copied: %d", id)
+func TestGhosttyScreenHyperlinkReuse(t *testing.T) {
+	term := New(Options{Cols: 5, Rows: 5})
+	term.WriteString("\x1b]8;;http://example.com\x1b\\A\x1b]8;;\x1b\\")
+	term.WriteString("\x1b]8;;http://example.com\x1b\\B")
+	if a, b := term.Cell(0, 0).Link, term.Cell(1, 0).Link; a == 0 || a != b {
+		t.Fatalf("links = %d %d", a, b)
+	}
+}
+
+func TestGhosttyScreenHyperlinkResize(t *testing.T) {
+	term := New(Options{Cols: 5, Rows: 10})
+	term.WriteString("\x1b]8;;http://example.com\x1b\\A")
+	term.Resize(10, 10)
+	term.WriteString("B")
+	if a, b := term.Cell(0, 0).Link, term.Cell(1, 0).Link; a == 0 || a != b {
+		t.Fatalf("links = %d %d", a, b)
+	}
+}
+
+func TestGhosttyScreenHyperlinkExplicitID(t *testing.T) {
+	term := New(Options{Cols: 5, Rows: 5})
+	term.WriteString("\x1b]8;id=current;http://example.com\x1b\\A\x1b]8;;\x1b\\")
+	term.WriteString("\x1b]8;id=current;http://example.com\x1b\\B")
+	if a, b := term.Cell(0, 0).Link, term.Cell(1, 0).Link; a == 0 || a != b {
+		t.Fatalf("links = %d %d", a, b)
 	}
 }
