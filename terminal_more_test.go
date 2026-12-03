@@ -78,7 +78,7 @@ func TestAltScreenCursorRestore(t *testing.T) {
 
 func TestAltScreen47Preserves(t *testing.T) {
 	term := newTest(6, 2)
-	feedTerm(term, "main\x1b[?47halt")
+	feedTerm(term, "main\x1b[?47h\x1b[Halt")
 	feedTerm(term, "\x1b[?47l")
 	wantLine(t, term, 0, "main")
 	feedTerm(term, "\x1b[?47h")
