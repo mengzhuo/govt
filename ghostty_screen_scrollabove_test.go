@@ -23,3 +23,22 @@ func TestGhosttyScreenScrollAboveBottom(t *testing.T) {
 		t.Fatalf("text = %q", got)
 	}
 }
+
+func TestGhosttyScreenScrollAboveNoHistoryBottom(t *testing.T) {
+	term := New(Options{Cols: 10, Rows: 3, MaxScrollback: -1})
+	term.WriteString("1ABCD\r\n2EFGH\r\n3IJKL")
+	term.Screen().CursorScrollAbove()
+	if got := ghosttyViewportText(term); got != "2EFGH\n3IJKL" {
+		t.Fatalf("bottom = %q", got)
+	}
+}
+
+func TestGhosttyScreenScrollAboveNoHistoryMiddle(t *testing.T) {
+	term := New(Options{Cols: 10, Rows: 3, MaxScrollback: -1})
+	term.WriteString("1ABCD\r\n2EFGH\r\n3IJKL")
+	term.WriteString("\x1b[2;1H")
+	term.Screen().CursorScrollAbove()
+	if got := ghosttyViewportText(term); got != "2EFGH\n\n3IJKL" {
+		t.Fatalf("middle = %q", got)
+	}
+}
