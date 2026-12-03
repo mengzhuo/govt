@@ -878,6 +878,9 @@ func (s *Screen) insertChars(n int) {
 }
 
 func (s *Screen) deleteChars(n int) {
+	if s.cursor.X < s.left || s.cursor.X > s.right {
+		return
+	}
 	if n < 1 {
 		n = 1
 	}
