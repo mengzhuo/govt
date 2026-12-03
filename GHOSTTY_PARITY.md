@@ -21,7 +21,7 @@ commit locally after each module, and do not push before full parity.
 | Input mouse encoding | src/input/mouse_encode.zig | 24/24 | aligned |
 | Input paste | src/input/paste.zig | 14/14 | aligned |
 | Input key remap | src/input/key_mods.zig | 22/22 | aligned |
-| Terminal | src/terminal/Terminal.zig | 507/511 | in progress (+ line shift dirty) |
+| Terminal | src/terminal/Terminal.zig | 511/511 | logical cases ported; page-level behavior still in progress |
 | Selection | src/terminal/Selection.zig | 19/20 | aligned (1 mixed-width page case skipped) |
 | Input | src/input | 0 | pending |
 
