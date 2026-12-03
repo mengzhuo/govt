@@ -104,7 +104,7 @@ term.AtBottom()
 // 键盘协议。
 term.KittyKeyboard()
 term.ModifyOtherKeys()
-key := input.KeyEvent{Rune: 'a', Mods: input.ModCtrl, Action: input.KeyPress}
+key := input.KeyEvent{Rune: '2', ShiftedRune: '@', Mods: input.ModShift, Action: input.KeyPress}
 
 // 稳定选择。
 sel := selection.NewAt(term, selection.Point{Row: 4, Col: 2})
@@ -129,6 +129,9 @@ s.Resize(120, 40)
 exit := s.Wait()
 s.Close()
 ~~~
+
+可打印按键可以携带 `ShiftedRune` 或 `Text`；若宿主只提供物理键，则使用
+US 布局的 Shift 回退表。
 
 `session` 不导入 PTY 后端；`pty.Transport` 现在包含 `Wait() (int, error)`，
 `pty/windows.Close` 会先给 ConPTY 一段短暂的优雅退出时间，再终止子进程。

@@ -182,3 +182,28 @@ func TestModifyOtherKeys(t *testing.T) {
 		t.Fatalf("f13 = %q", got)
 	}
 }
+func TestShiftedPrintableKeys(t *testing.T) {
+	e := KeyEncoder{}
+	cases := []struct {
+		name  string
+		ev    KeyEvent
+		modes ModeState
+		want  string
+	}{
+		{"shift 2", KeyEvent{Rune: '2', Mods: ModShift}, ModeState{}, "@"},
+		{"shift letter", KeyEvent{Rune: 'a', Mods: ModShift}, ModeState{}, "A"},
+		{"explicit shifted", KeyEvent{Rune: '2', ShiftedRune: '@', Mods: ModShift}, ModeState{}, "@"},
+		{"text layout", KeyEvent{Rune: '2', Text: "@", Mods: ModShift}, ModeState{}, "@"},
+		{"text only", KeyEvent{Text: "@", Mods: ModShift}, ModeState{}, "@"},
+		{"alt shift 2", KeyEvent{Rune: '2', Mods: ModAlt | ModShift}, ModeState{}, "\x1b@"},
+		{"modify base", KeyEvent{Rune: '2', Mods: ModShift}, ModeState{ModifyOtherKeys: 2}, "\x1b[27;2;50~"},
+		{"modify explicit", KeyEvent{Rune: '2', ShiftedRune: '@', Mods: ModShift}, ModeState{ModifyOtherKeys: 2}, "\x1b[27;2;64~"},
+		{"kitty alternate", KeyEvent{Rune: '2', Mods: ModShift}, ModeState{KittyKeyboard: uint8(KittyReportAlternate)}, "\x1b[50:64:50;2u"},
+		{"kitty text", KeyEvent{Rune: '2', Mods: ModShift}, ModeState{KittyKeyboard: uint8(KittyReportText)}, "\x1b[50;2;64u"},
+	}
+	for _, tc := range cases {
+		if got := string(e.Encode(tc.ev, tc.modes)); got != tc.want {
+			t.Errorf("%s: got %q want %q", tc.name, got, tc.want)
+		}
+	}
+}

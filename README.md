@@ -112,7 +112,7 @@ wrapped rows share the same ID.
 // Keyboard protocols.
 term.KittyKeyboard()
 term.ModifyOtherKeys()
-key := input.KeyEvent{Rune: 'a', Mods: input.ModCtrl, Action: input.KeyPress}
+key := input.KeyEvent{Rune: '2', ShiftedRune: '@', Mods: input.ModShift, Action: input.KeyPress}
 
 // Stable selection.
 sel := selection.NewAt(term, selection.Point{Row: 4, Col: 2})
@@ -137,6 +137,9 @@ s.Resize(120, 40)
 exit := s.Wait()
 s.Close()
 ~~~
+
+Printable key events can provide `ShiftedRune` or `Text`; when only the
+physical key is available, a US-layout shift fallback is used.
 
 `session` does not import a PTY backend; `pty.Transport` now includes
 `Wait() (int, error)`, and `pty/windows.Close` gives ConPTY a short graceful

@@ -128,7 +128,13 @@ func (KeyEncoder) Encode(ev KeyEvent, modes ModeState) []byte {
 		if ev.Action == KeyRelease {
 			return nil
 		}
-		return encodeRune(ev.Rune, ev.Mods)
+		if ev.Text != "" && ev.Text != string(ev.Rune) && ev.Mods&(ModCtrl|ModAlt) == 0 {
+			return []byte(ev.Text)
+		}
+		if ev.Rune == 0 && ev.Text != "" && ev.Mods&(ModCtrl|ModAlt) == 0 {
+			return []byte(ev.Text)
+		}
+		return encodeRune(effectiveRune(ev), ev.Mods)
 	}
 	if modes.KittyKeyboard != 0 {
 		if out := kittySpecial(ev, KittyFlags(modes.KittyKeyboard)); out != nil {
@@ -258,6 +264,9 @@ func kittySequence(code int, ev KeyEvent, flags KittyFlags) []byte {
 	params := fmt.Sprintf("%d", code)
 	if flags&KittyReportAlternate != 0 {
 		shifted, base := ev.ShiftedRune, ev.BaseRune
+		if shifted == 0 && ev.Mods&ModShift != 0 {
+			shifted = shiftRune(ev.Rune)
+		}
 		if shifted == 0 {
 			shifted = ev.Rune
 		}
@@ -273,7 +282,7 @@ func kittySequence(code int, ev KeyEvent, flags KittyFlags) []byte {
 	if flags&KittyReportText != 0 {
 		text := ev.Text
 		if text == "" && ev.Rune != 0 {
-			text = string(ev.Rune)
+			text = string(effectiveRune(ev))
 		}
 		if text != "" {
 			var cps []string
@@ -309,6 +318,72 @@ func modifyOtherKeys(ev KeyEvent, level uint8) ([]byte, bool) {
 		code = ev.ShiftedRune
 	}
 	return []byte(fmt.Sprintf("\x1b[27;%d;%d~", xtermModifier(ev.Mods), code)), true
+}
+
+// effectiveRune applies an explicit shifted key, or a US-layout fallback for
+// hosts that only report the unshifted physical key.
+func effectiveRune(ev KeyEvent) rune {
+	if ev.Mods&ModShift != 0 {
+		if ev.ShiftedRune != 0 {
+			return ev.ShiftedRune
+		}
+		return shiftRune(ev.Rune)
+	}
+	return ev.Rune
+}
+
+func shiftRune(r rune) rune {
+	switch {
+	case r >= 'a' && r <= 'z':
+		return r - ('a' - 'A')
+	case r >= 'A' && r <= 'Z':
+		return r
+	}
+	switch r {
+	case '1':
+		return '!'
+	case '2':
+		return '@'
+	case '3':
+		return '#'
+	case '4':
+		return '$'
+	case '5':
+		return '%'
+	case '6':
+		return '^'
+	case '7':
+		return '&'
+	case '8':
+		return '*'
+	case '9':
+		return '('
+	case '0':
+		return ')'
+	case '-':
+		return '_'
+	case '=':
+		return '+'
+	case '[':
+		return '{'
+	case ']':
+		return '}'
+	case '\\':
+		return '|'
+	case ';':
+		return ':'
+	case '\'':
+		return '"'
+	case ',':
+		return '<'
+	case '.':
+		return '>'
+	case '/':
+		return '?'
+	case '`':
+		return '~'
+	}
+	return r
 }
 
 func encodeRune(r rune, mods Modifiers) []byte {

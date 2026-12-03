@@ -2,6 +2,13 @@
 
 All notable changes to this project are documented here.
 
+## [0.4.1] - 2026-12-03
+
+### Fixed
+
+- Legacy printable encoding now applies Shift, so Shift+2 produces `@` on a
+  US layout. Hosts can override the layout with `ShiftedRune` or `Text`.
+
 ## [0.4.0] - 2026-12-03
 
 ### Added
