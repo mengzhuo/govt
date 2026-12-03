@@ -792,6 +792,10 @@ func (s *Screen) deleteLines(n int) {
 	if n > s.bottom-y+1 {
 		n = s.bottom - y + 1
 	}
+	if s.cursor.PendingWrap {
+		s.cursor.X = 0
+	}
+	s.cursor.PendingWrap = false
 	if s.scrollRect && (s.left > 0 || s.right < s.cols-1) {
 		s.rectScrollUp(y, n)
 		return
