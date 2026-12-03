@@ -721,7 +721,13 @@ func (s *Screen) eraseChars(n int) {
 	if n > s.cols-s.cursor.X {
 		n = s.cols - s.cursor.X
 	}
-	s.clearCells(s.cursor.Y, s.cursor.X, s.cursor.X+n-1, s.eraseStyle())
+	end := s.cursor.X + n - 1
+	if end+1 < s.cols && s.lines[s.cursor.Y].Cells[end].Wide {
+		end++
+	}
+	s.clearCells(s.cursor.Y, s.cursor.X, end, s.eraseStyle())
+	s.lines[s.cursor.Y].Wrapped = false
+	s.cursor.PendingWrap = false
 }
 
 func (s *Screen) insertChars(n int) {
