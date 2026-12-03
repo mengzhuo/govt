@@ -754,6 +754,8 @@ func (s *Screen) deleteChars(n int) {
 	copy(row.Cells[s.cursor.X:s.right+1-n], row.Cells[s.cursor.X+n:s.right+1])
 	s.clearCells(s.cursor.Y, s.right-n+1, s.right, s.eraseStyle())
 	s.normalizeRow(s.cursor.Y)
+	row.Wrapped = false
+	s.cursor.PendingWrap = false
 }
 
 func (s *Screen) insertLines(n int) {
