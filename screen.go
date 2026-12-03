@@ -712,6 +712,9 @@ func isEmojiPresentationBase(r rune) bool {
 }
 
 func isVS15Base(r rune) bool {
+	if r == '#' || r == '*' || (r >= '0' && r <= '9') {
+		return true
+	}
 	return r >= 0x2300 && r <= 0x27bf
 }
 
