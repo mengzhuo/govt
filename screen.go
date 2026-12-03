@@ -423,6 +423,10 @@ func (s *Screen) print(r rune, opt printOptions) {
 	}
 	if isEmojiModifier(r) {
 		if c := s.lastCellPtr(); c != nil && isEmojiModifierBase(c.Rune) {
+			if !c.Wide && s.widenLastWith(r) {
+				s.lastRI = false
+				return
+			}
 			c.Combining = append(c.Combining, r)
 			s.lastRI = false
 			return
@@ -614,7 +618,9 @@ func (s *Screen) combine(r rune) {
 
 // widenLast upgrades the preceding narrow cell to a wide cell when VS16
 // requests emoji presentation.
-func (s *Screen) widenLast() bool {
+func (s *Screen) widenLast() bool { return s.widenLastWith(0xFE0F) }
+
+func (s *Screen) widenLastWith(sel rune) bool {
 	if s.cursor.PendingWrap && s.cols >= 2 && s.cursor.X == s.cols-1 {
 		row := &s.lines[s.cursor.Y]
 		old := row.Cells[s.cursor.X]
@@ -626,7 +632,7 @@ func (s *Screen) widenLast() bool {
 			s.lineFeed()
 			newRow := &s.lines[s.cursor.Y]
 			old.Wide = true
-			old.Combining = append(old.Combining, 0xFE0F)
+			old.Combining = append(old.Combining, sel)
 			newRow.Cells[0] = old
 			newRow.Cells[1] = Cell{Style: old.Style, Link: old.Link, Cont: true}
 			s.cursor.X = 2
@@ -654,7 +660,7 @@ func (s *Screen) widenLast() bool {
 	copy(row.Cells[x+2:s.right+1], row.Cells[x+1:s.right])
 	row.Cells[x+1] = Cell{Style: s.pen, Cont: true}
 	row.Cells[x].Wide = true
-	row.Cells[x].Combining = append(row.Cells[x].Combining, 0xFE0F)
+	row.Cells[x].Combining = append(row.Cells[x].Combining, sel)
 	s.cursor.X = x + 2
 	s.cursor.PendingWrap = false
 	if s.cursor.X >= s.cols {
