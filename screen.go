@@ -582,6 +582,28 @@ func (s *Screen) combine(r rune) {
 // widenLast upgrades the preceding narrow cell to a wide cell when VS16
 // requests emoji presentation.
 func (s *Screen) widenLast() bool {
+	if s.cursor.PendingWrap && s.cols >= 2 && s.cursor.X == s.cols-1 {
+		row := &s.lines[s.cursor.Y]
+		old := row.Cells[s.cursor.X]
+		if old.Rune != 0 && !old.Cont && !old.Wide {
+			row.Cells[s.cursor.X] = Cell{Style: old.Style, Link: old.Link, Cont: true}
+			row.Wrapped = true
+			s.cursor.X = 0
+			s.cursor.PendingWrap = false
+			s.lineFeed()
+			newRow := &s.lines[s.cursor.Y]
+			old.Wide = true
+			old.Combining = append(old.Combining, 0xFE0F)
+			newRow.Cells[0] = old
+			newRow.Cells[1] = Cell{Style: old.Style, Link: old.Link, Cont: true}
+			s.cursor.X = 2
+			if s.cursor.X >= s.cols {
+				s.cursor.X = s.cols - 1
+				s.cursor.PendingWrap = true
+			}
+			return true
+		}
+	}
 	x, y := s.cursor.X-1, s.cursor.Y
 	if s.cursor.PendingWrap {
 		x = s.cursor.X
