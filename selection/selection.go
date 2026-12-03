@@ -617,6 +617,36 @@ func wordBoundary(r rune, custom []rune) bool {
 	return !isWordRune(r)
 }
 
+// SelectLineBoundary selects the contiguous semantic run around p. It
+// returns nil for unwritten cells.
+func SelectLineBoundary(term govt.HistoryReader, p Point) *Selection {
+	row := term.HistoryRow(p.Row)
+	if p.Col < 0 || p.Col >= len(row.Cells) || row.Cells[p.Col].Rune == 0 {
+		return nil
+	}
+	sem := row.Cells[p.Col].Semantic
+	same := func(c govt.Cell) bool { return c.Rune != 0 && c.Semantic == sem }
+	startRow, endRow := p.Row, p.Row
+	for startRow > 0 && term.HistoryRow(startRow-1).Wrapped {
+		startRow--
+	}
+	for endRow+1 < term.HistoryLen() && term.HistoryRow(endRow).Wrapped {
+		endRow++
+	}
+	startCol, endCol := p.Col, p.Col
+	sr := term.HistoryRow(startRow)
+	for startCol > 0 && same(sr.Cells[startCol-1]) {
+		startCol--
+	}
+	er := term.HistoryRow(endRow)
+	for endCol+1 < len(er.Cells) && same(er.Cells[endCol+1]) {
+		endCol++
+	}
+	s := NewAt(term, Point{Row: startRow, Col: startCol})
+	s.ExtendAt(term, Point{Row: endRow, Col: endCol})
+	return s
+}
+
 // SelectAll selects from the first cell to the last written cell.
 func SelectAll(term Screen) *Selection {
 	cols, rows := term.Size()
