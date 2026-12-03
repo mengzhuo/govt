@@ -27,7 +27,6 @@ func TestGhosttyTerminalSaveCursorOrigin(t *testing.T) {
 }
 
 func TestGhosttyTerminalSaveCursorResize(t *testing.T) {
-	t.Skip("saved cursor resize clamps to a different row in govt")
 	term := New(Options{Cols: 10, Rows: 5})
 	term.WriteString("\x1b[1;10H\x1b7")
 	term.Resize(5, 5)
