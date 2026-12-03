@@ -19,7 +19,7 @@ commit locally after each module, and do not push before full parity.
 | Tabstops | src/terminal/Tabstops.zig | 7/7 | aligned (allocator fault case skipped) |
 | Screen | src/terminal/Screen.zig | 0 | pending |
 | Terminal | src/terminal/Terminal.zig | 0 | pending |
-| Selection | src/terminal/Selection.zig | 0 | pending |
+| Selection | src/terminal/Selection.zig | 18/20 | aligned (2 mixed-width page cases skipped) |
 | Input | src/input | 0 | pending |
 
 ## Parser notes
