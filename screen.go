@@ -400,7 +400,7 @@ func (s *Screen) print(r rune, opt printOptions) {
 		s.extendNext = false
 	}
 	if isEmojiModifier(r) {
-		if c := s.lastCellPtr(); c != nil && c.Rune != 0 {
+		if c := s.lastCellPtr(); c != nil && isEmojiModifierBase(c.Rune) {
 			c.Combining = append(c.Combining, r)
 			s.lastRI = false
 			return
@@ -573,6 +573,17 @@ func (s *Screen) combine(r rune) {
 }
 
 func isEmojiModifier(r rune) bool { return r >= 0x1f3fb && r <= 0x1f3ff }
+
+func isEmojiModifierBase(r rune) bool {
+	if r >= 0x1f000 {
+		return true
+	}
+	switch r {
+	case 0x261d, 0x26f9, 0x270c, 0x270d:
+		return true
+	}
+	return false
+}
 
 func isRegionalIndicator(r rune) bool { return r >= 0x1f1e6 && r <= 0x1f1ff }
 
