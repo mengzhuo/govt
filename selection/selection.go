@@ -795,6 +795,14 @@ func (s *Selection) TextTrim(term govt.HistoryReader, trim bool) string {
 		return ""
 	}
 	endRow, endCol := r.End.Row, r.End.Col
+	if endRow+1 < term.HistoryLen() {
+		row := term.HistoryRow(endRow)
+		next := term.HistoryRow(endRow + 1)
+		if endCol == len(row.Cells)-1 && row.Cells[endCol].Cont && len(next.Cells) > 1 && next.Cells[0].Wide {
+			endRow++
+			endCol = 1
+		}
+	}
 	if endRow > lastWritten {
 		endRow = lastWritten
 		endCol = len(term.HistoryRow(endRow).Cells) - 1
