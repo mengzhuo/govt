@@ -911,6 +911,11 @@ func (s *Screen) deleteChars(n int) {
 	if n > s.right-s.cursor.X+1 {
 		n = s.right - s.cursor.X + 1
 	}
+	if c := s.lines[s.cursor.Y].Cells[s.cursor.X]; c.Wide {
+		s.clearWideAt(s.cursor.X, s.cursor.Y)
+	} else if c.Cont && s.cursor.X > 0 {
+		s.clearWideAt(s.cursor.X-1, s.cursor.Y)
+	}
 	row := &s.lines[s.cursor.Y]
 	copy(row.Cells[s.cursor.X:s.right+1-n], row.Cells[s.cursor.X+n:s.right+1])
 	s.clearCells(s.cursor.Y, s.right-n+1, s.right, s.eraseStyle())
