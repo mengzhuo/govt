@@ -26,6 +26,8 @@ type Cursor struct {
 
 	// Semantic is the current semantic prompt content state.
 	Semantic SemanticContent
+	// Protected is the DECSCA protection state for newly printed cells.
+	Protected bool
 }
 
 type savedCursor struct {
@@ -35,5 +37,6 @@ type savedCursor struct {
 	GL          int
 	Origin      bool
 	PendingWrap bool
+	Protected   bool
 	Valid       bool
 }

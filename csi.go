@@ -18,6 +18,15 @@ func paramCount(p *CSIParams, i int) int {
 }
 
 // CSI implements Handler.
+func hasIntermediate(ii []byte, b byte) bool {
+	for _, c := range ii {
+		if c == b {
+			return true
+		}
+	}
+	return false
+}
+
 func (t *Terminal) CSI(p *CSIParams, intermediates []byte, final byte) {
 	s := t.screen
 	priv := byte(0)
@@ -90,6 +99,14 @@ func (t *Terminal) CSI(p *CSIParams, intermediates []byte, final byte) {
 	case 'q':
 		if hasSpace {
 			t.setCursorStyle(paramInt(p, 0, 0))
+			return
+		}
+		if hasIntermediate(intermediates, '"') {
+			if paramInt(p, 0, 0) == 1 {
+				t.SetProtectedMode(ProtectedISO)
+			} else {
+				t.SetProtectedMode(ProtectedOff)
+			}
 			return
 		}
 		if priv == '>' {

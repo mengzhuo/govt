@@ -21,6 +21,8 @@ type Cell struct {
 	// Link is the active OSC 8 hyperlink id, or zero.
 	Link     uint32
 	Semantic SemanticContent
+	// Protected marks the cell as protected by DECSCA.
+	Protected bool
 	// Wide marks the leading cell of a double-width character.
 	Wide bool
 	// Cont marks the trailing cell of a double-width character.

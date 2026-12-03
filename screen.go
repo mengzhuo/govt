@@ -22,6 +22,15 @@ type Row struct {
 	Prompt SemanticPromptKind
 }
 
+// ProtectedMode selects how DECSCA-protected cells react to erases.
+type ProtectedMode uint8
+
+const (
+	ProtectedOff ProtectedMode = iota
+	ProtectedISO
+	ProtectedDEC
+)
+
 type SemanticPromptKind uint8
 
 const (
@@ -63,6 +72,9 @@ type Screen struct {
 	gl         int
 	scrollRect bool // DECLRMM: scrolling is limited to the left/right margins
 	ss         int  // pending single shift: 0, 2 or 3
+
+	// protectedMode is ProtectedOff, ProtectedISO or ProtectedDEC.
+	protectedMode ProtectedMode
 
 	lastRune   rune
 	extendNext bool // the cluster ends with ZWJ; join the next rune
@@ -505,7 +517,7 @@ func (s *Screen) print(r rune, opt printOptions) {
 		s.clearWideAt(s.cursor.X+1, s.cursor.Y)
 	}
 
-	cell := Cell{Rune: r, Style: s.pen, Link: opt.link, Wide: w == 2, Semantic: s.cursor.Semantic}
+	cell := Cell{Rune: r, Style: s.pen, Link: opt.link, Wide: w == 2, Semantic: s.cursor.Semantic, Protected: s.cursor.Protected}
 	if !s.pen.IsDefault() {
 		s.lines[s.cursor.Y].Styled = true
 	}
@@ -585,7 +597,7 @@ func (s *Screen) printASCII(data []byte, opt printOptions) {
 		if safe {
 			style, link := s.pen, opt.link
 			for i := 0; i < n; i++ {
-				row.Cells[x+i] = Cell{Rune: rune(data[i]), Style: style, Link: link, Semantic: s.cursor.Semantic}
+				row.Cells[x+i] = Cell{Rune: rune(data[i]), Style: style, Link: link, Semantic: s.cursor.Semantic, Protected: s.cursor.Protected}
 			}
 			s.cursor.X += n
 			s.lastRune = rune(data[n-1])
@@ -602,7 +614,7 @@ func (s *Screen) printASCII(data []byte, opt printOptions) {
 			s.clearWideAt(x, y)
 			row = &s.lines[y]
 		}
-		row.Cells[x] = Cell{Rune: rune(b), Style: s.pen, Link: opt.link, Semantic: s.cursor.Semantic}
+		row.Cells[x] = Cell{Rune: rune(b), Style: s.pen, Link: opt.link, Semantic: s.cursor.Semantic, Protected: s.cursor.Protected}
 		s.lastRune = rune(b)
 		data = data[1:]
 		s.cursor.X++
@@ -874,11 +886,11 @@ func (s *Screen) eraseLine(mode int, style Style) {
 	y := s.cursor.Y
 	switch mode {
 	case 0:
-		s.clearCells(y, s.cursor.X, s.cols-1, style)
+		s.clearCellsErase(y, s.cursor.X, s.cols-1, style)
 	case 1:
-		s.clearCells(y, 0, s.cursor.X, style)
+		s.clearCellsErase(y, 0, s.cursor.X, style)
 	case 2:
-		s.clearCells(y, 0, s.cols-1, style)
+		s.clearCellsErase(y, 0, s.cols-1, style)
 	}
 	if mode != 1 {
 		s.lines[y].Wrapped = false
@@ -891,18 +903,18 @@ func (s *Screen) eraseDisplay(mode int, style Style) {
 	case 0:
 		s.eraseLine(0, style)
 		for y := s.cursor.Y + 1; y < s.rows; y++ {
-			s.clearCells(y, 0, s.cols-1, style)
+			s.clearCellsErase(y, 0, s.cols-1, style)
 			s.lines[y].Wrapped = false
 		}
 	case 1:
 		for y := 0; y < s.cursor.Y; y++ {
-			s.clearCells(y, 0, s.cols-1, style)
+			s.clearCellsErase(y, 0, s.cols-1, style)
 			s.lines[y].Wrapped = false
 		}
 		s.eraseLine(1, style)
 	case 2:
 		for y := 0; y < s.rows; y++ {
-			s.clearCells(y, 0, s.cols-1, style)
+			s.clearCellsErase(y, 0, s.cols-1, style)
 			s.lines[y].Wrapped = false
 		}
 	case 3:
@@ -921,7 +933,7 @@ func (s *Screen) eraseChars(n int) {
 	if end+1 < s.cols && s.lines[s.cursor.Y].Cells[end].Wide {
 		end++
 	}
-	s.clearCells(s.cursor.Y, s.cursor.X, end, s.eraseStyle())
+	s.clearCellsErase(s.cursor.Y, s.cursor.X, end, s.eraseStyle())
 	s.lines[s.cursor.Y].Wrapped = false
 	s.cursor.PendingWrap = false
 }
@@ -1311,6 +1323,7 @@ func (s *Screen) saveCursor(origin bool) {
 		GL:          s.gl,
 		Origin:      origin,
 		PendingWrap: s.cursor.PendingWrap,
+		Protected:   s.cursor.Protected,
 		Valid:       true,
 	}
 }
@@ -1322,6 +1335,7 @@ func (s *Screen) restoreCursor() (origin bool, ok bool) {
 	sv := s.saved
 	s.cursor.X, s.cursor.Y = sv.X, sv.Y
 	s.cursor.PendingWrap = sv.PendingWrap
+	s.cursor.Protected = sv.Protected
 	s.pen = sv.Style
 	s.charsets = sv.Charsets
 	s.gl = sv.GL
