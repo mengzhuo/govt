@@ -717,6 +717,11 @@ func (t *Terminal) cursorBack(n int) {
 			continue
 		}
 		if t.decMode(1045) {
+			if s.cursor.Y < s.top {
+				s.cursor.Y = 0
+				s.cursor.X = 0
+				break
+			}
 			if s.cursor.Y > s.top {
 				s.cursor.Y--
 			} else {
