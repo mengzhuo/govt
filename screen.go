@@ -983,12 +983,12 @@ func (s *Screen) eraseCharsForce(n int, force bool) {
 }
 
 func (s *Screen) insertChars(n int) {
+	if n < 1 {
+		return
+	}
 	if s.cursor.X < s.left || s.cursor.X > s.right {
 		s.cursor.PendingWrap = false
 		return
-	}
-	if n < 1 {
-		n = 1
 	}
 	if n > s.right-s.cursor.X+1 {
 		n = s.right - s.cursor.X + 1
