@@ -60,8 +60,10 @@ type Screen struct {
 	lines      []Row
 	scrollback []Row
 
-	maxScrollback int
-	spare         [][]Cell
+	maxScrollback         int
+	maxScrollbackBytes    int
+	maxScrollbackBytesSet bool
+	spare                 [][]Cell
 	// reflow enables text re-wrapping when the column count changes.
 	reflow bool
 
@@ -1393,6 +1395,26 @@ func (s *Screen) pushScrollback(r Row) {
 		s.scrollback = s.scrollback[1:]
 	}
 	s.scrollback = append(s.scrollback, r)
+	s.trimScrollbackBytes()
+}
+
+func (s *Screen) scrollbackBytes() int {
+	total := 0
+	for _, row := range s.scrollback {
+		total += len(rowText(row)) + 1
+	}
+	return total
+}
+
+func (s *Screen) trimScrollbackBytes() {
+	if !s.maxScrollbackBytesSet {
+		return
+	}
+	for s.scrollbackBytes() > s.maxScrollbackBytes && len(s.scrollback) > 0 {
+		s.recycle(s.scrollback[0].Cells)
+		s.scrollback[0].Cells = nil
+		s.scrollback = s.scrollback[1:]
+	}
 }
 
 func (s *Screen) setMargins(top, bottom int) bool {

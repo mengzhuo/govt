@@ -191,6 +191,8 @@ func (t *Terminal) DECCOLM(cols int) {
 // existing history until it fits.
 func (t *Terminal) SetScrollbackMaxBytes(n int) {
 	s := t.primary
+	s.maxScrollbackBytes = n
+	s.maxScrollbackBytesSet = true
 	if n <= 0 {
 		s.scrollback = nil
 		return
