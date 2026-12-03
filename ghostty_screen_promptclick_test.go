@@ -107,3 +107,61 @@ func TestGhosttyScreenPromptClickHardWrap(t *testing.T) {
 		t.Fatalf("move = %+v", m)
 	}
 }
+
+func TestGhosttyScreenPromptClickRightSameLine(t *testing.T) {
+	term := New(Options{Cols: 20, Rows: 5})
+	term.SemanticPrompt(SemanticPromptStartAction)
+	term.WriteString("> ")
+	term.SemanticPrompt(SemanticEndPromptStartInput)
+	term.WriteString("hello")
+	term.WriteString("\x1b[1;3H")
+	if m := term.PromptClickMove(15, 0); m != (PromptMove{Right: 5}) {
+		t.Fatalf("move = %+v", m)
+	}
+}
+
+func TestGhosttyScreenPromptClickRightAtEnd(t *testing.T) {
+	term := New(Options{Cols: 20, Rows: 5})
+	term.SemanticPrompt(SemanticPromptStartAction)
+	term.WriteString("> ")
+	term.SemanticPrompt(SemanticEndPromptStartInput)
+	term.WriteString("hello")
+	if m := term.PromptClickMove(15, 0); m != (PromptMove{}) {
+		t.Fatalf("move = %+v", m)
+	}
+}
+
+func TestGhosttyScreenPromptClickRightLower(t *testing.T) {
+	term := New(Options{Cols: 20, Rows: 5})
+	term.SemanticPrompt(SemanticPromptStartAction)
+	term.WriteString("> ")
+	term.SemanticPrompt(SemanticEndPromptStartInput)
+	term.WriteString("hello")
+	term.WriteString("\x1b[1;3H")
+	if m := term.PromptClickMove(5, 1); m != (PromptMove{Right: 5}) {
+		t.Fatalf("move = %+v", m)
+	}
+}
+
+func TestGhosttyScreenPromptClickRightLowerEnd(t *testing.T) {
+	term := New(Options{Cols: 20, Rows: 5})
+	term.SemanticPrompt(SemanticPromptStartAction)
+	term.WriteString("> ")
+	term.SemanticPrompt(SemanticEndPromptStartInput)
+	term.WriteString("hello")
+	if m := term.PromptClickMove(5, 1); m != (PromptMove{}) {
+		t.Fatalf("move = %+v", m)
+	}
+}
+
+func TestGhosttyScreenPromptClickRightLastChar(t *testing.T) {
+	term := New(Options{Cols: 20, Rows: 5})
+	term.SemanticPrompt(SemanticPromptStartAction)
+	term.WriteString("> ")
+	term.SemanticPrompt(SemanticEndPromptStartInput)
+	term.WriteString("hello")
+	term.WriteString("\x1b[1;7H")
+	if m := term.PromptClickMove(15, 0); m != (PromptMove{Right: 1}) {
+		t.Fatalf("move = %+v", m)
+	}
+}
