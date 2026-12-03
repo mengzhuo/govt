@@ -71,7 +71,7 @@ func (t *Terminal) SemanticPromptOptions(action SemanticAction, options string) 
 			}
 		}
 	}
-	if action == SemanticPromptStartAction && strings.Contains(options, "k=c") {
+	if action == SemanticPromptStartAction && (strings.Contains(options, "k=c") || strings.Contains(options, "k=s")) {
 		t.screen.lines[t.screen.cursor.Y].Prompt = SemanticPromptContinuation
 	}
 	if action == SemanticPromptStartAction && strings.Contains(options, "k=i") {
