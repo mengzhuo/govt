@@ -175,6 +175,13 @@ func (t *Terminal) CloneRows(top, bottom int) *Terminal {
 	c.screen.cursor = Cursor{X: 0, Y: 0, Style: t.screen.cursor.Style, Blink: t.screen.cursor.Blink, Visible: true}
 	c.screen.semanticClick = t.screen.semanticClick
 	c.screen.promptClick = t.screen.promptClick
+	for id, link := range t.links {
+		c.links[id] = link
+	}
+	for key, id := range t.linkKeys {
+		c.linkKeys[key] = id
+	}
+	c.nextLink = t.nextLink
 	return c
 }
 
