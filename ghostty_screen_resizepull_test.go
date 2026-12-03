@@ -13,3 +13,18 @@ func TestGhosttyScreenResizeLessColsNoPull(t *testing.T) {
 		t.Fatalf("text = %q", got)
 	}
 }
+
+func TestGhosttyScreenResizeStraddle(t *testing.T) {
+	term := New(Options{Cols: 5, Rows: 3, MaxScrollback: 10})
+	term.WriteString("1AAAA\r\n2BBBBXX\r\n3C\r\n4D")
+	if got := ghosttyViewportText(term); got != "XX\n3C\n4D" {
+		t.Fatalf("before = %q", got)
+	}
+	term.Resize(10, 3)
+	if c := term.Cursor(); c.Y != 2 {
+		t.Fatalf("cursor = %+v", c)
+	}
+	if got := ghosttyViewportText(term); got != "2BBBBXX\n3C\n4D" {
+		t.Fatalf("after = %q", got)
+	}
+}
