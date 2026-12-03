@@ -88,6 +88,7 @@ type Screen struct {
 
 	defaultCursorStyle CursorStyle
 	defaultCursorBlink bool
+	cursorDefault      bool
 }
 
 func newScreen(cols, rows, maxScrollback int) *Screen {
@@ -118,6 +119,7 @@ func (s *Screen) reset() {
 	s.scrollback = nil
 	s.spare = nil
 	s.cursor = Cursor{Style: s.defaultCursorStyle, Blink: s.defaultCursorBlink, Visible: true}
+	s.cursorDefault = true
 	s.pen = Style{}
 	s.saved = savedCursor{}
 	s.top, s.bottom = 0, s.rows-1

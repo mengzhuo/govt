@@ -426,17 +426,25 @@ func (t *Terminal) deviceStatusReport(priv byte, n int) {
 func (t *Terminal) setCursorStyle(n int) {
 	s := t.screen
 	switch n {
-	case 0, 1:
+	case 0:
+		s.cursor.Style, s.cursor.Blink = s.defaultCursorStyle, s.defaultCursorBlink
+		s.cursorDefault = true
+	case 1:
 		s.cursor.Style, s.cursor.Blink = CursorBlock, true
 	case 2:
+		s.cursorDefault = false
 		s.cursor.Style, s.cursor.Blink = CursorBlock, false
 	case 3:
+		s.cursorDefault = false
 		s.cursor.Style, s.cursor.Blink = CursorUnderline, true
 	case 4:
+		s.cursorDefault = false
 		s.cursor.Style, s.cursor.Blink = CursorUnderline, false
 	case 5:
+		s.cursorDefault = false
 		s.cursor.Style, s.cursor.Blink = CursorBar, true
 	case 6:
+		s.cursorDefault = false
 		s.cursor.Style, s.cursor.Blink = CursorBar, false
 	}
 }

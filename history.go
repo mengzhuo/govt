@@ -103,8 +103,10 @@ func (t *Terminal) SetDefaultCursor(style CursorStyle, blink bool) {
 		s.defaultCursorStyle = style
 		s.defaultCursorBlink = blink
 	}
-	t.screen.cursor.Style = style
-	t.screen.cursor.Blink = blink
+	if t.screen.cursorDefault {
+		t.screen.cursor.Style = style
+		t.screen.cursor.Blink = blink
+	}
 	t.touch()
 }
 
