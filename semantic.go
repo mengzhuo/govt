@@ -86,6 +86,68 @@ func (t *Terminal) PromptClickMove(x, y int) PromptMove {
 	if x < 0 || x >= s.cols {
 		return PromptMove{}
 	}
+	lastInput := func(yy int) int {
+		last := -1
+		for cx := 0; cx < s.cols; cx++ {
+			if s.lines[yy].Cells[cx].Semantic == SemanticInput {
+				last = cx
+			}
+		}
+		return last
+	}
+	if y > s.cursor.Y {
+		wrapped := true
+		for yy := s.cursor.Y; yy < y; yy++ {
+			if !s.lines[yy].Wrapped {
+				wrapped = false
+				break
+			}
+		}
+		if !wrapped {
+			for cx := 0; cx < s.cols; cx++ {
+				if s.lines[y].Cells[cx].Semantic == SemanticInput {
+					return PromptMove{}
+				}
+			}
+			if last := lastInput(s.cursor.Y); last >= 0 {
+				y = s.cursor.Y
+				x = last + 1
+			} else {
+				return PromptMove{}
+			}
+		}
+	}
+	if y == s.cursor.Y && x < s.cursor.X {
+		n := 0
+		for cx := x; cx < s.cursor.X; cx++ {
+			if s.lines[y].Cells[cx].Semantic == SemanticInput {
+				n++
+			}
+		}
+		return PromptMove{Left: n}
+	}
+	if y == s.cursor.Y {
+		last := lastInput(y)
+		if last < s.cursor.X {
+			return PromptMove{}
+		}
+		if x > last+1 {
+			x = last + 1
+		}
+		if x == s.cursor.X {
+			return PromptMove{}
+		}
+		n := 0
+		for cx := s.cursor.X + 1; cx <= x; cx++ {
+			if cx < s.cols && s.lines[y].Cells[cx].Semantic == SemanticInput {
+				n++
+			}
+			if cx == last+1 {
+				n++
+			}
+		}
+		return PromptMove{Right: n}
+	}
 	if y > s.cursor.Y {
 		n := 0
 		for cx := s.cursor.X + 1; cx < s.cols; cx++ {
