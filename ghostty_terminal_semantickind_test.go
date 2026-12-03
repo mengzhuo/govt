@@ -17,3 +17,11 @@ func TestGhosttyTerminalSemanticPromptKindI(t *testing.T) {
 		t.Fatalf("prompt = %v", p)
 	}
 }
+
+func TestGhosttyTerminalSemanticPromptKindS(t *testing.T) {
+	term := New(Options{Cols: 10, Rows: 5})
+	term.SemanticPromptOptions(SemanticPromptStartAction, "k=s")
+	if p := term.RowPrompt(0); p != SemanticPromptContinuation {
+		t.Fatalf("prompt = %v", p)
+	}
+}
