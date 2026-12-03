@@ -10,7 +10,7 @@ commit locally after each module, and do not push before full parity.
 | Module | Ghostty source | Ported | Status |
 | --- | --- | ---: | --- |
 | Parser | src/terminal/Parser.zig | 25/25 | aligned |
-| Modes | src/terminal/modes.zig | 0 | pending |
+| Modes | src/terminal/modes.zig | 15/15 | aligned |
 | SGR | src/terminal/sgr.zig | 31/31 | aligned |
 | OSC | src/terminal/osc.zig | 0 | pending |
 | DCS | src/terminal/dcs.zig | 10/10 | aligned (tmux case skipped) |
