@@ -678,6 +678,9 @@ func (s *Screen) narrowLast() bool {
 }
 
 func isEmojiPresentationBase(r rune) bool {
+	if r == '#' || r == '*' || (r >= '0' && r <= '9') {
+		return true
+	}
 	return r >= 0x1f000 || (r >= 0x2300 && r <= 0x27bf)
 }
 
