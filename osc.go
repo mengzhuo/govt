@@ -118,13 +118,20 @@ func (t *Terminal) oscSetPwd(payload string) {
 		if len(p) > 2 && p[0] == '/' && p[2] == ':' {
 			p = p[1:]
 		}
+		if t.pwd == p {
+			return
+		}
 		t.pwd = p
 		if t.cb.Pwd != nil {
 			t.cb.Pwd(p)
 		}
 		return
 	}
-	t.pwd = strings.TrimPrefix(payload, "file://")
+	p := strings.TrimPrefix(payload, "file://")
+	if t.pwd == p {
+		return
+	}
+	t.pwd = p
 	if t.cb.Pwd != nil {
 		t.cb.Pwd(t.pwd)
 	}
