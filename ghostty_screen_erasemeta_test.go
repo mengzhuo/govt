@@ -39,3 +39,21 @@ func TestGhosttyScreenEraseActiveDirty(t *testing.T) {
 		}
 	}
 }
+
+func TestGhosttyScreenEraseActiveClamp(t *testing.T) {
+	term := New(Options{Cols: 5, Rows: 3})
+	term.WriteString("1\r\n2\r\n3")
+	term.Screen().EraseActive(100)
+	if got := ghosttyScreenText(term, true); got != "" {
+		t.Fatalf("text = %q", got)
+	}
+}
+
+func TestGhosttyScreenEraseActiveNegative(t *testing.T) {
+	term := New(Options{Cols: 5, Rows: 3})
+	term.WriteString("1\r\n2\r\n3")
+	term.Screen().EraseActive(-1)
+	if got := ghosttyScreenText(term, true); got != "2\n3" {
+		t.Fatalf("text = %q", got)
+	}
+}
