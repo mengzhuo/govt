@@ -25,6 +25,32 @@ commit locally after each module, and do not push before full parity.
 | Selection | src/terminal/Selection.zig | 20/20 | aligned (flat mixed-width; page model pending) |
 | Input | src/input | 0 | pending |
 
+
+## Known gaps (not full parity)
+
+The counts above are logical test-case counts. They do **not** mean full
+behavioral parity. The page/storage model is still absent, and these Ghostty
+cases remain explicitly skipped:
+
+- src/terminal/Screen.zig page model / mixed-width page tests
+- ghostty_screen_style_test.go: style interning allocation failure
+- ghostty_tabs_test.go: allocator fault injection
+- ghostty_terminal_deletewide_test.go: wide char at final column split
+- ghostty_terminal_delete_test.go: deleteLines wrap fixture
+- ghostty_terminal_indexhistory_test.go: two index-region fixtures
+- ghostty_terminal_insertmargins_test.go: insertLines both-margin fixture
+- ghostty_dcs_test.go: tmux control mode
+
+Still missing structurally:
+
+- PageList / Pin / Node / serial and page capacity
+- variable-width pages and cursorCell
+- page-local style/hyperlink refs
+- selection/scroll/clone across page boundaries
+- real page-boundary tests for Terminal and Screen
+
+No push happens until these are implemented and verified.
+
 ## Parser notes
 
 - Tests live in ghostty_parser_test.go.
