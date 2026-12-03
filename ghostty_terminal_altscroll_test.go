@@ -1,0 +1,12 @@
+package govt
+
+import "testing"
+
+func TestGhosttyTerminalAltNoHistory(t *testing.T) {
+	term := New(Options{Cols: 5, Rows: 3, MaxScrollback: 10})
+	term.WriteString("\x1b[?1049h1\r\n2\r\n3\r\n4")
+	term.WriteString("\x1b[S")
+	if got := term.ScrollbackLen(); got != 0 {
+		t.Fatalf("history = %d", got)
+	}
+}
