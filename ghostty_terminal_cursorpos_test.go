@@ -33,3 +33,11 @@ func TestGhosttyTerminalCursorPosOriginMargins(t *testing.T) {
 		t.Fatalf("text = %q", got)
 	}
 }
+
+func TestGhosttyTerminalCursorPosOffScreen(t *testing.T) {
+	term := New(Options{Cols: 5, Rows: 5})
+	term.WriteString("\x1b[100;100H")
+	if c := term.Cursor(); c.X != 4 || c.Y != 4 {
+		t.Fatalf("cursor = %+v", c)
+	}
+}

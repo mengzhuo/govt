@@ -73,3 +73,27 @@ func TestGhosttyTerminalCursorLeftPendingLong(t *testing.T) {
 		t.Fatalf("text = %q", got)
 	}
 }
+
+func TestGhosttyTerminalCursorLeftBeforeMargin(t *testing.T) {
+	term := New(Options{Cols: 10, Rows: 5})
+	term.WriteString("\x1b[?69h\x1b[3;5s\x1b[1;1H\x1b[10D")
+	if c := term.Cursor(); c.X != 0 {
+		t.Fatalf("cursor = %+v", c)
+	}
+}
+
+func TestGhosttyTerminalCursorLeftStopsMargin(t *testing.T) {
+	term := New(Options{Cols: 10, Rows: 5})
+	term.WriteString("\x1b[?69h\x1b[3;5s\x1b[1;6H\x1b[10D")
+	if c := term.Cursor(); c.X != 2 {
+		t.Fatalf("cursor = %+v", c)
+	}
+}
+
+func TestGhosttyTerminalCursorLeftNoWrap(t *testing.T) {
+	term := New(Options{Cols: 5, Rows: 5})
+	term.WriteString("\x1b[1;1H\x1b[10D")
+	if c := term.Cursor(); c.X != 0 {
+		t.Fatalf("cursor = %+v", c)
+	}
+}
