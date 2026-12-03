@@ -78,6 +78,8 @@ type Terminal struct {
 
 	kittyKeyboard   uint8
 	modifyOtherKeys uint8
+	colorScheme     ColorScheme
+	visible         bool
 
 	links      map[uint32]hyperlink
 	linkKeys   map[string]uint32
@@ -131,6 +133,8 @@ func New(opts Options) *Terminal {
 		links:       make(map[uint32]hyperlink),
 		linkKeys:    make(map[string]uint32),
 		cursorColor: RGBColor(0xe5, 0xe5, 0xe5),
+		colorScheme: ColorSchemeDark,
+		visible:     true,
 		revision:    1,
 	}
 	t.primary = newScreen(cols, rows, maxSB)
@@ -197,6 +201,18 @@ func (t *Terminal) ModeState() ModeState {
 }
 
 // KittyKeyboard returns the active Kitty keyboard protocol flags.
+// ColorScheme returns the reported color scheme.
+func (t *Terminal) ColorScheme() ColorScheme { return t.colorScheme }
+
+// SetColorScheme changes the reported color scheme.
+func (t *Terminal) SetColorScheme(s ColorScheme) { t.colorScheme = s; t.touch() }
+
+// Visible reports whether the terminal is potentially visible.
+func (t *Terminal) Visible() bool { return t.visible }
+
+// SetVisible changes the reported visibility state.
+func (t *Terminal) SetVisible(v bool) { t.visible = v; t.touch() }
+
 func (t *Terminal) KittyKeyboard() uint8 { return t.kittyKeyboard }
 
 // ModifyOtherKeys returns the active xterm modifyOtherKeys level (0-2).
@@ -755,7 +771,7 @@ func (t *Terminal) respond(s string) {
 }
 
 func (t *Terminal) respondDA1() {
-	t.respond("\x1b[?62;22c")
+	t.respond(DAPrimary{}.Encode())
 }
 
 func (t *Terminal) resolvePalette(c Color) (uint8, uint8, uint8) {

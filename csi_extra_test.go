@@ -98,7 +98,7 @@ func TestCSIDeviceReports(t *testing.T) {
 		t.Fatalf("DSR 5 = %q", got)
 	}
 	feedTerm(term, "\x1b[>c")
-	if got := string(term.TakeResponses()); got != "\x1b[>1;10;0c" {
+	if got := string(term.TakeResponses()); got != "\x1b[>1;0;0c" {
 		t.Fatalf("DA2 = %q", got)
 	}
 	feedTerm(term, "\x1b[?6n")

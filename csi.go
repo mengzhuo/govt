@@ -98,8 +98,12 @@ func (t *Terminal) CSI(p *CSIParams, intermediates []byte, final byte) {
 		}
 		return
 	case 'c':
-		if priv == '>' {
-			t.respond("\x1b[>1;10;0c")
+		switch priv {
+		case '>':
+			t.respond(DASecondary{}.Encode())
+			return
+		case '=':
+			t.respond(DATertiary{}.Encode())
 			return
 		}
 		t.respondDA1()
@@ -357,8 +361,17 @@ func (t *Terminal) reportMode(priv byte, mode int) {
 func (t *Terminal) deviceStatusReport(priv byte, n int) {
 	s := t.screen
 	if priv == '?' {
-		if n == 6 {
+		switch n {
+		case 6:
 			t.respond(fmt.Sprintf("\x1b[?%d;%dR", s.cursor.Y+1, s.cursor.X+1))
+		case 996:
+			t.respond(encodeColorSchemeReport(t.colorScheme))
+		case 998:
+			v := VisibilityPotentiallyVisible
+			if !t.visible {
+				v = VisibilityNotVisible
+			}
+			t.respond(encodeVisibilityReport(v))
 		}
 		return
 	}
