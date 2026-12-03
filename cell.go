@@ -5,12 +5,22 @@ package govt
 // A cell may hold a base rune plus zero or more combining runes. A wide
 // character occupies two cells: the leading cell has Wide set, and the cell
 // to its right has Cont set.
+type SemanticContent uint8
+
+const (
+	SemanticNone SemanticContent = iota
+	SemanticPrompt
+	SemanticInput
+	SemanticOutput
+)
+
 type Cell struct {
 	Rune      rune
 	Combining []rune
 	Style     Style
 	// Link is the active OSC 8 hyperlink id, or zero.
-	Link uint32
+	Link     uint32
+	Semantic SemanticContent
 	// Wide marks the leading cell of a double-width character.
 	Wide bool
 	// Cont marks the trailing cell of a double-width character.

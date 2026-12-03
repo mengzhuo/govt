@@ -23,6 +23,9 @@ type Cursor struct {
 	// PendingWrap is set after a character was written in the last column.
 	// The next printable character wraps to the following line first.
 	PendingWrap bool
+
+	// Semantic is the current semantic prompt content state.
+	Semantic SemanticContent
 }
 
 type savedCursor struct {

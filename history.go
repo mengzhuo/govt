@@ -12,6 +12,7 @@ type RowView struct {
 	Wrapped bool
 	ID      uint64
 	Styled  bool
+	Prompt  SemanticPromptKind
 }
 
 // Text returns the row text with trailing blanks removed.
@@ -65,7 +66,7 @@ func (s *Screen) HistoryRow(row int) RowView {
 			cells[i].Combining = append([]rune(nil), cells[i].Combining...)
 		}
 	}
-	return RowView{Cells: cells, Wrapped: r.Wrapped, ID: r.ID, Styled: r.Styled}
+	return RowView{Cells: cells, Wrapped: r.Wrapped, ID: r.ID, Styled: r.Styled, Prompt: r.Prompt}
 }
 
 // RowID returns the logical-line ID for a history row.

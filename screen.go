@@ -18,7 +18,17 @@ type Row struct {
 	// Styled reports that at least one cell was written with a non-default
 	// pen style.
 	Styled bool
+	// Prompt records semantic prompt state for this row.
+	Prompt SemanticPromptKind
 }
+
+type SemanticPromptKind uint8
+
+const (
+	SemanticPromptNone SemanticPromptKind = iota
+	SemanticPromptStartKind
+	SemanticPromptContinuation
+)
 
 type printOptions struct {
 	autowrap bool
@@ -302,6 +312,11 @@ func (s *Screen) carriageReturn(origin bool) {
 func (s *Screen) lineFeed() {
 	s.breakCluster()
 	s.cursor.PendingWrap = false
+	defer func() {
+		if s.cursor.Semantic == SemanticPrompt || s.cursor.Semantic == SemanticInput {
+			s.lines[s.cursor.Y].Prompt = SemanticPromptContinuation
+		}
+	}()
 	lineID := uint64(0)
 	if s.cursor.Y >= 0 && s.cursor.Y < len(s.lines) && s.lines[s.cursor.Y].Wrapped {
 		lineID = s.lines[s.cursor.Y].ID
@@ -482,7 +497,7 @@ func (s *Screen) print(r rune, opt printOptions) {
 		s.clearWideAt(s.cursor.X+1, s.cursor.Y)
 	}
 
-	cell := Cell{Rune: r, Style: s.pen, Link: opt.link, Wide: w == 2}
+	cell := Cell{Rune: r, Style: s.pen, Link: opt.link, Wide: w == 2, Semantic: s.cursor.Semantic}
 	if !s.pen.IsDefault() {
 		s.lines[s.cursor.Y].Styled = true
 	}
@@ -562,7 +577,7 @@ func (s *Screen) printASCII(data []byte, opt printOptions) {
 		if safe {
 			style, link := s.pen, opt.link
 			for i := 0; i < n; i++ {
-				row.Cells[x+i] = Cell{Rune: rune(data[i]), Style: style, Link: link}
+				row.Cells[x+i] = Cell{Rune: rune(data[i]), Style: style, Link: link, Semantic: s.cursor.Semantic}
 			}
 			s.cursor.X += n
 			s.lastRune = rune(data[n-1])
@@ -579,7 +594,7 @@ func (s *Screen) printASCII(data []byte, opt printOptions) {
 			s.clearWideAt(x, y)
 			row = &s.lines[y]
 		}
-		row.Cells[x] = Cell{Rune: rune(b), Style: s.pen, Link: opt.link}
+		row.Cells[x] = Cell{Rune: rune(b), Style: s.pen, Link: opt.link, Semantic: s.cursor.Semantic}
 		s.lastRune = rune(b)
 		data = data[1:]
 		s.cursor.X++
