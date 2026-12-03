@@ -86,3 +86,11 @@ func TestGhosttyTerminalCursorSoftResetDefault(t *testing.T) {
 		t.Fatalf("cursor = %+v", c)
 	}
 }
+
+func TestGhosttyTerminalCursorSoftResetSaved(t *testing.T) {
+	term := New(Options{Cols: 10, Rows: 5})
+	term.WriteString("\x1b[3;3H\x1b7\x1b[!p\x1b8X")
+	if got := ghosttyViewportText(term); got != "\n\n  X" {
+		t.Fatalf("text = %q", got)
+	}
+}
