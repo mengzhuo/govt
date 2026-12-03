@@ -58,7 +58,7 @@ func TestStyleHelpers(t *testing.T) {
 	}
 	st.FG = PaletteColor(196)
 	st.BG = RGBColor(1, 2, 3)
-	if got := st.SGR(); got != "0;1;3;38;5;196;48;2;1;2;3m" {
+	if got := st.SGR(); got != "0;1;3;38:5:196;48:2::1:2:3m" {
 		t.Fatalf("SGR = %q", got)
 	}
 }

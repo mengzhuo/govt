@@ -202,7 +202,7 @@ func sgrString(st Style) string {
 	case UnderlineSingle:
 		parts = append(parts, "4")
 	case UnderlineDouble:
-		parts = append(parts, "21")
+		parts = append(parts, "4:2")
 	case UnderlineCurly:
 		parts = append(parts, "4:3")
 	case UnderlineDotted:
@@ -210,11 +210,11 @@ func sgrString(st Style) string {
 	case UnderlineDashed:
 		parts = append(parts, "4:5")
 	}
+	if st.Attrs&AttrOverline != 0 {
+		parts = append(parts, "53")
+	}
 	if st.Attrs&AttrBlink != 0 {
 		parts = append(parts, "5")
-	}
-	if st.Attrs&AttrRapidBlink != 0 {
-		parts = append(parts, "6")
 	}
 	if st.Attrs&AttrReverse != 0 {
 		parts = append(parts, "7")
@@ -224,9 +224,6 @@ func sgrString(st Style) string {
 	}
 	if st.Attrs&AttrStrike != 0 {
 		parts = append(parts, "9")
-	}
-	if st.Attrs&AttrOverline != 0 {
-		parts = append(parts, "53")
 	}
 	parts = append(parts, colorSGR(st.FG, 30, 90, 38)...)
 	parts = append(parts, colorSGR(st.BG, 40, 100, 48)...)
@@ -248,8 +245,8 @@ func colorSGR(c Color, base, bright, ext int) []string {
 		if idx >= 8 && idx < 16 && bright != 0 {
 			return []string{strconv.Itoa(bright + int(idx) - 8)}
 		}
-		return []string{fmt.Sprintf("%d;5;%d", ext, idx)}
+		return []string{fmt.Sprintf("%d:5:%d", ext, idx)}
 	}
 	r, g, b := c.RGB()
-	return []string{fmt.Sprintf("%d;2;%d;%d;%d", ext, r, g, b)}
+	return []string{fmt.Sprintf("%d:2::%d:%d:%d", ext, r, g, b)}
 }

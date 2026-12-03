@@ -76,7 +76,7 @@ func TestEndReflowPos(t *testing.T) {
 func TestSGRStringBranches(t *testing.T) {
 	var st Style
 	st.SetUnderline(UnderlineDouble)
-	if got := sgrString(st); !strings.Contains(got, "21") {
+	if got := sgrString(st); !strings.Contains(got, "4:2") {
 		t.Fatalf("double underline = %q", got)
 	}
 	st.SetUnderline(UnderlineDotted)

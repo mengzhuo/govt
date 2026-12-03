@@ -218,7 +218,11 @@ func TestDCSDECRQSSVariants(t *testing.T) {
 		t.Fatalf("cursor style = %q", got)
 	}
 	feedTerm(term, "\x1bP$qs\x1b\\")
-	if got := string(term.TakeResponses()); got != "\x1bP1$r1;80s\x1b\\" {
+	if got := string(term.TakeResponses()); got != "\x1bP0$r\x1b\\" {
+		t.Fatalf("slrm disabled = %q", got)
+	}
+	feedTerm(term, "\x1b[?69h\x1b[3;70s\x1bP$qs\x1b\\")
+	if got := string(term.TakeResponses()); got != "\x1bP1$r3;70s\x1b\\" {
 		t.Fatalf("slrm = %q", got)
 	}
 	feedTerm(term, "\x1bP$qx\x1b\\")
@@ -234,15 +238,15 @@ func TestDCSDECRQSSVariants(t *testing.T) {
 func TestDCSXTGETTCAP(t *testing.T) {
 	term := newTest(4, 2)
 	feedTerm(term, "\x1bP+q544e\x1b\\")
-	if got := string(term.TakeResponses()); !strings.Contains(got, "544e=676f7674") {
+	if got := string(term.TakeResponses()); !strings.Contains(got, "544E=676F7674") {
 		t.Fatalf("TN = %q", got)
 	}
-	feedTerm(term, "\x1bP+q5a5a\x1b\\")
-	if got := string(term.TakeResponses()); got != "\x1bP0+r5a5a\x1b\\" {
+	feedTerm(term, "\x1bP+q5A5A\x1b\\")
+	if got := string(term.TakeResponses()); got != "\x1bP0+r5A5A\x1b\\" {
 		t.Fatalf("unknown = %q", got)
 	}
 	feedTerm(term, "\x1bP+qzz\x1b\\")
-	if got := string(term.TakeResponses()); got != "" {
+	if got := string(term.TakeResponses()); got != "\x1bP0+rZZ\x1b\\" {
 		t.Fatalf("invalid hex = %q", got)
 	}
 	feedTerm(term, "\x1bP+q\x1b\\")
@@ -348,7 +352,7 @@ func TestSGRStringAndColorSGR(t *testing.T) {
 	}
 	st.SetUnderline(UnderlineCurly)
 	got := sgrString(st)
-	for _, want := range []string{"1", "2", "3", "4:3", "5", "6", "7", "8", "9", "53", "38;5;196", "48;2;1;2;3", "58;5;4"} {
+	for _, want := range []string{"1", "2", "3", "4:3", "53", "5", "7", "8", "9", "38:5:196", "48:2::1:2:3", "58:5:4"} {
 		if !strings.Contains(got, want) {
 			t.Fatalf("sgrString missing %q: %q", want, got)
 		}
@@ -362,7 +366,7 @@ func TestSGRStringAndColorSGR(t *testing.T) {
 	if got := strings.Join(colorSGR(PaletteColor(9), 30, 90, 38), ";"); got != "91" {
 		t.Fatalf("bright color = %q", got)
 	}
-	if got := strings.Join(colorSGR(PaletteColor(16), 30, 90, 38), ";"); got != "38;5;16" {
+	if got := strings.Join(colorSGR(PaletteColor(16), 30, 90, 38), ";"); got != "38:5:16" {
 		t.Fatalf("extended color = %q", got)
 	}
 }

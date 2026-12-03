@@ -69,7 +69,7 @@ func TestXterm256Resolve(t *testing.T) {
 func TestXterm256SGROutput(t *testing.T) {
 	st := Style{FG: PaletteColor(196), BG: PaletteColor(21)}
 	got := st.SGR()
-	want := "0;38;5;196;48;5;21m"
+	want := "0;38:5:196;48:5:21m"
 	if got != want {
 		t.Fatalf("SGR = %q, want %q", got, want)
 	}

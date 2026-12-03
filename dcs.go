@@ -70,6 +70,10 @@ func (t *Terminal) decrqss(request string) {
 		}
 		reply = fmt.Sprintf("%d q", n)
 	case "s":
+		if !t.decMode(69) {
+			t.respond("\x1bP0$r\x1b\\")
+			return
+		}
 		reply = fmt.Sprintf("%d;%ds", s.left+1, s.right+1)
 	default:
 		t.respond("\x1bP0$r\x1b\\")
@@ -83,18 +87,24 @@ func (t *Terminal) xtgettcap(payload string) {
 		return
 	}
 	caps := map[string]string{
-		"TN":  "govt",
-		"Co":  "256",
-		"RGB": "8/8/8",
+		"TN":     "govt",
+		"Co":     "256",
+		"RGB":    "8/8/8",
+		"Smulx":  "1",
+		"Setulc": "1",
+		"Su":     "1",
+		"Tc":     "1",
 	}
 	for _, nameHex := range strings.Split(payload, ";") {
+		nameHex = strings.ToUpper(nameHex)
 		raw, err := hex.DecodeString(nameHex)
 		if err != nil {
+			t.respond("\x1bP0+r" + nameHex + "\x1b\\")
 			continue
 		}
 		name := string(raw)
 		if val, ok := caps[name]; ok {
-			t.respond("\x1bP1+r" + nameHex + "=" + hex.EncodeToString([]byte(val)) + "\x1b\\")
+			t.respond("\x1bP1+r" + nameHex + "=" + strings.ToUpper(hex.EncodeToString([]byte(val))) + "\x1b\\")
 		} else {
 			t.respond("\x1bP0+r" + nameHex + "\x1b\\")
 		}

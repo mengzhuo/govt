@@ -248,7 +248,7 @@ func TestXTVERSION(t *testing.T) {
 func TestXTGETTCAP(t *testing.T) {
 	term := newTest(4, 2)
 	feedTerm(term, "\x1bP+q544e\x1b\\")
-	if got := string(term.TakeResponses()); !strings.Contains(got, "676f7674") {
+	if got := string(term.TakeResponses()); !strings.Contains(got, "676F7674") {
 		t.Fatalf("response = %q", got)
 	}
 }
