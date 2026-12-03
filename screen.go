@@ -900,6 +900,49 @@ func (s *Screen) ForwardIndex() {
 	s.deleteColumn(s.left, s.right)
 }
 
+// InsertColumns inserts n blank columns at the cursor within the
+// left/right margins for every row in the scrolling region.
+func (s *Screen) InsertColumns(n int) {
+	if s.cursor.Y < s.top || s.cursor.Y > s.bottom || s.cursor.X < s.left || s.cursor.X > s.right {
+		return
+	}
+	if n < 1 {
+		n = 1
+	}
+	if max := s.right - s.cursor.X + 1; n > max {
+		n = max
+	}
+	for y := s.top; y <= s.bottom && y < s.rows; y++ {
+		row := &s.lines[y]
+		copy(row.Cells[s.cursor.X+n:s.right+1], row.Cells[s.cursor.X:s.right+1-n])
+		for x := s.cursor.X; x < s.cursor.X+n; x++ {
+			row.Cells[x] = Cell{Style: s.eraseStyle()}
+		}
+		s.normalizeRow(y)
+	}
+}
+
+// DeleteColumns deletes n columns at the cursor across the scrolling region.
+func (s *Screen) DeleteColumns(n int) {
+	if s.cursor.Y < s.top || s.cursor.Y > s.bottom || s.cursor.X < s.left || s.cursor.X > s.right {
+		return
+	}
+	if n < 1 {
+		n = 1
+	}
+	if max := s.right - s.cursor.X + 1; n > max {
+		n = max
+	}
+	for y := s.top; y <= s.bottom && y < s.rows; y++ {
+		row := &s.lines[y]
+		copy(row.Cells[s.cursor.X:s.right+1-n], row.Cells[s.cursor.X+n:s.right+1])
+		for x := s.right - n + 1; x <= s.right; x++ {
+			row.Cells[x] = Cell{Style: s.eraseStyle()}
+		}
+		s.normalizeRow(y)
+	}
+}
+
 func (s *Screen) insertColumn(left, right int) {
 	for y := s.top; y <= s.bottom && y < s.rows; y++ {
 		row := &s.lines[y]
