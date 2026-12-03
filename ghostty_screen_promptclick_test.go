@@ -224,3 +224,15 @@ func TestGhosttyScreenPromptClickNonContinuation(t *testing.T) {
 		t.Fatalf("move = %+v prompt=%v wrapped=%v cursor=%+v", m, term.RowPrompt(2), term.Screen().lines[1].Wrapped, term.Cursor())
 	}
 }
+
+func TestGhosttyScreenPromptClickNoneOption(t *testing.T) {
+	term := New(Options{Cols: 20, Rows: 5})
+	term.SemanticPromptOptions(SemanticPromptStartAction, "click_events=0")
+	term.WriteString("> ")
+	term.SemanticPrompt(SemanticEndPromptStartInput)
+	term.WriteString("hello")
+	term.WriteString("\x1b[1;3H")
+	if m := term.PromptClickMove(4, 0); m != (PromptMove{}) {
+		t.Fatalf("move = %+v", m)
+	}
+}
