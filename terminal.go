@@ -645,8 +645,9 @@ func (t *Terminal) useAltScreen(on, clear, saveCursor bool) {
 		return
 	}
 	if !saveCursor {
-		t.primary.cursor = t.alt.cursor
-		t.primary.pen = t.alt.pen
+		t.primary.cursor.X = t.alt.cursor.X
+		t.primary.cursor.Y = t.alt.cursor.Y
+		t.primary.cursor.PendingWrap = t.alt.cursor.PendingWrap
 	}
 	t.screen = t.primary
 	if saveCursor {
