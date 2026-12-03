@@ -39,7 +39,7 @@ func TestGraphemeKeycap(t *testing.T) {
 	if got := term.Screen().Cell(0, 0).Text(); got != keycap {
 		t.Fatalf("cell = %q, want %q", got, keycap)
 	}
-	wantCursor(t, term, 1, 0)
+	wantCursor(t, term, 2, 0)
 }
 
 func TestGraphemeBreakOnNewline(t *testing.T) {

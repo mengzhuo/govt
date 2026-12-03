@@ -4,7 +4,6 @@ import "testing"
 
 // Ghostty: "Terminal: print multicodepoint grapheme, disabled mode 2027"
 func TestGhosttyTerminalGraphemeFamilyDisabled(t *testing.T) {
-	t.Skip("govt always clusters ZWJ sequences; mode 2027 disabling is incomplete")
 	term := New(Options{Cols: 80, Rows: 80})
 	term.WriteString("\x1b[?2027l")
 	term.WriteString("👨‍👩‍👧")
