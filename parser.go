@@ -104,7 +104,7 @@ const (
 )
 
 // Version is the library version reported by XTVERSION.
-const Version = "0.1.0"
+const Version = "0.2.0"
 
 // BaseHandler is a Handler whose methods do nothing. Embed it to implement
 // only the callbacks you care about.

@@ -2,7 +2,7 @@
 
 All notable changes to this project are documented here.
 
-## [Unreleased]
+## [0.2.0] - 2026-12-03
 
 ### Added
 
@@ -12,6 +12,11 @@ All notable changes to this project are documented here.
 - Shared govt/mode state, read-only history/snapshot interfaces, and coalesced
   asynchronous session redraw dispatch.
 - Windows ConPTY transport and AVX2 cell-style fill.
+
+### Changed
+
+- Renamed the module, root package and demo command from vt to govt.
+- Input encoders depend only on govt/mode; render/search/selection use read-only interfaces.
 
 ## [0.1.0] - 2026-12-03
 
