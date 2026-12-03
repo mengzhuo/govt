@@ -783,6 +783,31 @@ func (s *Screen) deleteLines(n int) {
 	}
 }
 
+// EraseActive removes active rows 0 through y, shifting the remaining rows
+// up and leaving blank rows at the bottom.
+func (s *Screen) EraseActive(y int) {
+	if y < 0 {
+		y = 0
+	}
+	if y >= s.rows {
+		y = s.rows - 1
+	}
+	n := y + 1
+	if n >= s.rows {
+		n = s.rows
+	}
+	copy(s.lines[:s.rows-n], s.lines[n:s.rows])
+	for i := s.rows - n; i < s.rows; i++ {
+		s.lines[i] = s.blankRow(s.eraseStyle())
+	}
+	s.cursor.Y -= n
+	if s.cursor.Y < 0 {
+		s.cursor.Y = 0
+	}
+	s.cursor.PendingWrap = false
+	s.clampCursor()
+}
+
 // scrollUp scrolls the scrolling region up by n rows, adding blank rows at
 // the bottom and pushing rows into scrollback when the region is the whole
 // screen.
