@@ -26,6 +26,38 @@ func blankCell(c Cell) bool {
 // resizeReflow re-wraps the whole primary history at the new width. The
 // viewport keeps the row that was at its top; the cursor stays visible.
 func (s *Screen) resizeReflow(cols, rows int) {
+	hasText := false
+	for _, r := range s.lines {
+		for _, c := range r.Cells {
+			if !c.IsBlank() && c.Rune != ' ' {
+				hasText = true
+				break
+			}
+		}
+		if hasText {
+			break
+		}
+	}
+	if !hasText {
+		s.lines = make([]Row, rows)
+		for i := range s.lines {
+			s.lines[i] = blankRowOf(cols, s.eraseStyle())
+		}
+		s.scrollback = nil
+		s.spare = nil
+		s.cols, s.rows = cols, rows
+		s.top, s.bottom = 0, rows-1
+		s.left, s.right = 0, cols-1
+		if s.cursor.Y >= rows {
+			s.cursor.Y = rows - 1
+		}
+		if s.cursor.X >= cols {
+			s.cursor.X = cols - 1
+		}
+		s.cursor.PendingWrap = false
+		return
+	}
+
 	all := make([]Row, 0, len(s.scrollback)+len(s.lines))
 	all = append(all, s.scrollback...)
 	all = append(all, s.lines...)
