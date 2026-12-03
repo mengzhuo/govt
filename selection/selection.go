@@ -577,16 +577,48 @@ func SelectWord(term govt.HistoryReader, p Point) *Selection {
 	return s
 }
 
-// SelectLine selects the whole visible row containing p.
+// SelectLine selects the whole logical line containing p, spanning soft
+// wraps, with leading and trailing whitespace trimmed.
 func SelectLine(term govt.HistoryReader, p Point) *Selection {
-	s := &Selection{anchor: Point{Row: p.Row, Col: 0}, cursor: Point{Row: p.Row, Col: 0}, kind: Line}
+	return SelectLineWithWhitespace(term, p, true)
+}
+
+// SelectLineWithWhitespace selects a logical line; trim controls whether
+// leading/trailing blank cells are removed.
+func SelectLineWithWhitespace(term govt.HistoryReader, p Point, trim bool) *Selection {
+	s := &Selection{anchor: p, cursor: p, kind: Line}
 	if term == nil {
 		return s
 	}
-	r := term.HistoryRow(p.Row)
-	if len(r.Cells) > 0 {
-		s.cursor.Col = len(r.Cells) - 1
+	startRow, endRow := p.Row, p.Row
+	for startRow > 0 && term.HistoryRow(startRow-1).Wrapped {
+		startRow--
 	}
+	for endRow+1 < term.HistoryLen() && term.HistoryRow(endRow).Wrapped {
+		endRow++
+	}
+	start, end := Point{Row: startRow, Col: 0}, Point{Row: endRow, Col: maxInt(0, s.colsFor(term))}
+	if trim {
+		first, last := Point{}, Point{}
+		found := false
+		for row := startRow; row <= endRow; row++ {
+			r := term.HistoryRow(row)
+			for col := 0; col < len(r.Cells); col++ {
+				if !r.Cells[col].IsBlank() && cellRune(r.Cells[col]) != ' ' {
+					if !found {
+						first, found = Point{Row: row, Col: col}, true
+					}
+					last = Point{Row: row, Col: col}
+				}
+			}
+		}
+		if found {
+			start, end = first, last
+		} else {
+			end = start
+		}
+	}
+	s.anchor, s.cursor = start, end
 	s.bind(term)
 	return s
 }
