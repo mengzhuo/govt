@@ -1293,6 +1293,9 @@ func (s *Screen) CursorScrollRegionUp(bottom int) {
 	}
 	copy(s.lines[top:bottom], s.lines[top+1:bottom+1])
 	s.lines[bottom] = s.blankRow(s.eraseStyle())
+	for y := top; y <= bottom; y++ {
+		s.markDirty(y)
+	}
 }
 
 // CursorScrollAbove scrolls the active area at and above the cursor by one
