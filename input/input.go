@@ -3,7 +3,9 @@
 package input
 
 import (
+	"errors"
 	"fmt"
+	"io"
 	"strconv"
 	"strings"
 	"unicode/utf8"
@@ -457,6 +459,45 @@ func EncodePaste(text string, bracketed bool) []byte {
 	return out
 }
 
+// EncodePasteTo writes the sanitized paste to w in small chunks. It returns
+// an error if the writer fails or performs a short write.
+func EncodePasteTo(w io.Writer, text string, bracketed bool) error {
+	safe := sanitizePaste(text, bracketed)
+	if bracketed {
+		if err := writeAll(w, []byte("\x1b[200~")); err != nil {
+			return err
+		}
+	}
+	for len(safe) > 0 {
+		n := len(safe)
+		if n > 8 {
+			n = 8
+		}
+		if err := writeAll(w, safe[:n]); err != nil {
+			return err
+		}
+		safe = safe[n:]
+	}
+	if bracketed {
+		return writeAll(w, []byte("\x1b[201~"))
+	}
+	return nil
+}
+
+func writeAll(w io.Writer, p []byte) error {
+	for len(p) > 0 {
+		n, err := w.Write(p)
+		if err != nil {
+			return err
+		}
+		if n <= 0 || n > len(p) {
+			return errors.New("input: short paste write")
+		}
+		p = p[n:]
+	}
+	return nil
+}
+
 func sanitizePaste(text string, bracketed bool) []byte {
 	out := make([]byte, 0, len(text))
 	for i := 0; i < len(text); i++ {
@@ -566,6 +607,105 @@ func (MouseEncoder) Encode(ev MouseEvent, modes ModeState) []byte {
 		return nil
 	}
 	return []byte{0x1b, '[', 'M', byte(32 + code), byte(32 + x), byte(32 + y)}
+}
+
+// EncodeWith encodes one event with renderer geometry, pressed-button state and
+// motion deduplication. Encode is the mode-only convenience wrapper.
+func (MouseEncoder) EncodeWith(ev MouseEvent, modes ModeState, opts MouseOptions) []byte {
+	if !mouseShouldReport(ev, modes) {
+		return nil
+	}
+	format := opts.Format
+	if format == MouseFormatDefault {
+		if modes.SGRMouse {
+			format = MouseFormatSGR
+		} else {
+			format = MouseFormatLegacy
+		}
+	}
+	if format == MouseFormatSGRPixels {
+		format = MouseFormatSGR
+	}
+	x, y, inside := opts.Geometry.cell(ev)
+	if x < 0 {
+		x = 0
+	}
+	if y < 0 {
+		y = 0
+	}
+	if !inside && ev.Action == MouseMotion && !opts.AnyButtonPressed {
+		return nil
+	}
+	if ev.Action == MouseMotion && opts.Format != MouseFormatSGRPixels && opts.LastCell != nil && opts.LastCell.Valid && opts.LastCell.X == x && opts.LastCell.Y == y {
+		return nil
+	}
+	code, ok := mouseButtonCode(ev.Button)
+	if !ok {
+		return nil
+	}
+	if format == MouseFormatSGR {
+		if ev.Action == MouseRelease {
+			code = mouseReleaseCode(ev.Button, code)
+		}
+	} else {
+		code = mouseButtonCodeLegacy(ev, code)
+	}
+	if modes.MouseTracking != mode.MouseTrackingX10 {
+		code += mouseModifierBits(ev.Mods)
+	}
+	if ev.Action == MouseMotion {
+		code += 32
+	}
+	var out []byte
+	switch format {
+	case MouseFormatSGR:
+		final := byte('M')
+		if ev.Action == MouseRelease {
+			final = 'm'
+		}
+		if opts.Format == MouseFormatSGRPixels {
+			out = []byte(fmt.Sprintf("\x1b[<%d;%d;%d%c", code, ev.X, ev.Y, final))
+		} else {
+			out = []byte(fmt.Sprintf("\x1b[<%d;%d;%d%c", code, x+1, y+1, final))
+		}
+	default:
+		out = encodeLegacyMouse(ev, code, x, y, modes)
+	}
+	if out != nil && opts.LastCell != nil {
+		opts.LastCell.X, opts.LastCell.Y, opts.LastCell.Valid = x, y, true
+	}
+	return out
+}
+
+func mouseReleaseCode(b MouseButton, code int) int {
+	if _, ok := mouseButtonCode(b); ok {
+		return code
+	}
+	return 3
+}
+
+func mouseButtonCodeLegacy(ev MouseEvent, code int) int {
+	if ev.Action == MouseRelease && ev.Mods&ModShift == 0 {
+		return 3
+	}
+	return code
+}
+
+func encodeLegacyMouse(ev MouseEvent, code, x, y int, modes ModeState) []byte {
+	if modes.URXVTMouse {
+		return []byte(fmt.Sprintf("\x1b[%d;%d;%dM", 32+code, x+1, y+1))
+	}
+	if modes.UTF8Mouse {
+		out := []byte("\x1b[M")
+		out = utf8.AppendRune(out, rune(32+code))
+		out = utf8.AppendRune(out, rune(x+33))
+		out = utf8.AppendRune(out, rune(y+33))
+		return out
+	}
+	if x > 222 || y > 222 {
+		return nil
+	}
+	return []byte{0x1b, '[', 'M', byte(32 + code), byte(32 + x + 1), byte(32 + y + 1)}
 }
 
 func mouseShouldReport(ev MouseEvent, modes ModeState) bool {
