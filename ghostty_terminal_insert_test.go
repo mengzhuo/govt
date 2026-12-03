@@ -54,3 +54,38 @@ func TestGhosttyTerminalInsertLinesPending(t *testing.T) {
 		t.Fatalf("text = %q", got)
 	}
 }
+
+func TestGhosttyTerminalInsertBlanksPushOff(t *testing.T) {
+	term := New(Options{Cols: 3, Rows: 2})
+	term.WriteString("ABC\x1b[1;1H\x1b[2@")
+	if got := ghosttyScreenText(term, true); got != "  A" {
+		t.Fatalf("text = %q", got)
+	}
+}
+
+func TestGhosttyTerminalInsertBlanksMoreThanSize(t *testing.T) {
+	term := New(Options{Cols: 3, Rows: 2})
+	term.WriteString("ABC\x1b[1;1H\x1b[5@")
+	if got := ghosttyScreenText(term, true); got != "" {
+		t.Fatalf("text = %q", got)
+	}
+}
+
+func TestGhosttyTerminalInsertBlanksFits(t *testing.T) {
+	term := New(Options{Cols: 10, Rows: 10})
+	term.WriteString("ABC\x1b[1;1H\x1b[2@")
+	if got := ghosttyScreenText(term, true); got != "  ABC" {
+		t.Fatalf("text = %q", got)
+	}
+}
+
+func TestGhosttyTerminalInsertBlanksBG(t *testing.T) {
+	term := New(Options{Cols: 10, Rows: 10})
+	term.WriteString("ABC\x1b[1;1H\x1b[48:2::255:0:0m\x1b[2@")
+	if got := ghosttyScreenText(term, true); got != "  ABC" {
+		t.Fatalf("text = %q", got)
+	}
+	if got := term.Cell(0, 0).Style.BG; got != RGBColor(255, 0, 0) {
+		t.Fatalf("bg = %v", got)
+	}
+}
