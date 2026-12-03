@@ -25,3 +25,11 @@ func TestGhosttyTerminalIndexTop(t *testing.T) {
 		t.Fatalf("text = %q", got)
 	}
 }
+
+func TestGhosttyTerminalIndexInsideRegion(t *testing.T) {
+	term := New(Options{Cols: 5, Rows: 5})
+	term.WriteString("\x1b[2;4rA\x1bDX")
+	if got := ghosttyScreenText(term, true); got != "A\n X" {
+		t.Fatalf("text = %q", got)
+	}
+}
