@@ -685,3 +685,33 @@ func TestGhosttyKeyEncodeCtrlSeqRussian(t *testing.T) {
 		t.Fatalf("ru alt ctrl = %q", got)
 	}
 }
+
+func TestGhosttyKeyEncodeLegacySuperOther(t *testing.T) {
+	enc := KeyEncoder{}
+	for _, mods := range []Modifiers{ModSuper | ModShift, ModSuper | ModCtrl} {
+		if got := enc.Encode(KeyEvent{Rune: 'b', Text: "B", Mods: mods}, mode.State{}); len(got) != 0 {
+			t.Fatalf("super mods %v = %q", mods, got)
+		}
+	}
+}
+
+func TestGhosttyKeyEncodeLegacyAltUnicodeTextOnly(t *testing.T) {
+	enc := KeyEncoder{}
+	ev := KeyEvent{Text: "😀", Mods: ModAlt}
+	if got := string(enc.Encode(ev, mode.State{})); got != "\x1b😀" {
+		t.Fatalf("alt text = %q", got)
+	}
+}
+
+func TestGhosttyKeyEncodeLegacyMacAlt(t *testing.T) {
+	enc := KeyEncoder{}
+	m := mode.State{MacosOptionAsAlt: true}
+	ev := KeyEvent{Rune: 'c', Text: "≈", Physical: 'c', Mods: ModAlt}
+	if got := string(enc.Encode(ev, m)); got != "\x1bc" {
+		t.Fatalf("alt+x = %q", got)
+	}
+	ev = KeyEvent{Rune: '.', Text: ">", Physical: '.', Mods: ModAlt | ModShift}
+	if got := string(enc.Encode(ev, m)); got != "\x1b>" {
+		t.Fatalf("shift+alt+. = %q", got)
+	}
+}

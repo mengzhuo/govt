@@ -161,8 +161,19 @@ func (KeyEncoder) Encode(ev KeyEvent, modes ModeState) []byte {
 		if ev.Action == KeyRelease {
 			return nil
 		}
-		if ev.Mods&ModSuper != 0 && ev.Mods&(ModCtrl|ModAlt) == 0 {
+		if ev.Mods&ModSuper != 0 {
 			return nil
+		}
+		if modes.MacosOptionAsAlt && ev.Mods&ModAlt != 0 {
+			if ev.Mods&ModShift != 0 && printableText(ev.Text) {
+				return append([]byte{0x1b}, ev.Text...)
+			}
+			if ev.Physical >= 0x20 && ev.Physical < 0x7f {
+				return []byte{0x1b, byte(ev.Physical)}
+			}
+		}
+		if ev.Mods == ModAlt && ev.Rune == 0 && printableText(ev.Text) {
+			return append([]byte{0x1b}, ev.Text...)
 		}
 		if ev.Mods&ModCtrl != 0 && ev.Mods&ModAlt == 0 {
 			code := ev.Rune
