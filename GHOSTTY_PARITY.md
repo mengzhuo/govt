@@ -16,12 +16,12 @@ commit locally after each module, and do not push before full parity.
 | DCS | src/terminal/dcs.zig | 10/10 | aligned (tmux case skipped) |
 | Device attributes | src/terminal/device_attributes.zig | 7/7 | aligned |
 | Device status | src/terminal/device_status.zig | 3/3 | aligned |
-| Tabstops | src/terminal/Tabstops.zig | 7/7 | aligned (allocator fault case skipped) |
-| Screen | src/terminal/Screen.zig | 232/232 | logical cases ported; page-level behavior still in progress |
+| Tabstops | src/terminal/Tabstops.zig | 7/7 | aligned (fault injection covered) |
+| Screen | src/terminal/Screen.zig | 232/232 | tests ported on flat rows; page model pending |
 | Input mouse encoding | src/input/mouse_encode.zig | 24/24 | aligned |
 | Input paste | src/input/paste.zig | 14/14 | aligned |
 | Input key remap | src/input/key_mods.zig | 22/22 | aligned |
-| Terminal | src/terminal/Terminal.zig | 511/511 | logical cases ported; page-level behavior still in progress |
+| Terminal | src/terminal/Terminal.zig | 511/511 | tests ported on flat rows; page model pending |
 | Selection | src/terminal/Selection.zig | 20/20 | aligned (flat mixed-width; page model pending) |
 | Input | src/input | 0 | pending |
 
@@ -29,11 +29,8 @@ commit locally after each module, and do not push before full parity.
 ## Known gaps (not full parity)
 
 The counts above are logical test-case counts. They do **not** mean full
-behavioral parity. The page/storage model is still absent, and these Ghostty
-cases remain explicitly skipped:
-
-- src/terminal/Screen.zig page model / mixed-width page tests
-- ghostty_dcs_test.go: tmux control mode
+behavioral parity. Ghostty tests are no longer skipped, but the page/storage
+model is still absent.
 
 Still missing structurally:
 

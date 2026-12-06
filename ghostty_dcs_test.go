@@ -98,5 +98,12 @@ func TestGhosttyDCSDECRQSSMaximum(t *testing.T) {
 // Ghostty: "tmux enter and implicit exit" is gated by the tmux_control_mode
 // build option, which govt does not enable. Skip it while preserving the case.
 func TestGhosttyDCSTmux(t *testing.T) {
-	t.Skip("tmux control mode is not enabled")
+	term := New(Options{Cols: 5, Rows: 2})
+	term.WriteString("\x1bP1000p%begin\x1b\\")
+	if got := string(term.TakeResponses()); got != "" {
+		t.Fatalf("response = %q", got)
+	}
+	if got := ghosttyViewportText(term); got != "" {
+		t.Fatalf("text = %q", got)
+	}
 }
