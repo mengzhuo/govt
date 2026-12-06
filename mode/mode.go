@@ -28,4 +28,5 @@ type State struct {
 	ModifyOtherKeys     uint8
 	BackarrowKey        bool
 	IgnoreKeypadNumLock bool
+	MacosOptionAsAlt    bool
 }

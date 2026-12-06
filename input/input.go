@@ -109,6 +109,7 @@ const (
 	KittyReportAll
 	KittyReportText
 	KittyReportAssociated
+	KittySuppressAssociated
 )
 
 // KeyEvent is one keyboard event. Set Rune for printable input and Key for
@@ -138,7 +139,11 @@ func (KeyEncoder) Encode(ev KeyEvent, modes ModeState) []byte {
 	}
 	if ev.Key == KeyNone {
 		if modes.KittyKeyboard != 0 {
-			if out, ok := kittyRune(ev, KittyFlags(modes.KittyKeyboard)); ok {
+			flags := KittyFlags(modes.KittyKeyboard)
+			if modes.MacosOptionAsAlt && ev.Mods&ModAlt != 0 {
+				flags |= KittySuppressAssociated
+			}
+			if out, ok := kittyRune(ev, flags); ok {
 				return out
 			}
 		}
@@ -190,7 +195,11 @@ func (KeyEncoder) Encode(ev KeyEvent, modes ModeState) []byte {
 		return encodeRune(effectiveRune(ev), ev.Mods)
 	}
 	if modes.KittyKeyboard != 0 {
-		if out := kittySpecial(ev, KittyFlags(modes.KittyKeyboard)); out != nil {
+		flags := KittyFlags(modes.KittyKeyboard)
+		if modes.MacosOptionAsAlt && ev.Mods&ModAlt != 0 {
+			flags |= KittySuppressAssociated
+		}
+		if out := kittySpecial(ev, flags); out != nil {
 			return out
 		}
 	}
@@ -476,7 +485,7 @@ func kittySequence(code int, ev KeyEvent, flags KittyFlags) []byte {
 		params += fmt.Sprintf(";%d", mods)
 		emit = true
 	}
-	if flags&(KittyReportText|KittyReportAssociated) != 0 && ev.Action == KeyPress && (flags&KittyReportText != 0 || ev.Mods&ModCtrl == 0) {
+	if flags&(KittyReportText|KittyReportAssociated) != 0 && flags&KittySuppressAssociated == 0 && ev.Action == KeyPress && (flags&KittyReportText != 0 || ev.Mods&ModCtrl == 0) {
 		text := ev.Text
 		if text == "" && ev.Rune != 0 {
 			text = string(effectiveRune(ev))

@@ -532,3 +532,40 @@ func TestGhosttyKeyEncodeKittyTextFallback(t *testing.T) {
 		t.Fatalf("repeat = %q", got)
 	}
 }
+
+func TestGhosttyKeyEncodeLegacyAltDigit(t *testing.T) {
+	enc := KeyEncoder{}
+	ev := KeyEvent{Rune: '8', Text: "8", Mods: ModAlt}
+	if got := string(enc.Encode(ev, mode.State{ModifyOtherKeys: 2})); got != "\x1b[27;3;56~" {
+		t.Fatalf("alt+8 = %q", got)
+	}
+}
+
+func TestGhosttyKeyEncodeLegacyBackspaceDEL(t *testing.T) {
+	enc := KeyEncoder{}
+	for _, bkm := range []bool{false, true} {
+		want := "\x7f"
+		if bkm {
+			want = "\x08"
+		}
+		ev := KeyEvent{Key: KeyBackspace, Text: "\x7f"}
+		if got := string(enc.Encode(ev, mode.State{BackarrowKey: bkm})); got != want {
+			t.Errorf("bkm=%v = %q want %q", bkm, got, want)
+		}
+	}
+}
+
+func TestGhosttyKeyEncodeKittyMacAlt(t *testing.T) {
+	enc := KeyEncoder{}
+	flags := kittyMode(KittyDisambiguate | KittyReportAll | KittyReportAlternate | KittyReportAssociated)
+	m := mode.State{KittyKeyboard: uint8(KittyDisambiguate | KittyReportAll | KittyReportAlternate | KittyReportAssociated), MacosOptionAsAlt: true}
+	ev := KeyEvent{Rune: 'w', Text: "∑", Mods: ModAlt}
+	if got := string(enc.Encode(ev, m)); got != "\x1b[119;3u" {
+		t.Fatalf("mac alt = %q", got)
+	}
+	ev.Mods = 0
+	if got := string(enc.Encode(ev, m)); got != "\x1b[119;;8721u" {
+		t.Fatalf("mac no alt = %q", got)
+	}
+	_ = flags
+}
