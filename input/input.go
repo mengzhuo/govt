@@ -215,6 +215,9 @@ func (KeyEncoder) Encode(ev KeyEvent, modes ModeState) []byte {
 		}
 	}
 	mod := xtermModifier(ev.Mods)
+	if modes.ModifyOtherKeys == 2 && ev.Key == KeyBackspace && ev.Mods&(ModCtrl|ModAlt) != 0 {
+		return []byte(fmt.Sprintf("\x1b[27;%d;127~", mod))
+	}
 	switch ev.Key {
 	case KeyUp, KeyDown, KeyRight, KeyLeft:
 		final := map[Key]byte{KeyUp: 'A', KeyDown: 'B', KeyRight: 'C', KeyLeft: 'D'}[ev.Key]

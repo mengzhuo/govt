@@ -569,3 +569,19 @@ func TestGhosttyKeyEncodeKittyMacAlt(t *testing.T) {
 	}
 	_ = flags
 }
+
+func TestGhosttyKeyEncodeLegacyBackspaceModifyOther(t *testing.T) {
+	enc := KeyEncoder{}
+	ev := KeyEvent{Key: KeyBackspace, Mods: ModCtrl | ModAlt | ModShift}
+	if got := string(enc.Encode(ev, mode.State{ModifyOtherKeys: 2})); got != "\x1b[27;8;127~" {
+		t.Fatalf("backspace mok = %q", got)
+	}
+}
+
+func TestGhosttyKeyEncodeLegacyCapsCtrl(t *testing.T) {
+	enc := KeyEncoder{}
+	ev := KeyEvent{Rune: 'c', Text: "C", Mods: ModCtrl | ModCapsLock}
+	if got := string(enc.Encode(ev, mode.State{})); got != "\x03" {
+		t.Fatalf("caps ctrl = %q", got)
+	}
+}

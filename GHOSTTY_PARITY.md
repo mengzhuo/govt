@@ -23,7 +23,7 @@ commit locally after each module, and do not push before full parity.
 | Input key remap | src/input/key_mods.zig | 22/22 | aligned |
 | Terminal | src/terminal/Terminal.zig | 511/511 | tests ported on flat rows; page model pending |
 | Selection | src/terminal/Selection.zig | 20/20 | aligned (flat mixed-width; page model pending) |
-| Input key encoding | src/input/key_encode.zig | 55/103 | in progress (kitty + legacy basics) |
+| Input key encoding | src/input/key_encode.zig | 57/103 | in progress (kitty + legacy basics) |
 | Input | src/input | 0 | pending (Binding 0/83) |
 
 
