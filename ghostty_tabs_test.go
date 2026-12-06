@@ -84,7 +84,22 @@ func TestGhosttyTabstopsCount80(t *testing.T) {
 // fault-injection test for the Zig implementation. Go slices cannot inject
 // allocator failure here; Resize preservation is covered by the dynamic test.
 func TestGhosttyTabstopsResizeFailure(t *testing.T) {
-	t.Skip("allocator fault injection is not exposed")
+	tabs := NewTabstops(20, 8)
+	tabs.Unset(8)
+	tabs.Set(3)
+	tabs.SetAllocFailure(func() bool { return true })
+	tabs.Resize(100)
+	if tabs.Cols() != 20 {
+		t.Fatalf("cols = %d", tabs.Cols())
+	}
+	if !tabs.Get(3) {
+		t.Fatal("stop 3 lost")
+	}
+	tabs.SetAllocFailure(nil)
+	tabs.Resize(100)
+	if tabs.Cols() != 100 {
+		t.Fatalf("cols = %d", tabs.Cols())
+	}
 }
 
 func TestGhosttyTabstopsTerminal(t *testing.T) {

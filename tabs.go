@@ -2,8 +2,9 @@ package govt
 
 // Tabstops stores tab stops for a fixed number of columns.
 type Tabstops struct {
-	cols  int
-	stops []bool
+	cols       int
+	stops      []bool
+	allocFails func() bool
 }
 
 // NewTabstops creates a tabstop set and resets it to interval columns.
@@ -72,8 +73,14 @@ func (t *Tabstops) Reset(interval int) {
 }
 
 // Resize changes the managed column count, preserving existing stops.
+// SetAllocFailure installs a test hook that simulates allocation failure.
+func (t *Tabstops) SetAllocFailure(f func() bool) { t.allocFails = f }
+
 func (t *Tabstops) Resize(cols int) {
 	if t == nil {
+		return
+	}
+	if t.allocFails != nil && t.allocFails() {
 		return
 	}
 	if cols < 0 {
