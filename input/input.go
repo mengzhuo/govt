@@ -83,6 +83,10 @@ const (
 	KeyNumpad1
 	KeyHelp
 	KeyContextMenu
+	KeyShiftLeft
+	KeyControlLeft
+	KeyAltLeft
+	KeySuperLeft
 )
 
 // KeyAction is the keyboard event phase.
@@ -126,6 +130,9 @@ type KeyEncoder struct{}
 // Encode returns the bytes for one key event under modes.
 func (KeyEncoder) Encode(ev KeyEvent, modes ModeState) []byte {
 	if ev.Composing {
+		if modes.KittyKeyboard != 0 && (ev.Key == KeyShiftLeft || ev.Key == KeyControlLeft || ev.Key == KeyAltLeft || ev.Key == KeySuperLeft) {
+			return kittySpecial(ev, KittyFlags(modes.KittyKeyboard))
+		}
 		return nil
 	}
 	if ev.Key == KeyNone {
@@ -316,6 +323,10 @@ var kittyCodes = map[Key]int{
 	KeyHome:        57356,
 	KeyEnd:         57357,
 	KeyCapsLock:    57358,
+	KeyShiftLeft:   57441,
+	KeyControlLeft: 57442,
+	KeyAltLeft:     57443,
+	KeySuperLeft:   57444,
 	KeyScrollLock:  57359,
 	KeyNumLock:     57360,
 	KeyPrintScreen: 57361,
@@ -374,6 +385,11 @@ func kittyRune(ev KeyEvent, flags KittyFlags) ([]byte, bool) {
 }
 
 func kittySpecial(ev KeyEvent, flags KittyFlags) []byte {
+	if ev.Key == KeyShiftLeft || ev.Key == KeyControlLeft || ev.Key == KeyAltLeft || ev.Key == KeySuperLeft {
+		if flags&KittyReportAll == 0 {
+			return nil
+		}
+	}
 	if ev.Text != "" && printableText(ev.Text) {
 		switch ev.Key {
 		case KeyEnter:

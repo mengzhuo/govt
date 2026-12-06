@@ -426,3 +426,45 @@ func TestGhosttyKeyEncodeLegacyKeypadNumLock(t *testing.T) {
 		t.Fatalf("ignore = %q", got)
 	}
 }
+
+func TestGhosttyKeyEncodeKittyModifierKeys(t *testing.T) {
+	enc := KeyEncoder{}
+	if got := string(enc.Encode(KeyEvent{Key: KeyShiftLeft}, kittyMode(KittyDisambiguate|KittyReportAlternate))); got != "" {
+		t.Fatalf("shift left = %q", got)
+	}
+	if got := string(enc.Encode(KeyEvent{Key: KeyShiftLeft}, kittyMode(KittyDisambiguate|KittyReportAll))); got != "\x1b[57441u" {
+		t.Fatalf("shift left all = %q", got)
+	}
+	all := kittyMode(KittyDisambiguate | KittyReportEvents | KittyReportAlternate | KittyReportAll | KittyReportAssociated)
+	if got := string(enc.Encode(KeyEvent{Key: KeyControlLeft, Mods: ModCtrl}, all)); got != "\x1b[57442;5u" {
+		t.Fatalf("ctrl left = %q", got)
+	}
+	if got := string(enc.Encode(KeyEvent{Key: KeyControlLeft, Mods: ModCtrl, Action: KeyRelease}, all)); got != "\x1b[57442;5:3u" {
+		t.Fatalf("ctrl release = %q", got)
+	}
+}
+
+func TestGhosttyKeyEncodeKittyComposingModifier(t *testing.T) {
+	enc := KeyEncoder{}
+	ev := KeyEvent{Key: KeyShiftLeft, Mods: ModShift, Composing: true}
+	if got := string(enc.Encode(ev, kittyMode(KittyDisambiguate|KittyReportAll))); got != "\x1b[57441;2u" {
+		t.Fatalf("composing modifier = %q", got)
+	}
+}
+
+func TestGhosttyKeyEncodeKittyShiftTab(t *testing.T) {
+	enc := KeyEncoder{}
+	ev := KeyEvent{Key: KeyTab, Mods: ModShift}
+	if got := string(enc.Encode(ev, kittyMode(KittyDisambiguate|KittyReportAlternate))); got != "\x1b[9;2u" {
+		t.Fatalf("shift tab = %q", got)
+	}
+}
+
+func TestGhosttyKeyEncodeKittyAltText(t *testing.T) {
+	enc := KeyEncoder{}
+	flags := KittyDisambiguate | KittyReportAll | KittyReportAlternate | KittyReportAssociated
+	ev := KeyEvent{Rune: 'w', Text: "∑", Mods: ModAlt}
+	if got := string(enc.Encode(ev, kittyMode(flags))); got != "\x1b[119;3;8721u" {
+		t.Fatalf("alt text = %q", got)
+	}
+}
