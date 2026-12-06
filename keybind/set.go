@@ -1,0 +1,74 @@
+package keybind
+
+// Set stores parsed bindings.
+type Set struct {
+	bindings    map[Trigger]Binding
+	reverse     map[string]Trigger
+	chainParent *Trigger
+	seq         map[Trigger]*Set
+}
+
+// NewSet creates an empty set.
+func NewSet() *Set {
+	return &Set{bindings: map[Trigger]Binding{}, reverse: map[string]Trigger{}}
+}
+
+// Get returns the binding for a trigger.
+func (s *Set) Get(t Trigger) *Binding {
+	if s == nil || s.bindings == nil {
+		return nil
+	}
+	b, ok := s.bindings[t]
+	if !ok {
+		return nil
+	}
+	return &b
+}
+
+// GetTrigger returns the trigger for an action.
+func (s *Set) GetTrigger(action string) (Trigger, bool) {
+	if s == nil || s.reverse == nil {
+		return Trigger{}, false
+	}
+	t, ok := s.reverse[action]
+	return t, ok
+}
+
+// ChainParent returns the last inserted trigger.
+func (s *Set) ChainParent() *Trigger { return s.chainParent }
+
+// ParseAndPut parses and inserts one binding.
+func (s *Set) ParseAndPut(str string) error {
+	p, err := NewParser(str)
+	if err != nil {
+		return err
+	}
+	for {
+		e, err := p.Next()
+		if err != nil {
+			return err
+		}
+		if e == nil {
+			break
+		}
+		switch e.Kind {
+		case ElemBinding:
+			if e.Binding.Action.Name == "unbind" {
+				if old, ok := s.bindings[e.Binding.Trigger]; ok {
+					delete(s.reverse, old.Action.Name)
+				}
+				delete(s.bindings, e.Binding.Trigger)
+				s.chainParent = nil
+				continue
+			}
+			s.bindings[e.Binding.Trigger] = e.Binding
+			s.reverse[e.Binding.Action.Name] = e.Binding.Trigger
+			t := e.Binding.Trigger
+			s.chainParent = &t
+		case ElemLeader:
+			t := e.Leader
+			s.chainParent = &t
+		}
+	}
+	return nil
+}

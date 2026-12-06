@@ -234,7 +234,7 @@ func parseAction(b *Binding, s string) error {
 		} else {
 			args = []string{"auto"}
 		}
-	case "new_tab", "close_surface", "quit", "toggle_fullscreen":
+	case "new_tab", "new_window", "close_surface", "quit", "toggle_fullscreen", "unbind":
 		if len(args) != 0 {
 			return ErrInvalidFormat
 		}
