@@ -120,3 +120,76 @@ func TestGhosttyParseGlobalAll(t *testing.T) {
 		t.Fatal("global sequence accepted")
 	}
 }
+
+func TestGhosttyTriggerEqual(t *testing.T) {
+	a := Trigger{Mods: ModCtrl, Key: Key{Physical: "key_arrow_up"}}
+	if !a.Equal(a) {
+		t.Fatal("same not equal")
+	}
+	if a.Equal(Trigger{Mods: ModCtrl, Key: Key{Physical: "key_arrow_down"}}) {
+		t.Fatal("different key equal")
+	}
+	if a.Equal(Trigger{Mods: ModShift, Key: Key{Physical: "key_arrow_up"}}) {
+		t.Fatal("different mods equal")
+	}
+	if !(Trigger{Key: Key{Unicode: 'a'}}).Equal(Trigger{Key: Key{Unicode: 'a'}}) {
+		t.Fatal("unicode not equal")
+	}
+	if (Trigger{Key: Key{Unicode: 'a'}}).Equal(Trigger{Key: Key{Physical: "key_a"}}) {
+		t.Fatal("types equal")
+	}
+}
+
+func TestGhosttyParseModifierAliases(t *testing.T) {
+	cases := map[string]Mods{
+		"cmd+a": ModSuper, "command+a": ModSuper,
+		"opt+a": ModAlt, "option+a": ModAlt,
+		"control+a": ModCtrl,
+	}
+	for in, want := range cases {
+		b, err := ParseSingle(in + "=ignore")
+		if err != nil || b.Trigger.Mods != want {
+			t.Errorf("%q = %+v %v", in, b, err)
+		}
+	}
+}
+
+func TestGhosttyParseActionTypes(t *testing.T) {
+	if _, err := ParseSingle("a=nopenopenope"); err == nil {
+		t.Fatal("invalid action accepted")
+	}
+	if _, err := ParseSingle("a=ignore:A"); err == nil {
+		t.Fatal("ignore param accepted")
+	}
+	cases := []struct {
+		in   string
+		name string
+		args []string
+	}{
+		{"a=csi:A", "csi", []string{"A"}},
+		{"a=esc:A", "esc", []string{"A"}},
+		{"a=set_surface_title:surface", "set_surface_title", []string{"surface"}},
+		{"a=new_split:right", "new_split", []string{"right"}},
+		{"a=new_split", "new_split", []string{"auto"}},
+		{"a=jump_to_prompt:-1", "jump_to_prompt", []string{"-1"}},
+		{"a=scroll_page_fractional:-0.5", "scroll_page_fractional", []string{"-0.5"}},
+		{"a=resize_split:up,10", "resize_split", []string{"up", "10"}},
+	}
+	for _, tc := range cases {
+		b, err := ParseSingle(tc.in)
+		if err != nil || b.Action.Name != tc.name || len(b.Action.Args) != len(tc.args) {
+			t.Errorf("%q = %+v %v", tc.in, b.Action, err)
+			continue
+		}
+		for i := range tc.args {
+			if b.Action.Args[i] != tc.args[i] {
+				t.Errorf("%q args = %v", tc.in, b.Action.Args)
+			}
+		}
+	}
+	for _, bad := range []string{"a=resize_split:up", "a=resize_split:up,10,12", "a=resize_split:up,four"} {
+		if _, err := ParseSingle(bad); err == nil {
+			t.Errorf("%q accepted", bad)
+		}
+	}
+}

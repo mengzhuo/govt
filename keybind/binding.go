@@ -3,6 +3,7 @@ package keybind
 import (
 	"errors"
 	"fmt"
+	"strconv"
 	"strings"
 )
 
@@ -32,6 +33,9 @@ type Trigger struct {
 	Key  Key
 }
 
+// Equal reports whether two triggers are identical.
+func (t Trigger) Equal(o Trigger) bool { return t.Mods == o.Mods && t.Key == o.Key }
+
 // Flags are binding flags.
 type Flags struct {
 	Consumed    bool
@@ -44,7 +48,11 @@ type Flags struct {
 type Action struct {
 	Name string
 	Text string
+	Args []string
 }
+
+// ErrInvalidAction reports an unknown action name.
+var ErrInvalidAction = errors.New("invalid action")
 
 // Binding is one parsed keybinding.
 type Binding struct {
@@ -64,10 +72,8 @@ func ParseSingle(s string) (Binding, error) {
 	if action == "" {
 		return b, ErrInvalidFormat
 	}
-	if strings.HasPrefix(action, "text:") {
-		b.Action = Action{Name: "text", Text: strings.TrimPrefix(action, "text:")}
-	} else {
-		b.Action = Action{Name: action}
+	if err := parseAction(&b, action); err != nil {
+		return b, err
 	}
 	b.Flags.Consumed = true
 	for {
@@ -118,13 +124,13 @@ prefixesDone:
 			}
 			seenMod["ctrl"] = true
 			b.Trigger.Mods |= ModCtrl
-		case "alt", "opt":
+		case "alt", "opt", "option":
 			if seenMod["alt"] {
 				return b, ErrInvalidFormat
 			}
 			seenMod["alt"] = true
 			b.Trigger.Mods |= ModAlt
-		case "super", "cmd":
+		case "super", "cmd", "command":
 			if seenMod["super"] {
 				return b, ErrInvalidFormat
 			}
@@ -194,6 +200,71 @@ func (m Mods) String() string {
 		parts = append(parts, "super")
 	}
 	return strings.Join(parts, "+")
+}
+
+func parseAction(b *Binding, s string) error {
+	name := s
+	var args []string
+	if i := strings.IndexByte(s, ':'); i >= 0 {
+		name = s[:i]
+		args = strings.Split(s[i+1:], ",")
+	}
+	switch name {
+	case "ignore":
+		if len(args) != 0 {
+			return ErrInvalidFormat
+		}
+	case "text":
+		b.Action = Action{Name: "text", Text: strings.Join(args, ":")}
+		return nil
+	case "csi", "esc", "set_surface_title", "set_tab_title":
+		if len(args) != 1 || args[0] == "" {
+			return ErrInvalidFormat
+		}
+	case "new_split":
+		if len(args) > 1 {
+			return ErrInvalidFormat
+		}
+		if len(args) == 1 {
+			switch args[0] {
+			case "right", "left", "up", "down", "auto":
+			default:
+				return ErrInvalidFormat
+			}
+		} else {
+			args = []string{"auto"}
+		}
+	case "jump_to_prompt":
+		if len(args) != 1 {
+			return ErrInvalidFormat
+		}
+		if _, err := strconv.Atoi(args[0]); err != nil {
+			return ErrInvalidFormat
+		}
+	case "scroll_page_fractional":
+		if len(args) != 1 {
+			return ErrInvalidFormat
+		}
+		if _, err := strconv.ParseFloat(args[0], 32); err != nil {
+			return ErrInvalidFormat
+		}
+	case "resize_split":
+		if len(args) != 2 {
+			return ErrInvalidFormat
+		}
+		switch args[0] {
+		case "up", "down", "left", "right":
+		default:
+			return ErrInvalidFormat
+		}
+		if _, err := strconv.Atoi(args[1]); err != nil {
+			return ErrInvalidFormat
+		}
+	default:
+		return ErrInvalidAction
+	}
+	b.Action = Action{Name: name, Args: args}
+	return nil
 }
 
 func actionSeparator(s string) int {
