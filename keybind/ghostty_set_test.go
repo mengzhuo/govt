@@ -552,3 +552,54 @@ func TestGhosttySetCloneChainedText(t *testing.T) {
 		t.Fatalf("clone text = %+v", b)
 	}
 }
+
+func TestGhosttySetUnbindLeader(t *testing.T) {
+	s := NewSet()
+	if err := s.ParseAndPut("a>b=new_window"); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.ParseAndPut("a>b=unbind"); err != nil {
+		t.Fatal(err)
+	}
+	if s.GetLeader(Trigger{Key: Key{Unicode: 'a'}}) != nil {
+		t.Fatal("leader remains")
+	}
+}
+
+func TestGhosttySetUnbindLeaderNotSet(t *testing.T) {
+	s := NewSet()
+	if err := s.ParseAndPut("a>b=unbind"); err != nil {
+		t.Fatal(err)
+	}
+	if s.GetLeader(Trigger{Key: Key{Unicode: 'a'}}) != nil {
+		t.Fatal("leader exists")
+	}
+}
+
+func TestGhosttySetSequenceReverse(t *testing.T) {
+	s := NewSet()
+	if err := s.ParseAndPut("a=new_window"); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.ParseAndPut("ctrl+a>b=new_window"); err != nil {
+		t.Fatal(err)
+	}
+	tr, ok := s.GetTrigger("new_window")
+	if !ok || tr.Key.Unicode != 'a' || tr.Mods != 0 {
+		t.Fatalf("reverse = %+v %v", tr, ok)
+	}
+}
+
+func TestGhosttySetPutOverwritesSequence(t *testing.T) {
+	s := NewSet()
+	if err := s.ParseAndPut("ctrl+a>b=new_window"); err != nil {
+		t.Fatal(err)
+	}
+	s.Put(Trigger{Mods: ModCtrl, Key: Key{Unicode: 'a'}}, "new_window")
+	if s.GetLeader(Trigger{Mods: ModCtrl, Key: Key{Unicode: 'a'}}) != nil {
+		t.Fatal("leader remains")
+	}
+	if b := s.Get(Trigger{Mods: ModCtrl, Key: Key{Unicode: 'a'}}); b == nil {
+		t.Fatal("leaf missing")
+	}
+}

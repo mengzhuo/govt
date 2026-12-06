@@ -213,6 +213,7 @@ func (s *Set) ParseAndPut(str string) error {
 		return err
 	}
 	cur := s
+	var leaderPath []Trigger
 	for {
 		e, err := p.Next()
 		if err != nil {
@@ -229,6 +230,10 @@ func (s *Set) ParseAndPut(str string) error {
 				}
 				delete(cur.bindings, e.Binding.Trigger)
 				s.chainParent = nil
+				if len(leaderPath) == 1 && cur != s && len(cur.bindings) == 0 {
+					delete(s.leaders, leaderPath[0])
+				}
+				leaderPath = nil
 				cur = s
 				continue
 			}
@@ -266,6 +271,7 @@ func (s *Set) ParseAndPut(str string) error {
 				child = NewSet()
 				cur.leaders[t] = child
 			}
+			leaderPath = append(leaderPath, t)
 			cur = child
 		}
 	}
