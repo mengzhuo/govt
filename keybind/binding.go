@@ -243,6 +243,39 @@ func parseAction(b *Binding, s string) error {
 		} else {
 			args = []string{"auto"}
 		}
+	case "increase_font_size", "decrease_font_size", "set_font_size":
+		if len(args) != 1 {
+			return ErrInvalidFormat
+		}
+		if _, err := strconv.ParseFloat(args[0], 32); err != nil {
+			return ErrInvalidFormat
+		}
+	case "reset_font_size":
+		if len(args) != 0 {
+			return ErrInvalidFormat
+		}
+	case "copy_to_clipboard":
+		if len(args) > 1 {
+			return ErrInvalidFormat
+		}
+		if len(args) == 0 {
+			args = []string{"mixed"}
+		}
+		switch args[0] {
+		case "mixed", "html", "plain", "text":
+		default:
+			return ErrInvalidFormat
+		}
+	case "write_screen_file":
+		if len(args) < 1 || len(args) > 2 {
+			return ErrInvalidFormat
+		}
+		if args[0] != "copy" && args[0] != "paste" {
+			return ErrInvalidFormat
+		}
+		if len(args) == 2 && args[1] != "html" && args[1] != "plain" {
+			return ErrInvalidFormat
+		}
 	case "new_tab", "new_window", "close_surface", "quit", "toggle_fullscreen", "unbind":
 		if len(args) != 0 {
 			return ErrInvalidFormat
@@ -300,7 +333,10 @@ func (a Action) String() string {
 	if a.Name == "text" {
 		return "text:" + a.Text
 	}
-	return a.Name
+	if len(a.Args) == 0 {
+		return a.Name
+	}
+	return a.Name + ":" + strings.Join(a.Args, ",")
 }
 
 func (b Binding) String() string { return fmt.Sprintf("%s=%s", b.Trigger, b.Action) }

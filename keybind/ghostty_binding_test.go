@@ -193,3 +193,39 @@ func TestGhosttyParseActionTypes(t *testing.T) {
 		}
 	}
 }
+
+func TestGhosttyParseFontClipboard(t *testing.T) {
+	cases := []struct{ in, name string }{
+		{"a=increase_font_size:1.5", "increase_font_size"},
+		{"a=decrease_font_size:2.5", "decrease_font_size"},
+		{"a=reset_font_size", "reset_font_size"},
+		{"a=set_font_size:13.5", "set_font_size"},
+		{"a=copy_to_clipboard", "copy_to_clipboard"},
+		{"a=copy_to_clipboard:html", "copy_to_clipboard"},
+		{"a=write_screen_file:copy", "write_screen_file"},
+		{"a=write_screen_file:copy,html", "write_screen_file"},
+	}
+	for _, tc := range cases {
+		b, err := ParseSingle(tc.in)
+		if err != nil || b.Action.Name != tc.name {
+			t.Errorf("%q = %+v %v", tc.in, b.Action, err)
+		}
+	}
+	if got := ParseMust(t, "a=write_screen_file:copy,html").Action.String(); got != "write_screen_file:copy,html" {
+		t.Fatalf("format = %q", got)
+	}
+	for _, bad := range []string{"a=write_screen_file:", "a=write_screen_file:,", "a=write_screen_file:copy,bad"} {
+		if _, err := ParseSingle(bad); err == nil {
+			t.Errorf("%q accepted", bad)
+		}
+	}
+}
+
+func ParseMust(t *testing.T, s string) Binding {
+	t.Helper()
+	b, err := ParseSingle(s)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return b
+}
