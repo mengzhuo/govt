@@ -652,3 +652,36 @@ func TestGhosttyKeyEncodeSideCases(t *testing.T) {
 		t.Fatalf("right ctrl = %q", got)
 	}
 }
+
+func TestGhosttyKeyEncodeLegacyConsumedMods(t *testing.T) {
+	enc := KeyEncoder{}
+	ev := KeyEvent{Rune: 'h', Text: "H", Mods: ModCtrl | ModShift, ConsumedMods: ModShift}
+	if got := string(enc.Encode(ev, mode.State{ModifyOtherKeys: 2})); got != "\x1b[27;6;72~" {
+		t.Fatalf("consumed = %q", got)
+	}
+}
+
+func TestGhosttyKeyEncodeKittyAltOptionFalse(t *testing.T) {
+	enc := KeyEncoder{}
+	flags := kittyMode(KittyDisambiguate | KittyReportAll | KittyReportAlternate | KittyReportAssociated)
+	ev := KeyEvent{Rune: 'w', Text: "∑", Mods: ModAlt}
+	if got := string(enc.Encode(ev, flags)); got != "\x1b[119;3;8721u" {
+		t.Fatalf("alt option false = %q", got)
+	}
+}
+
+func TestGhosttyKeyEncodeCtrlSeqRussian(t *testing.T) {
+	enc := KeyEncoder{}
+	ev := KeyEvent{Rune: 'с', Text: "с", Physical: 'c', Mods: ModCtrl}
+	if got := string(enc.Encode(ev, mode.State{})); got != "\x03" {
+		t.Fatalf("ru ctrl = %q", got)
+	}
+	ev.Mods = ModCtrl | ModShift
+	if got := enc.Encode(ev, mode.State{}); len(got) != 0 {
+		t.Fatalf("ru shift = %q", got)
+	}
+	ev.Mods = ModCtrl | ModAlt
+	if got := string(enc.Encode(ev, mode.State{})); got != "\x1b\x03" {
+		t.Fatalf("ru alt ctrl = %q", got)
+	}
+}

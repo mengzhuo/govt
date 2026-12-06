@@ -116,15 +116,17 @@ const (
 // special keys. ShiftedRune and BaseRune are optional Kitty alternate keys;
 // Text is the associated text reported when KittyReportText is enabled.
 type KeyEvent struct {
-	Key         Key
-	Rune        rune
-	ShiftedRune rune
-	BaseRune    rune
-	Unshifted   rune
-	Text        string
-	Composing   bool
-	Mods        Modifiers
-	Action      KeyAction
+	Key          Key
+	Rune         rune
+	ShiftedRune  rune
+	BaseRune     rune
+	Unshifted    rune
+	Text         string
+	Composing    bool
+	Mods         Modifiers
+	ConsumedMods Modifiers
+	Physical     rune
+	Action       KeyAction
 }
 
 // KeyEncoder encodes key events. It is stateless and safe to reuse.
@@ -172,7 +174,7 @@ func (KeyEncoder) Encode(ev KeyEvent, modes ModeState) []byte {
 			if ev.Mods&ModShift != 0 && (code == 'I' || code == 'M') {
 				code = ev.Rune
 			}
-			if code >= 0x80 {
+			if code >= 0x80 && ev.Physical == 0 {
 				return []byte(fmt.Sprintf("\x1b[%d;%du", code, xtermModifier(ev.Mods)))
 			}
 			switch code {
@@ -189,6 +191,18 @@ func (KeyEncoder) Encode(ev KeyEvent, modes ModeState) []byte {
 			if r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z' {
 				return nil
 			}
+		}
+		if ev.Mods&ModCtrl != 0 && ev.Mods&ModAlt == 0 && ev.Physical >= 'a' && ev.Physical <= 'z' {
+			if ev.Mods&ModShift != 0 {
+				return nil
+			}
+			return []byte{byte(ev.Physical) & 0x1f}
+		}
+		if ev.Mods&ModCtrl != 0 && ev.Mods&ModAlt != 0 && ev.Physical >= 'a' && ev.Physical <= 'z' {
+			if ev.Mods&ModShift != 0 {
+				return nil
+			}
+			return []byte{0x1b, byte(ev.Physical) & 0x1f}
 		}
 		if ev.Text != "" && ev.Text != string(ev.Rune) && ev.Mods&(ModCtrl|ModAlt) == 0 {
 			return []byte(ev.Text)
