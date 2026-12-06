@@ -62,6 +62,10 @@ type Binding struct {
 	Chain   []Action
 }
 
+var legacyKeyNames = map[string]string{
+	"quote": "key_quote", "zero": "key_0", "one": "key_1",
+}
+
 // ParseSingle parses one "trigger=action" binding.
 func ParseSingle(s string) (Binding, error) {
 	var b Binding
@@ -166,6 +170,10 @@ prefixesDone:
 				return b, ErrInvalidFormat
 			}
 			keySeen = true
+			if legacy, ok := legacyKeyNames[part]; ok {
+				b.Trigger.Key.Physical = legacy
+				continue
+			}
 			if strings.HasPrefix(part, "key_") {
 				if len(part) != len("key_a") {
 					return b, ErrInvalidFormat

@@ -321,3 +321,84 @@ func TestGhosttySetChainUnbind(t *testing.T) {
 		t.Fatalf("original lost = %+v", b)
 	}
 }
+
+func TestGhosttySetGetEventPhysical(t *testing.T) {
+	s := NewSet()
+	if err := s.ParseAndPut("ctrl+quote=new_window"); err != nil {
+		t.Fatal(err)
+	}
+	b := s.GetEvent(Event{Physical: "key_quote", Mods: ModCtrl})
+	if b == nil || b.Action.Name != "new_window" {
+		t.Fatalf("physical = %+v", b)
+	}
+	if b := s.GetEvent(Event{Physical: "key_a", Unicode: 39, Mods: ModCtrl}); b != nil {
+		t.Fatalf("physical mismatch = %+v", b)
+	}
+}
+
+func TestGhosttySetGetEventCodepoint(t *testing.T) {
+	s := NewSet()
+	if err := s.ParseAndPut("ctrl+'=new_window"); err != nil {
+		t.Fatal(err)
+	}
+	if b := s.GetEvent(Event{Unicode: 39, Mods: ModCtrl}); b == nil {
+		t.Fatal("codepoint")
+	}
+	if b := s.GetEvent(Event{UTF8: "'", Mods: ModCtrl}); b == nil {
+		t.Fatal("utf8")
+	}
+	if b := s.GetEvent(Event{Physical: "key_a", Mods: ModCtrl}); b != nil {
+		t.Fatal("physical matched")
+	}
+}
+
+func TestGhosttySetGetEventFold(t *testing.T) {
+	s := NewSet()
+	if err := s.ParseAndPut("ctrl+A=new_window"); err != nil {
+		t.Fatal(err)
+	}
+	if b := s.GetEvent(Event{Unicode: 'a', Mods: ModCtrl}); b == nil {
+		t.Fatal("lower")
+	}
+	if b := s.GetEvent(Event{Unicode: 'A', Mods: ModCtrl}); b == nil {
+		t.Fatal("upper")
+	}
+}
+
+func TestGhosttySetGetEventCatchAll(t *testing.T) {
+	s := NewSet()
+	if err := s.ParseAndPut("catch_all=ignore"); err != nil {
+		t.Fatal(err)
+	}
+	if b := s.GetEvent(Event{Physical: "key_a"}); b == nil || b.Action.Name != "ignore" {
+		t.Fatal("catch")
+	}
+	if b := s.GetEvent(Event{Physical: "key_a", Mods: ModCtrl}); b == nil || b.Action.Name != "ignore" {
+		t.Fatal("catch ctrl")
+	}
+	if err := s.ParseAndPut("ctrl+b=new_window"); err != nil {
+		t.Fatal(err)
+	}
+	if b := s.GetEvent(Event{Physical: "key_b", Unicode: 'b', Mods: ModCtrl}); b == nil || b.Action.Name != "new_window" {
+		t.Fatal("specific")
+	}
+}
+
+func TestGhosttySetGetEventCatchAllMods(t *testing.T) {
+	s := NewSet()
+	if err := s.ParseAndPut("ctrl+catch_all=close_surface"); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.ParseAndPut("catch_all=ignore"); err != nil {
+		t.Fatal(err)
+	}
+	if b := s.GetEvent(Event{Physical: "key_a", Mods: ModCtrl}); b == nil || b.Action.Name != "close_surface" {
+		t.Fatal("ctrl catch")
+	}
+	if b := s.GetEvent(Event{Physical: "key_a"}); b == nil || b.Action.Name != "ignore" {
+		t.Fatal("plain catch")
+	}
+	if b := s.GetEvent(Event{Physical: "key_a", Mods: ModAlt}); b == nil || b.Action.Name != "ignore" {
+		t.Fatal("alt fallback")
+	}
+}

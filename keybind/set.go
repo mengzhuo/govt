@@ -1,5 +1,7 @@
 package keybind
 
+import "strings"
+
 // Set stores parsed bindings.
 type Set struct {
 	bindings    map[Trigger]Binding
@@ -68,6 +70,60 @@ func (s *Set) Clone() *Set {
 		c.chain[t] = append([]Action(nil), a...)
 	}
 	return c
+}
+
+// Event is a key event to match against bindings.
+type Event struct {
+	Physical string
+	Unicode  rune
+	UTF8     string
+	Mods     Mods
+}
+
+// GetEvent returns the best matching binding.
+func (s *Set) GetEvent(ev Event) *Binding {
+	if s == nil {
+		return nil
+	}
+	var fallback *Binding
+	for t, b := range s.bindings {
+		if t.Mods != ev.Mods {
+			continue
+		}
+		if t.Key.CatchAll {
+			bb := b
+			fallback = &bb
+			continue
+		}
+		if t.Key.Physical != "" {
+			if t.Key.Physical == ev.Physical {
+				bb := b
+				return &bb
+			}
+			continue
+		}
+		if t.Key.Unicode != 0 {
+			u := ev.Unicode
+			if u == 0 && ev.UTF8 != "" {
+				for _, r := range ev.UTF8 {
+					u = r
+					break
+				}
+			}
+			if u != 0 && strings.EqualFold(string(t.Key.Unicode), string(u)) {
+				bb := b
+				return &bb
+			}
+		}
+	}
+	if fallback != nil {
+		return fallback
+	}
+	if ev.Mods != 0 {
+		noMods := Event{Physical: ev.Physical, Unicode: ev.Unicode, UTF8: ev.UTF8}
+		return s.GetEvent(noMods)
+	}
+	return nil
 }
 
 // ChainParent returns the last inserted trigger.
