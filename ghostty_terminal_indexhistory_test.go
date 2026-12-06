@@ -15,9 +15,8 @@ func TestGhosttyTerminalIndexRegionHistory(t *testing.T) {
 }
 
 func TestGhosttyTerminalIndexRegionNoHistory(t *testing.T) {
-	t.Skip("index region fixture uses Ghostty's internal cursor coordinates")
 	term := New(Options{Cols: 5, Rows: 5, MaxScrollback: -1})
-	term.WriteString("\x1b[1;3r\x1b[4;1HB\x1b[3;1HA\x1b[DX")
+	term.WriteString("\x1b[1;3r\x1b[4;1HB\x1b[3;1HA\x1bDX")
 	if got := ghosttyScreenText(term, true); got != "\nA\n X\nB" {
 		t.Fatalf("text = %q", got)
 	}
