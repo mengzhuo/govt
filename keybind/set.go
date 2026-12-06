@@ -146,7 +146,7 @@ func (s *Set) ParseAndPut(str string) error {
 			delete(cur.chain, t)
 			cur = s
 		case ElemChain:
-			if s.chainParent == nil || s.chainSet == nil {
+			if s.chainParent == nil || s.chainSet == nil || e.Chain.Name == "unbind" {
 				return ErrInvalidFormat
 			}
 			t := *s.chainParent

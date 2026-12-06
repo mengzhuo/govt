@@ -266,3 +266,58 @@ func TestGhosttySetChainMultiple(t *testing.T) {
 		t.Fatalf("chain len = %d", len(b.Chain))
 	}
 }
+
+func TestGhosttySetChainFlags(t *testing.T) {
+	s := NewSet()
+	if err := s.ParseAndPut("unconsumed:a=new_window"); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.ParseAndPut("chain=new_tab"); err != nil {
+		t.Fatal(err)
+	}
+	b := s.Get(Trigger{Key: Key{Unicode: 'a'}})
+	if b == nil || b.Flags.Consumed || len(b.Chain) != 2 {
+		t.Fatalf("chain flags = %+v", b)
+	}
+}
+
+func TestGhosttySetChainAfterUnbind(t *testing.T) {
+	s := NewSet()
+	if err := s.ParseAndPut("a=new_window"); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.ParseAndPut("a=unbind"); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.ParseAndPut("chain=new_tab"); err == nil {
+		t.Fatal("chain after unbind accepted")
+	}
+}
+
+func TestGhosttySetChainOnSequence(t *testing.T) {
+	s := NewSet()
+	if err := s.ParseAndPut("a>b=new_window"); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.ParseAndPut("chain=new_tab"); err != nil {
+		t.Fatal(err)
+	}
+	inner := s.GetLeader(Trigger{Key: Key{Unicode: 'a'}})
+	b := inner.Get(Trigger{Key: Key{Unicode: 'b'}})
+	if b == nil || len(b.Chain) != 2 || b.Chain[0].Name != "new_window" || b.Chain[1].Name != "new_tab" {
+		t.Fatalf("sequence chain = %+v", b)
+	}
+}
+
+func TestGhosttySetChainUnbind(t *testing.T) {
+	s := NewSet()
+	if err := s.ParseAndPut("a=new_window"); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.ParseAndPut("chain=unbind"); err == nil {
+		t.Fatal("chain unbind accepted")
+	}
+	if b := s.Get(Trigger{Key: Key{Unicode: 'a'}}); b == nil || b.Action.Name != "new_window" {
+		t.Fatalf("original lost = %+v", b)
+	}
+}
