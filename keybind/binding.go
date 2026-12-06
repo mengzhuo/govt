@@ -69,6 +69,13 @@ func ParseSingle(s string) (Binding, error) {
 	if trigger == "" {
 		return b, ErrInvalidFormat
 	}
+	if trigger == "+" {
+		b.Trigger.Key.Unicode = '+'
+		return b, nil
+	}
+	if strings.HasSuffix(trigger, "++") && !strings.HasSuffix(trigger, "+++") {
+		trigger = strings.TrimSuffix(trigger, "++") + "+PLUSKEY"
+	}
 	seenMod := map[string]bool{}
 	var keySeen bool
 	for _, part := range strings.Split(trigger, "+") {
@@ -101,6 +108,30 @@ func ParseSingle(s string) (Binding, error) {
 			seenMod["super"] = true
 			b.Trigger.Mods |= ModSuper
 		default:
+			if part == "PLUSKEY" {
+				if keySeen {
+					return b, ErrInvalidFormat
+				}
+				keySeen = true
+				b.Trigger.Key.Unicode = '+'
+				continue
+			}
+			if part == "catch_all" {
+				if keySeen {
+					return b, ErrInvalidFormat
+				}
+				keySeen = true
+				b.Trigger.Key.CatchAll = true
+				continue
+			}
+			if len(part) == 4 && strings.HasPrefix(part, "Key") && part[3] >= 'A' && part[3] <= 'Z' {
+				if keySeen {
+					return b, ErrInvalidFormat
+				}
+				keySeen = true
+				b.Trigger.Key.Physical = "key_" + strings.ToLower(string(part[3]))
+				continue
+			}
 			if keySeen {
 				return b, ErrInvalidFormat
 			}

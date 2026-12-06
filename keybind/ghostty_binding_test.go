@@ -35,3 +35,52 @@ func TestGhosttyParseTriggers(t *testing.T) {
 		}
 	}
 }
+
+func TestGhosttyParseW3C(t *testing.T) {
+	b, err := ParseSingle("KeyA=ignore")
+	if err != nil || b.Trigger.Key.Physical != "key_a" {
+		t.Fatalf("KeyA = %+v %v", b, err)
+	}
+	if _, err := ParseSingle("Keya=ignore"); err == nil {
+		t.Fatal("Keya accepted")
+	}
+}
+
+func TestGhosttyParseCatchAll(t *testing.T) {
+	b, err := ParseSingle("catch_all=ignore")
+	if err != nil || !b.Trigger.Key.CatchAll {
+		t.Fatalf("catch = %+v %v", b, err)
+	}
+	b, err = ParseSingle("ctrl+catch_all=ignore")
+	if err != nil || !b.Trigger.Key.CatchAll || b.Trigger.Mods != ModCtrl {
+		t.Fatalf("ctrl catch = %+v %v", b, err)
+	}
+}
+
+func TestGhosttyParsePlusSign(t *testing.T) {
+	b, err := ParseSingle("+=ignore")
+	if err != nil || b.Trigger.Key.Unicode != '+' {
+		t.Fatalf("plus = %+v %v", b, err)
+	}
+	b, err = ParseSingle("ctrl++=ignore")
+	if err != nil || b.Trigger.Key.Unicode != '+' || b.Trigger.Mods != ModCtrl {
+		t.Fatalf("ctrl plus = %+v %v", b, err)
+	}
+	if _, err := ParseSingle("++=ignore"); err == nil {
+		t.Fatal("++ accepted")
+	}
+}
+
+func TestGhosttyParseEqualsSign(t *testing.T) {
+	b, err := ParseSingle("==ignore")
+	if err != nil || b.Trigger.Key.Unicode != '=' {
+		t.Fatalf("equals = %+v %v", b, err)
+	}
+	b, err = ParseSingle("ctrl+==ignore")
+	if err != nil || b.Trigger.Key.Unicode != '=' || b.Trigger.Mods != ModCtrl {
+		t.Fatalf("ctrl equals = %+v %v", b, err)
+	}
+	if _, err := ParseSingle("=ignore"); err == nil {
+		t.Fatal("= accepted")
+	}
+}
