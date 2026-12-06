@@ -153,6 +153,9 @@ func (KeyEncoder) Encode(ev KeyEvent, modes ModeState) []byte {
 				return out
 			}
 		}
+		if !modes.MacosOptionAsAlt && ev.Mods&ModAlt != 0 && ev.Physical >= '0' && ev.Physical <= '9' && printableText(ev.Text) {
+			return []byte(ev.Text)
+		}
 		if modes.ModifyOtherKeys != 0 {
 			if out, ok := modifyOtherKeys(ev, modes.ModifyOtherKeys); ok {
 				return out
@@ -163,6 +166,9 @@ func (KeyEncoder) Encode(ev KeyEvent, modes ModeState) []byte {
 		}
 		if ev.Mods&ModSuper != 0 {
 			return nil
+		}
+		if !modes.MacosOptionAsAlt && ev.Mods&ModAlt != 0 && ev.Physical >= '0' && ev.Physical <= '9' && printableText(ev.Text) {
+			return []byte(ev.Text)
 		}
 		if modes.MacosOptionAsAlt && ev.Mods&ModAlt != 0 {
 			if ev.Mods&ModShift != 0 && printableText(ev.Text) {

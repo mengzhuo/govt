@@ -33,3 +33,11 @@ func TestGhosttyLegacyAltUnicodeWithoutUnshifted(t *testing.T) {
 		t.Fatalf("text only = %q", got)
 	}
 }
+
+func TestGhosttyLegacyAltDigitMacFalse(t *testing.T) {
+	e := KeyEncoder{}
+	ev := KeyEvent{Rune: '8', Physical: '8', Text: "[", Mods: ModAlt, ConsumedMods: ModAlt}
+	if got := string(e.Encode(ev, mode.State{ModifyOtherKeys: 2})); got != "[" {
+		t.Fatalf("mac digit = %q", got)
+	}
+}
