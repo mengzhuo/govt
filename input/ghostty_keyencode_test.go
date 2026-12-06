@@ -105,3 +105,39 @@ func TestGhosttyKeyEncodeKittyUp(t *testing.T) {
 		t.Fatalf("up = %q", got)
 	}
 }
+
+func TestGhosttyKeyEncodeKittyAltBackspace(t *testing.T) {
+	enc := KeyEncoder{}
+	if got := string(enc.Encode(KeyEvent{Key: KeyBackspace, Mods: ModAlt}, kittyMode(KittyDisambiguate))); got != "\x1b[127;3u" {
+		t.Fatalf("alt backspace = %q", got)
+	}
+}
+
+func TestGhosttyKeyEncodeKittyComposing(t *testing.T) {
+	enc := KeyEncoder{}
+	if got := enc.Encode(KeyEvent{Rune: 'a', Mods: ModShift, Composing: true}, kittyMode(KittyDisambiguate)); len(got) != 0 {
+		t.Fatalf("composing = %q", got)
+	}
+}
+
+func TestGhosttyKeyEncodeKittyAssociated(t *testing.T) {
+	enc := KeyEncoder{}
+	flags := KittyDisambiguate | KittyReportAll | KittyReportAlternate | KittyReportAssociated
+	ev := KeyEvent{Rune: 'j', ShiftedRune: 'J', Text: "J", Mods: ModShift}
+	if got := string(enc.Encode(ev, kittyMode(flags))); got != "\x1b[106:74;2;74u" {
+		t.Fatalf("associated = %q", got)
+	}
+	ev.Action = KeyRelease
+	if got := string(enc.Encode(ev, kittyMode(flags|KittyReportEvents))); got != "\x1b[106:74;2:3u" {
+		t.Fatalf("release = %q", got)
+	}
+}
+
+func TestGhosttyKeyEncodeKittyAssociatedCtrl(t *testing.T) {
+	enc := KeyEncoder{}
+	flags := KittyDisambiguate | KittyReportAll | KittyReportAlternate | KittyReportAssociated
+	ev := KeyEvent{Rune: 'j', Text: "j", Mods: ModCtrl}
+	if got := string(enc.Encode(ev, kittyMode(flags))); got != "\x1b[106;5u" {
+		t.Fatalf("ctrl = %q", got)
+	}
+}

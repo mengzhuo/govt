@@ -97,6 +97,7 @@ const (
 	KittyReportAlternate
 	KittyReportAll
 	KittyReportText
+	KittyReportAssociated
 )
 
 // KeyEvent is one keyboard event. Set Rune for printable input and Key for
@@ -108,6 +109,7 @@ type KeyEvent struct {
 	ShiftedRune rune
 	BaseRune    rune
 	Text        string
+	Composing   bool
 	Mods        Modifiers
 	Action      KeyAction
 }
@@ -117,6 +119,9 @@ type KeyEncoder struct{}
 
 // Encode returns the bytes for one key event under modes.
 func (KeyEncoder) Encode(ev KeyEvent, modes ModeState) []byte {
+	if ev.Composing {
+		return nil
+	}
 	if ev.Key == KeyNone {
 		if modes.KittyKeyboard != 0 {
 			if out, ok := kittyRune(ev, KittyFlags(modes.KittyKeyboard)); ok {
@@ -327,7 +332,7 @@ func kittySequence(code int, ev KeyEvent, flags KittyFlags) []byte {
 		params += fmt.Sprintf(";%d", mods)
 		emit = true
 	}
-	if flags&KittyReportText != 0 {
+	if flags&(KittyReportText|KittyReportAssociated) != 0 && ev.Action == KeyPress && (flags&KittyReportText != 0 || ev.Mods&ModCtrl == 0) {
 		text := ev.Text
 		if text == "" && ev.Rune != 0 {
 			text = string(effectiveRune(ev))
