@@ -286,7 +286,9 @@ func fillCellStyle(cells []Cell, style Style) {
 		return
 	}
 	if style == (Style{}) {
-		clear(cells)
+		if !cellfill.Zero(unsafe.Pointer(&cells[0]), len(cells), unsafe.Sizeof(Cell{})) {
+			clear(cells)
+		}
 		return
 	}
 	tmpl := Cell{Style: style}
@@ -640,12 +642,16 @@ func (s *Screen) printASCII(data []byte, opt printOptions) {
 			}
 		}
 		if safe {
-			style, link := s.pen, opt.link
-			for i := 0; i < n; i++ {
-				row.Cells[x+i] = Cell{Rune: rune(data[i]), Style: style, Link: link, Semantic: s.cursor.Semantic, Protected: s.cursor.Protected}
-				row.Blank = false
-				s.markDirty(s.cursor.Y)
+			tmpl := Cell{Style: s.pen, Link: opt.link, Semantic: s.cursor.Semantic, Protected: s.cursor.Protected}
+			cells := row.Cells[x : x+n]
+			if !cellfill.FillASCII(unsafe.Pointer(&cells[0]), n, unsafe.Sizeof(Cell{}), unsafe.Pointer(&tmpl), &data[0]) {
+				for i := range cells {
+					cells[i] = tmpl
+					cells[i].Rune = rune(data[i])
+				}
 			}
+			row.Blank = false
+			s.markDirty(s.cursor.Y)
 			s.cursor.X += n
 			s.lastRune = rune(data[n-1])
 			data = data[n:]
@@ -1459,8 +1465,10 @@ func (s *Screen) pushScrollback(r Row) {
 	}
 	if len(s.scrollback) >= s.maxScrollback {
 		s.recycle(s.scrollback[0].Cells)
-		s.scrollback[0].Cells = nil
-		s.scrollback = s.scrollback[1:]
+		copy(s.scrollback, s.scrollback[1:])
+		s.scrollback[len(s.scrollback)-1] = r
+		s.trimScrollbackBytes()
+		return
 	}
 	s.scrollback = append(s.scrollback, r)
 	s.trimScrollbackBytes()

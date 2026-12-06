@@ -1,6 +1,9 @@
 package govt
 
-import "unicode/utf8"
+import (
+	"unicode/utf8"
+	"unsafe"
+)
 
 // State is a state of the DEC ANSI parser.
 type State uint8
@@ -225,7 +228,12 @@ func (p *Parser) printASCII(run []byte) {
 }
 
 // WriteString is a convenience wrapper around Write.
-func (p *Parser) WriteString(s string) { p.Write([]byte(s)) }
+func (p *Parser) WriteString(s string) {
+	if len(s) == 0 {
+		return
+	}
+	p.Write(unsafe.Slice(unsafe.StringData(s), len(s)))
+}
 
 // feedUTF8 accumulates a UTF-8 sequence in the ground state. A byte that
 // cannot continue the sequence flushes the buffered bytes through the byte

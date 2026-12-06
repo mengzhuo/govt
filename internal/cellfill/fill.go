@@ -1,5 +1,3 @@
-// Package cellfill fills fixed 56-byte cells with a template using AVX2 when
-// available. It has no dependency on the terminal package.
 package cellfill
 
 import (
@@ -15,5 +13,24 @@ func Fill(dst unsafe.Pointer, n int, stride uintptr, tmpl unsafe.Pointer) bool {
 		return false
 	}
 	fillCellsAVX2(dst, n, tmpl)
+	return true
+}
+
+// FillASCII writes tmpl into n 56-byte cells and overwrites each cell rune
+// with the corresponding source byte. It returns false when unsupported.
+func FillASCII(dst unsafe.Pointer, n int, stride uintptr, tmpl unsafe.Pointer, src *byte) bool {
+	if n <= 0 || stride != 56 || !haveAVX2 || !cpu.HasAVX2 {
+		return false
+	}
+	fillASCIIAVX2(dst, n, tmpl, src)
+	return true
+}
+
+// Zero clears n 56-byte cells. It returns false when unsupported.
+func Zero(dst unsafe.Pointer, n int, stride uintptr) bool {
+	if n <= 0 || stride != 56 || !haveAVX2 || !cpu.HasAVX2 {
+		return false
+	}
+	zeroCellsAVX2(dst, n)
 	return true
 }
