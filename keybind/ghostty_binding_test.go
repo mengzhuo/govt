@@ -84,3 +84,39 @@ func TestGhosttyParseEqualsSign(t *testing.T) {
 		t.Fatal("= accepted")
 	}
 }
+
+func TestGhosttyParseTextActionEquals(t *testing.T) {
+	cases := []struct{ in, text string }{
+		{"==text:=", "="},
+		{"==text:=hello", "=hello"},
+		{"ctrl+==text:=hello", "=hello"},
+		{"=+ctrl=text:=hello", "=hello"},
+	}
+	for _, tc := range cases {
+		b, err := ParseSingle(tc.in)
+		if err != nil {
+			t.Fatalf("%q: %v", tc.in, err)
+		}
+		if b.Trigger.Key.Unicode != '=' || b.Action.Text != tc.text {
+			t.Errorf("%q = %+v", tc.in, b)
+		}
+	}
+}
+
+func TestGhosttyParseGlobalAll(t *testing.T) {
+	b, err := ParseSingle("global:shift+a=ignore")
+	if err != nil || !b.Flags.Global || b.Trigger.Mods != ModShift {
+		t.Fatalf("global = %+v %v", b, err)
+	}
+	b, err = ParseSingle("all:key_a+shift=ignore")
+	if err != nil || !b.Flags.All || b.Trigger.Key.Physical != "key_a" {
+		t.Fatalf("all = %+v %v", b, err)
+	}
+	b, err = ParseSingle("unconsumed:global:a+shift=ignore")
+	if err != nil || !b.Flags.Global || b.Flags.Consumed {
+		t.Fatalf("unconsumed global = %+v %v", b, err)
+	}
+	if _, err := ParseSingle("global:a>b=ignore"); err == nil {
+		t.Fatal("global sequence accepted")
+	}
+}

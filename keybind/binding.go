@@ -36,19 +36,27 @@ type Trigger struct {
 type Flags struct {
 	Consumed    bool
 	Performable bool
+	Global      bool
+	All         bool
+}
+
+// Action is a parsed binding action.
+type Action struct {
+	Name string
+	Text string
 }
 
 // Binding is one parsed keybinding.
 type Binding struct {
 	Trigger Trigger
-	Action  string
+	Action  Action
 	Flags   Flags
 }
 
 // ParseSingle parses one "trigger=action" binding.
 func ParseSingle(s string) (Binding, error) {
 	var b Binding
-	eq := strings.LastIndexByte(s, '=')
+	eq := actionSeparator(s)
 	if eq < 0 {
 		return b, ErrInvalidFormat
 	}
@@ -56,16 +64,31 @@ func ParseSingle(s string) (Binding, error) {
 	if action == "" {
 		return b, ErrInvalidFormat
 	}
-	b.Action = action
+	if strings.HasPrefix(action, "text:") {
+		b.Action = Action{Name: "text", Text: strings.TrimPrefix(action, "text:")}
+	} else {
+		b.Action = Action{Name: action}
+	}
 	b.Flags.Consumed = true
-	if strings.HasPrefix(trigger, "unconsumed:") {
-		b.Flags.Consumed = false
-		trigger = strings.TrimPrefix(trigger, "unconsumed:")
+	for {
+		switch {
+		case strings.HasPrefix(trigger, "unconsumed:"):
+			b.Flags.Consumed = false
+			trigger = strings.TrimPrefix(trigger, "unconsumed:")
+		case strings.HasPrefix(trigger, "performable:"):
+			b.Flags.Performable = true
+			trigger = strings.TrimPrefix(trigger, "performable:")
+		case strings.HasPrefix(trigger, "global:"):
+			b.Flags.Global = true
+			trigger = strings.TrimPrefix(trigger, "global:")
+		case strings.HasPrefix(trigger, "all:"):
+			b.Flags.All = true
+			trigger = strings.TrimPrefix(trigger, "all:")
+		default:
+			goto prefixesDone
+		}
 	}
-	if strings.HasPrefix(trigger, "performable:") {
-		b.Flags.Performable = true
-		trigger = strings.TrimPrefix(trigger, "performable:")
-	}
+prefixesDone:
 	if trigger == "" {
 		return b, ErrInvalidFormat
 	}
@@ -171,6 +194,29 @@ func (m Mods) String() string {
 		parts = append(parts, "super")
 	}
 	return strings.Join(parts, "+")
+}
+
+func actionSeparator(s string) int {
+	for i := 0; i < len(s); i++ {
+		if s[i] != '=' {
+			continue
+		}
+		rest := s[i+1:]
+		if strings.HasPrefix(rest, "text:") {
+			return i
+		}
+		if rest == "ignore" || strings.HasPrefix(rest, "ignore:") {
+			return i
+		}
+	}
+	return strings.LastIndexByte(s, '=')
+}
+
+func (a Action) String() string {
+	if a.Name == "text" {
+		return "text:" + a.Text
+	}
+	return a.Name
 }
 
 func (b Binding) String() string { return fmt.Sprintf("%s=%s", b.Trigger, b.Action) }
