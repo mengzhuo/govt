@@ -1393,6 +1393,9 @@ func (s *Screen) scrollUp(n int) {
 			}
 		} else {
 			row := s.lines[s.top]
+			if s.top == 0 && s.maxScrollback > 0 {
+				s.pushScrollback(row)
+			}
 			copy(s.lines[s.top:], s.lines[s.top+1:s.bottom+1])
 			s.lines[s.bottom] = s.clearRow(row, style)
 		}
