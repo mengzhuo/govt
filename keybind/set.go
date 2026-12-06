@@ -147,8 +147,27 @@ func (s *Set) AppendChain(a Action) error {
 	s.chainSet.chain[t] = append(s.chainSet.chain[t], a)
 	if old, ok := s.chainSet.bindings[t]; ok {
 		delete(s.chainSet.reverse, old.Action.Name)
+		for t2, b2 := range s.chainSet.bindings {
+			if t2 != t && b2.Action.Name == old.Action.Name && !b2.Flags.Performable {
+				s.chainSet.reverse[old.Action.Name] = t2
+				break
+			}
+		}
 	}
 	return nil
+}
+
+// FormatEntries renders all direct bindings in config syntax.
+func (s *Set) FormatEntries() string {
+	var b strings.Builder
+	for t, bind := range s.bindings {
+		chain := append([]Action{bind.Action}, s.chain[t]...)
+		b.WriteString("keybind = " + t.String() + "=" + chain[0].String() + "\n")
+		for _, a := range chain[1:] {
+			b.WriteString("keybind = chain=" + a.String() + "\n")
+		}
+	}
+	return b.String()
 }
 
 // ChainParent returns the last inserted trigger.

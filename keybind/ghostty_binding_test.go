@@ -229,3 +229,26 @@ func ParseMust(t *testing.T, s string) Binding {
 	}
 	return b
 }
+
+func TestGhosttyParseBackwardsCompat(t *testing.T) {
+	b, err := ParseSingle("zero=ignore")
+	if err != nil || b.Trigger.Key.Unicode != '0' || b.Trigger.Key.Physical != "" {
+		t.Fatalf("zero = %+v %v", b.Trigger.Key, err)
+	}
+	b, err = ParseSingle("physical:zero=ignore")
+	if err != nil || b.Trigger.Key.Physical != "key_0" {
+		t.Fatalf("physical zero = %+v %v", b.Trigger.Key, err)
+	}
+	if _, err := ParseSingle("zero+one=ignore"); err == nil {
+		t.Fatal("duplicates accepted")
+	}
+}
+
+func TestGhosttyActionClone(t *testing.T) {
+	a := Action{Name: "text", Text: "hi", Args: []string{"a"}}
+	c := a.Clone()
+	c.Args[0] = "b"
+	if a.Args[0] != "a" || c.Text != "hi" {
+		t.Fatalf("clone = %+v", a)
+	}
+}

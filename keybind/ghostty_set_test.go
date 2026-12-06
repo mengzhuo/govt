@@ -450,3 +450,105 @@ func TestGhosttySetAppendChain(t *testing.T) {
 		t.Fatal("flags lost")
 	}
 }
+
+func TestGhosttySetFormatEntriesChain(t *testing.T) {
+	s := NewSet()
+	if err := s.ParseAndPut("a=new_window"); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.ParseAndPut("chain=new_tab"); err != nil {
+		t.Fatal(err)
+	}
+	want := "keybind = a=new_window\nkeybind = chain=new_tab\n"
+	if got := s.FormatEntries(); got != want {
+		t.Fatalf("format = %q", got)
+	}
+}
+
+func TestGhosttySetFormatEntriesMultiple(t *testing.T) {
+	s := NewSet()
+	if err := s.ParseAndPut("ctrl+a=new_window"); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.ParseAndPut("chain=new_tab"); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.ParseAndPut("chain=close_surface"); err != nil {
+		t.Fatal(err)
+	}
+	want := "keybind = ctrl+a=new_window\nkeybind = chain=new_tab\nkeybind = chain=close_surface\n"
+	if got := s.FormatEntries(); got != want {
+		t.Fatalf("format = %q", got)
+	}
+}
+
+func TestGhosttySetFormatEntriesText(t *testing.T) {
+	s := NewSet()
+	if err := s.ParseAndPut("a=new_window"); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.ParseAndPut("chain=text:hi"); err != nil {
+		t.Fatal(err)
+	}
+	want := "keybind = a=new_window\nkeybind = chain=text:hi\n"
+	if got := s.FormatEntries(); got != want {
+		t.Fatalf("format = %q", got)
+	}
+}
+
+func TestGhosttySetCloneChained(t *testing.T) {
+	s := NewSet()
+	if err := s.ParseAndPut("a=new_window"); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.ParseAndPut("chain=new_tab"); err != nil {
+		t.Fatal(err)
+	}
+	c := s.Clone()
+	b := c.Get(Trigger{Key: Key{Unicode: 'a'}})
+	if b == nil || len(b.Chain) != 2 {
+		t.Fatalf("clone chain = %+v", b)
+	}
+}
+
+func TestGhosttySetChainPerformableReverse(t *testing.T) {
+	s := NewSet()
+	s.PutFlags(Trigger{Key: Key{Unicode: 'a'}}, "new_window", Flags{Consumed: true, Performable: true})
+	if err := s.AppendChain(Action{Name: "new_tab"}); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := s.GetTrigger("new_window"); ok {
+		t.Fatal("performable reverse")
+	}
+}
+
+func TestGhosttySetChainRestoreReverse(t *testing.T) {
+	s := NewSet()
+	s.Put(Trigger{Key: Key{Unicode: 'a'}}, "new_window")
+	s.Put(Trigger{Key: Key{Unicode: 'b'}}, "new_window")
+	if tr, ok := s.GetTrigger("new_window"); !ok || tr.Key.Unicode != 'b' {
+		t.Fatal("initial reverse")
+	}
+	if err := s.AppendChain(Action{Name: "new_tab"}); err != nil {
+		t.Fatal(err)
+	}
+	tr, ok := s.GetTrigger("new_window")
+	if !ok || tr.Key.Unicode != 'a' {
+		t.Fatalf("restored = %+v %v", tr, ok)
+	}
+}
+
+func TestGhosttySetCloneChainedText(t *testing.T) {
+	s := NewSet()
+	if err := s.ParseAndPut("a=new_window"); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.ParseAndPut("chain=text:hi"); err != nil {
+		t.Fatal(err)
+	}
+	c := s.Clone()
+	b := c.Get(Trigger{Key: Key{Unicode: 'a'}})
+	if b == nil || len(b.Chain) != 2 || b.Chain[1].Text != "hi" {
+		t.Fatalf("clone text = %+v", b)
+	}
+}

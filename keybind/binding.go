@@ -75,6 +75,8 @@ var legacyKeyNames = map[string]string{
 	"quote": "key_quote", "zero": "key_0", "one": "key_1",
 }
 
+var legacyUnicode = map[string]rune{"zero": '0', "one": '1'}
+
 // ParseSingle parses one "trigger=action" binding.
 func ParseSingle(s string) (Binding, error) {
 	var b Binding
@@ -179,6 +181,19 @@ prefixesDone:
 				return b, ErrInvalidFormat
 			}
 			keySeen = true
+			if strings.HasPrefix(part, "physical:") {
+				name := strings.TrimPrefix(part, "physical:")
+				legacy, ok := legacyKeyNames[name]
+				if !ok {
+					return b, ErrInvalidFormat
+				}
+				b.Trigger.Key.Physical = legacy
+				continue
+			}
+			if r, ok := legacyUnicode[part]; ok {
+				b.Trigger.Key.Unicode = r
+				continue
+			}
 			if legacy, ok := legacyKeyNames[part]; ok {
 				b.Trigger.Key.Physical = legacy
 				continue
@@ -338,6 +353,12 @@ func actionSeparator(s string) int {
 	return strings.LastIndexByte(s, '=')
 }
 
+// Clone returns an independent copy.
+func (a Action) Clone() Action {
+	a.Args = append([]string(nil), a.Args...)
+	return a
+}
+
 func (a Action) String() string {
 	if a.Name == "text" {
 		return "text:" + a.Text
@@ -349,7 +370,12 @@ func (a Action) String() string {
 }
 
 func (b Binding) String() string { return fmt.Sprintf("%s=%s", b.Trigger, b.Action) }
-func (t Trigger) String() string { return t.Mods.String() + "+" + t.Key.String() }
+func (t Trigger) String() string {
+	if t.Mods == 0 {
+		return t.Key.String()
+	}
+	return t.Mods.String() + "+" + t.Key.String()
+}
 func (k Key) String() string {
 	if k.Physical != "" {
 		return k.Physical
