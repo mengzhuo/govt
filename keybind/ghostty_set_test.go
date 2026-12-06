@@ -162,3 +162,35 @@ func TestGhosttySetCloneSequence(t *testing.T) {
 		t.Fatal("clone sequence")
 	}
 }
+
+func TestGhosttySetReverseMapping(t *testing.T) {
+	s := NewSet()
+	s.Put(Trigger{Key: Key{Unicode: 'a'}}, "new_window")
+	s.Put(Trigger{Key: Key{Unicode: 'b'}}, "new_tab")
+	if tr, ok := s.GetTrigger("new_window"); !ok || tr.Key.Unicode != 'a' {
+		t.Fatal("reverse a")
+	}
+	if tr, ok := s.GetTrigger("new_tab"); !ok || tr.Key.Unicode != 'b' {
+		t.Fatal("reverse b")
+	}
+}
+
+func TestGhosttySetPerformableReverse(t *testing.T) {
+	s := NewSet()
+	s.PutFlags(Trigger{Key: Key{Unicode: 'a'}}, "new_window", Flags{Consumed: true, Performable: true})
+	if _, ok := s.GetTrigger("new_window"); ok {
+		t.Fatal("performable in reverse")
+	}
+}
+
+func TestGhosttySetOverwriteReverse(t *testing.T) {
+	s := NewSet()
+	s.Put(Trigger{Key: Key{Unicode: 'a'}}, "new_window")
+	s.Put(Trigger{Key: Key{Unicode: 'a'}}, "new_tab")
+	if _, ok := s.GetTrigger("new_window"); ok {
+		t.Fatal("old reverse remains")
+	}
+	if tr, ok := s.GetTrigger("new_tab"); !ok || tr.Key.Unicode != 'a' {
+		t.Fatal("new reverse missing")
+	}
+}

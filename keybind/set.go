@@ -78,9 +78,14 @@ func (s *Set) PutFlags(t Trigger, action string, flags Flags) {
 		s.bindings = map[Trigger]Binding{}
 		s.reverse = map[string]Trigger{}
 	}
+	if old, ok := s.bindings[t]; ok {
+		delete(s.reverse, old.Action.Name)
+	}
 	b := Binding{Trigger: t, Action: Action{Name: action}, Flags: flags}
 	s.bindings[t] = b
-	s.reverse[action] = t
+	if !flags.Performable {
+		s.reverse[action] = t
+	}
 	s.chainParent = &t
 }
 
@@ -115,8 +120,13 @@ func (s *Set) ParseAndPut(str string) error {
 				cur = s
 				continue
 			}
+			if old, ok := cur.bindings[e.Binding.Trigger]; ok {
+				delete(cur.reverse, old.Action.Name)
+			}
 			cur.bindings[e.Binding.Trigger] = e.Binding
-			cur.reverse[e.Binding.Action.Name] = e.Binding.Trigger
+			if !e.Binding.Flags.Performable {
+				cur.reverse[e.Binding.Action.Name] = e.Binding.Trigger
+			}
 			t := e.Binding.Trigger
 			s.chainParent = &t
 			cur = s
