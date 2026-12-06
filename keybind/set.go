@@ -5,12 +5,24 @@ type Set struct {
 	bindings    map[Trigger]Binding
 	reverse     map[string]Trigger
 	chainParent *Trigger
-	seq         map[Trigger]*Set
+	leaders     map[Trigger]*Set
 }
 
 // NewSet creates an empty set.
 func NewSet() *Set {
-	return &Set{bindings: map[Trigger]Binding{}, reverse: map[string]Trigger{}}
+	return &Set{bindings: map[Trigger]Binding{}, reverse: map[string]Trigger{}, leaders: map[Trigger]*Set{}}
+}
+
+// GetLeader returns the child set for a sequence leader.
+func (s *Set) GetLeader(t Trigger) *Set { return s.leaders[t] }
+
+// Remove removes a direct binding.
+func (s *Set) Remove(t Trigger) {
+	if old, ok := s.bindings[t]; ok {
+		delete(s.reverse, old.Action.Name)
+	}
+	delete(s.bindings, t)
+	s.chainParent = nil
 }
 
 // Get returns the binding for a trigger.
@@ -56,10 +68,16 @@ func (s *Set) PutFlags(t Trigger, action string, flags Flags) {
 
 // ParseAndPut parses and inserts one binding.
 func (s *Set) ParseAndPut(str string) error {
+	if s.bindings == nil {
+		s.bindings = map[Trigger]Binding{}
+		s.reverse = map[string]Trigger{}
+		s.leaders = map[Trigger]*Set{}
+	}
 	p, err := NewParser(str)
 	if err != nil {
 		return err
 	}
+	cur := s
 	for {
 		e, err := p.Next()
 		if err != nil {
@@ -71,20 +89,28 @@ func (s *Set) ParseAndPut(str string) error {
 		switch e.Kind {
 		case ElemBinding:
 			if e.Binding.Action.Name == "unbind" {
-				if old, ok := s.bindings[e.Binding.Trigger]; ok {
-					delete(s.reverse, old.Action.Name)
+				if old, ok := cur.bindings[e.Binding.Trigger]; ok {
+					delete(cur.reverse, old.Action.Name)
 				}
-				delete(s.bindings, e.Binding.Trigger)
+				delete(cur.bindings, e.Binding.Trigger)
 				s.chainParent = nil
+				cur = s
 				continue
 			}
-			s.bindings[e.Binding.Trigger] = e.Binding
-			s.reverse[e.Binding.Action.Name] = e.Binding.Trigger
+			cur.bindings[e.Binding.Trigger] = e.Binding
+			cur.reverse[e.Binding.Action.Name] = e.Binding.Trigger
 			t := e.Binding.Trigger
 			s.chainParent = &t
+			cur = s
 		case ElemLeader:
 			t := e.Leader
 			s.chainParent = &t
+			child := cur.leaders[t]
+			if child == nil {
+				child = NewSet()
+				cur.leaders[t] = child
+			}
+			cur = child
 		}
 	}
 	return nil
