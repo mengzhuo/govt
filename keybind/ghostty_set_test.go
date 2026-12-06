@@ -42,3 +42,35 @@ func TestGhosttySetParseAndPut(t *testing.T) {
 		t.Fatal("unbind left chain parent")
 	}
 }
+
+func TestGhosttySetPut(t *testing.T) {
+	s := NewSet()
+	s.Put(Trigger{Key: Key{Unicode: 'a'}}, "new_window")
+	if s.ChainParent() == nil || s.ChainParent().Key.Unicode != 'a' {
+		t.Fatal("put chain parent")
+	}
+	if b := s.Get(Trigger{Key: Key{Unicode: 'a'}}); b == nil || !b.Flags.Consumed {
+		t.Fatalf("put = %+v", b)
+	}
+	s = NewSet()
+	s.PutFlags(Trigger{Key: Key{Unicode: 'a'}}, "new_window", Flags{Consumed: false})
+	if b := s.Get(Trigger{Key: Key{Unicode: 'a'}}); b == nil || b.Flags.Consumed {
+		t.Fatalf("put flags = %+v", b)
+	}
+}
+
+func TestGhosttySetSequenceChainParent(t *testing.T) {
+	s := NewSet()
+	if err := s.ParseAndPut("a>b=new_window"); err != nil {
+		t.Fatal(err)
+	}
+	if s.ChainParent() == nil || s.ChainParent().Key.Unicode != 'b' {
+		t.Fatalf("chain parent = %+v", s.ChainParent())
+	}
+	if err := s.ParseAndPut("a>c=new_tab"); err != nil {
+		t.Fatal(err)
+	}
+	if s.ChainParent() == nil || s.ChainParent().Key.Unicode != 'c' {
+		t.Fatalf("second chain parent = %+v", s.ChainParent())
+	}
+}

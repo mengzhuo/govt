@@ -37,6 +37,23 @@ func (s *Set) GetTrigger(action string) (Trigger, bool) {
 // ChainParent returns the last inserted trigger.
 func (s *Set) ChainParent() *Trigger { return s.chainParent }
 
+// Put inserts a binding with default flags.
+func (s *Set) Put(t Trigger, action string) {
+	s.PutFlags(t, action, Flags{Consumed: true})
+}
+
+// PutFlags inserts a binding with explicit flags.
+func (s *Set) PutFlags(t Trigger, action string, flags Flags) {
+	if s.bindings == nil {
+		s.bindings = map[Trigger]Binding{}
+		s.reverse = map[string]Trigger{}
+	}
+	b := Binding{Trigger: t, Action: Action{Name: action}, Flags: flags}
+	s.bindings[t] = b
+	s.reverse[action] = t
+	s.chainParent = &t
+}
+
 // ParseAndPut parses and inserts one binding.
 func (s *Set) ParseAndPut(str string) error {
 	p, err := NewParser(str)
