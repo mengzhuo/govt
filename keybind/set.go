@@ -1,6 +1,9 @@
 package keybind
 
-import "strings"
+import (
+	"errors"
+	"strings"
+)
 
 // Set stores parsed bindings.
 type Set struct {
@@ -122,6 +125,28 @@ func (s *Set) GetEvent(ev Event) *Binding {
 	if ev.Mods != 0 {
 		noMods := Event{Physical: ev.Physical, Unicode: ev.Unicode, UTF8: ev.UTF8}
 		return s.GetEvent(noMods)
+	}
+	return nil
+}
+
+// ErrNoChainParent reports a chain append without a prior binding.
+var ErrNoChainParent = errors.New("no chain parent")
+
+// AppendChain appends an action to the current chain parent.
+func (s *Set) AppendChain(a Action) error {
+	if s.chainParent == nil || s.chainSet == nil {
+		return ErrNoChainParent
+	}
+	if a.Name == "unbind" {
+		return ErrInvalidFormat
+	}
+	t := *s.chainParent
+	if s.chainSet.chain == nil {
+		s.chainSet.chain = map[Trigger][]Action{}
+	}
+	s.chainSet.chain[t] = append(s.chainSet.chain[t], a)
+	if old, ok := s.chainSet.bindings[t]; ok {
+		delete(s.chainSet.reverse, old.Action.Name)
 	}
 	return nil
 }

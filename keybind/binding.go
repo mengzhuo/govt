@@ -44,6 +44,15 @@ type Flags struct {
 	All         bool
 }
 
+// ParseAction parses a standalone action string.
+func ParseAction(s string) (Action, error) {
+	var b Binding
+	if err := parseAction(&b, s); err != nil {
+		return Action{}, err
+	}
+	return b.Action, nil
+}
+
 // Action is a parsed binding action.
 type Action struct {
 	Name string

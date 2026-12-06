@@ -402,3 +402,51 @@ func TestGhosttySetGetEventCatchAllMods(t *testing.T) {
 		t.Fatal("alt fallback")
 	}
 }
+
+func TestGhosttyActionFormat(t *testing.T) {
+	for _, s := range []string{"text:👻Ghostty'\"", "text:", "set_tab_title:foo bar"} {
+		a, err := ParseAction(s)
+		if err != nil {
+			t.Fatalf("%q: %v", s, err)
+		}
+		got, err := ParseAction(a.String())
+		if err != nil || got.String() != a.String() {
+			t.Errorf("roundtrip %q = %+v %v", s, got, err)
+		}
+	}
+	if got := (Action{Name: "set_tab_title", Args: []string{"foo bar"}}).String(); got != "set_tab_title:foo bar" {
+		t.Fatalf("title = %q", got)
+	}
+}
+
+func TestGhosttySetAppendChain(t *testing.T) {
+	s := NewSet()
+	if err := s.AppendChain(Action{Name: "new_tab"}); err != ErrNoChainParent {
+		t.Fatalf("no parent = %v", err)
+	}
+	s.Put(Trigger{Key: Key{Unicode: 'a'}}, "new_window")
+	if err := s.AppendChain(Action{Name: "new_tab"}); err != nil {
+		t.Fatal(err)
+	}
+	b := s.Get(Trigger{Key: Key{Unicode: 'a'}})
+	if b == nil || len(b.Chain) != 2 {
+		t.Fatalf("chain = %+v", b)
+	}
+	if _, ok := s.GetTrigger("new_window"); ok {
+		t.Fatal("reverse remained")
+	}
+	if err := s.AppendChain(Action{Name: "close_surface"}); err != nil {
+		t.Fatal(err)
+	}
+	if b := s.Get(Trigger{Key: Key{Unicode: 'a'}}); len(b.Chain) != 3 {
+		t.Fatalf("len = %d", len(b.Chain))
+	}
+	s2 := NewSet()
+	s2.PutFlags(Trigger{Key: Key{Unicode: 'a'}}, "new_window", Flags{Consumed: false})
+	if err := s2.AppendChain(Action{Name: "new_tab"}); err != nil {
+		t.Fatal(err)
+	}
+	if b := s2.Get(Trigger{Key: Key{Unicode: 'a'}}); b.Flags.Consumed {
+		t.Fatal("flags lost")
+	}
+}
