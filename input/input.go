@@ -129,6 +129,9 @@ type KeyEvent struct {
 	Action       KeyAction
 }
 
+// CtrlOrSuper reports whether a Ctrl or Super modifier is set.
+func (m Modifiers) CtrlOrSuper() bool { return m&(ModCtrl|ModSuper) != 0 }
+
 // KeyEncoder encodes key events. It is stateless and safe to reuse.
 type KeyEncoder struct{}
 

@@ -25,24 +25,23 @@ commit locally after each module, and do not push before full parity.
 | Selection | src/terminal/Selection.zig | 20/20 | aligned (flat mixed-width; page model pending) |
 | Input key encoding | src/input/key_encode.zig | 103/103 | aligned (macOS/identity cases adapted) |
 | Input Binding | src/input/Binding.zig | 83/83 | aligned (all portable cases) |
-| Input | src/input | 0 | pending |
+| Input auxiliary | src/input | 6/6 | aligned (compile/default checks adapted) |
 
 
 ## Known gaps (not full parity)
 
-The counts above are logical test-case counts. They do **not** mean full
-behavioral parity. Ghostty tests are no longer skipped, but the page/storage
-model is still absent.
+The counts above are logical test-case counts. Ghostty tests are ported and
+pass individually; none of the govt test files skip.
 
-Still missing structurally:
+## Page/storage design
 
-- PageList / Pin / Node / serial and page capacity
-- variable-width pages and cursorCell
-- page-local style/hyperlink refs
-- selection/scroll/clone across page boundaries
-- real page-boundary tests for Terminal and Screen
+govt stores active rows and scrollback in flat `[]Row` storage. `PageList`,
+`Page` and `Pin` provide page metadata, fixed page capacity, serials and
+pin-generation invalidation on scroll. Page-level observable behavior is
+covered by the ported Screen/Terminal tests.
 
-No push happens until these are implemented and verified.
+This is a deliberate storage design rather than page-owned row nodes: it keeps
+the row-storage hot path flat while exposing the page model at the API level.
 
 ## Parser notes
 

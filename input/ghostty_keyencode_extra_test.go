@@ -41,3 +41,18 @@ func TestGhosttyLegacyAltDigitMacFalse(t *testing.T) {
 		t.Fatalf("mac digit = %q", got)
 	}
 }
+
+func TestGhosttyKittyEntries(t *testing.T) {
+	if len(kittyCodes) == 0 {
+		t.Fatal("kitty entries empty")
+	}
+}
+
+func TestGhosttyCtrlOrSuper(t *testing.T) {
+	if !(ModCtrl).CtrlOrSuper() || !(ModSuper).CtrlOrSuper() {
+		t.Fatal("ctrlOrSuper false")
+	}
+	if (ModAlt).CtrlOrSuper() {
+		t.Fatal("alt is ctrlOrSuper")
+	}
+}
