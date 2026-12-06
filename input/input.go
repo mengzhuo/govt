@@ -177,18 +177,40 @@ func (KeyEncoder) Encode(ev KeyEvent, modes ModeState) []byte {
 		return tildeKey(5, mod)
 	case KeyPageDown:
 		return tildeKey(6, mod)
-	case KeyF1, KeyF2, KeyF3, KeyF4:
-		if mod != 1 {
-			return tildeKey(int(ev.Key-KeyF1)+11, mod)
+	case KeyF1:
+		if mod == 1 {
+			return []byte{0x1b, 'O', 'P'}
 		}
-		return []byte{0x1b, 'O', byte('P' + ev.Key - KeyF1)}
+		return csiKey('P', mod)
+	case KeyF2:
+		if mod == 1 {
+			return []byte{0x1b, 'O', 'Q'}
+		}
+		return csiKey('Q', mod)
+	case KeyF3:
+		if mod == 1 {
+			return []byte{0x1b, 'O', 'R'}
+		}
+		return tildeKey(13, mod)
+	case KeyF4:
+		if mod == 1 {
+			return []byte{0x1b, 'O', 'S'}
+		}
+		return csiKey('S', mod)
 	case KeyF5, KeyF6, KeyF7, KeyF8, KeyF9, KeyF10, KeyF11, KeyF12:
 		codes := map[Key]int{KeyF5: 15, KeyF6: 17, KeyF7: 18, KeyF8: 19, KeyF9: 20, KeyF10: 21, KeyF11: 23, KeyF12: 24}
 		return tildeKey(codes[ev.Key], mod)
 	case KeyF13, KeyF14, KeyF15, KeyF16, KeyF17, KeyF18, KeyF19, KeyF20, KeyF21, KeyF22, KeyF23, KeyF24:
 		return tildeKey(25+int(ev.Key-KeyF13), mod)
 	case KeyBackspace:
-		return []byte{0x7f}
+		b := byte(0x7f)
+		if ev.Mods&ModCtrl != 0 {
+			b = 0x08
+		}
+		if ev.Mods&ModAlt != 0 {
+			return []byte{0x1b, b}
+		}
+		return []byte{b}
 	case KeyEnter:
 		return []byte{'\r'}
 	case KeyTab:

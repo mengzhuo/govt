@@ -141,3 +141,49 @@ func TestGhosttyKeyEncodeKittyAssociatedCtrl(t *testing.T) {
 		t.Fatalf("ctrl = %q", got)
 	}
 }
+
+func TestGhosttyKeyEncodeLegacyCtrl(t *testing.T) {
+	enc := KeyEncoder{}
+	if got := string(enc.Encode(KeyEvent{Rune: 'c', Mods: ModCtrl}, mode.State{})); got != "\x03" {
+		t.Fatalf("ctrl+c = %q", got)
+	}
+	if got := string(enc.Encode(KeyEvent{Rune: ' ', Mods: ModCtrl}, mode.State{})); got != "\x00" {
+		t.Fatalf("ctrl+space = %q", got)
+	}
+}
+
+func TestGhosttyKeyEncodeLegacyBackspaceMods(t *testing.T) {
+	enc := KeyEncoder{}
+	if got := string(enc.Encode(KeyEvent{Key: KeyBackspace, Mods: ModCtrl | ModShift}, mode.State{})); got != "\x08" {
+		t.Fatalf("ctrl+shift+backspace = %q", got)
+	}
+	if got := string(enc.Encode(KeyEvent{Key: KeyBackspace, Mods: ModCtrl | ModShift | ModAlt}, mode.State{})); got != "\x1b\x08" {
+		t.Fatalf("ctrl+alt+shift+backspace = %q", got)
+	}
+}
+
+func TestGhosttyKeyEncodeLegacyAlt(t *testing.T) {
+	enc := KeyEncoder{}
+	if got := string(enc.Encode(KeyEvent{Rune: 'c', Mods: ModAlt}, mode.State{})); got != "\x1bc" {
+		t.Fatalf("alt+c = %q", got)
+	}
+}
+
+func TestGhosttyKeyEncodeLegacyFunction(t *testing.T) {
+	enc := KeyEncoder{}
+	cases := []struct {
+		key  Key
+		want string
+	}{
+		{KeyF1, "\x1b[1;5P"},
+		{KeyF2, "\x1b[1;5Q"},
+		{KeyF3, "\x1b[13;5~"},
+		{KeyF4, "\x1b[1;5S"},
+		{KeyF5, "\x1b[15;5~"},
+	}
+	for _, tc := range cases {
+		if got := string(enc.Encode(KeyEvent{Key: tc.key, Mods: ModCtrl}, mode.State{})); got != tc.want {
+			t.Errorf("%v = %q want %q", tc.key, got, tc.want)
+		}
+	}
+}
