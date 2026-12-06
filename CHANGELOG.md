@@ -2,6 +2,21 @@
 
 All notable changes to this project are documented here.
 
+## [0.5.1] - 2026-12-06
+
+### Added
+
+- Ghostty parity test suite across parser, modes, SGR, OSC, DCS, device
+  reports, tabstops, screen, terminal, selection and input encoding.
+- `PageList`/`Page`/`Pin` page metadata with serials and generation bounds.
+- `keybind` package with binding parsing, sequences, chains and reverse maps.
+
+### Performance
+
+- AVX2 ASCII cell filling and zero filling for row writes and erases.
+- Fixed-capacity scrollback reuse: the scroll hot path no longer allocates.
+- Zero-copy `Parser.WriteString`.
+
 ## [0.4.1] - 2026-12-03
 
 ### Fixed
