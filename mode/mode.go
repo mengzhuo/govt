@@ -26,4 +26,5 @@ type State struct {
 	AlternateScroll   bool
 	KittyKeyboard     uint8
 	ModifyOtherKeys   uint8
+	BackarrowKey      bool
 }

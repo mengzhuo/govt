@@ -187,3 +187,63 @@ func TestGhosttyKeyEncodeLegacyFunction(t *testing.T) {
 		}
 	}
 }
+
+func TestGhosttyKeyEncodeDeadKey(t *testing.T) {
+	enc := KeyEncoder{}
+	flags := kittyMode(KittyDisambiguate | KittyReportAll | KittyReportAlternate | KittyReportAssociated)
+	if got := string(enc.Encode(KeyEvent{Key: KeyEnter, Text: "A"}, flags)); got != "A" {
+		t.Fatalf("kitty enter = %q", got)
+	}
+	if got := enc.Encode(KeyEvent{Key: KeyBackspace, Text: "A"}, flags); len(got) != 0 {
+		t.Fatalf("kitty backspace = %q", got)
+	}
+	if got := string(enc.Encode(KeyEvent{Key: KeyEnter, Text: "A"}, mode.State{})); got != "A" {
+		t.Fatalf("legacy enter = %q", got)
+	}
+	if got := string(enc.Encode(KeyEvent{Key: KeyEscape, Text: "A"}, mode.State{})); got != "A" {
+		t.Fatalf("legacy esc = %q", got)
+	}
+	if got := enc.Encode(KeyEvent{Key: KeyBackspace, Text: "A"}, mode.State{}); len(got) != 0 {
+		t.Fatalf("legacy backspace = %q", got)
+	}
+}
+
+func TestGhosttyKeyEncodeDeleteAltOmit(t *testing.T) {
+	enc := KeyEncoder{}
+	flags := kittyMode(KittyDisambiguate | KittyReportAlternate | KittyReportAll)
+	if got := string(enc.Encode(KeyEvent{Key: KeyDelete, Text: "\x7f"}, flags)); got != "\x1b[3~" {
+		t.Fatalf("delete = %q", got)
+	}
+}
+
+func TestGhosttyKeyEncodeBackspaceReportAll(t *testing.T) {
+	enc := KeyEncoder{}
+	flags := kittyMode(KittyDisambiguate | KittyReportEvents | KittyReportAlternate | KittyReportAll | KittyReportAssociated)
+	if got := string(enc.Encode(KeyEvent{Key: KeyBackspace}, flags)); got != "\x1b[127u" {
+		t.Fatalf("backspace = %q", got)
+	}
+}
+
+func TestGhosttyKeyEncodeBackspaceDECBKM(t *testing.T) {
+	enc := KeyEncoder{}
+	cases := []struct {
+		ctrl bool
+		bkm  bool
+		want string
+	}{
+		{false, false, "\x7f"},
+		{true, false, "\x08"},
+		{false, true, "\x08"},
+		{true, true, "\x7f"},
+	}
+	for _, tc := range cases {
+		mods := Modifiers(0)
+		if tc.ctrl {
+			mods = ModCtrl
+		}
+		got := string(enc.Encode(KeyEvent{Key: KeyBackspace, Mods: mods}, mode.State{BackarrowKey: tc.bkm}))
+		if got != tc.want {
+			t.Errorf("ctrl=%v bkm=%v = %q want %q", tc.ctrl, tc.bkm, got, tc.want)
+		}
+	}
+}

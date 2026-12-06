@@ -152,6 +152,14 @@ func (KeyEncoder) Encode(ev KeyEvent, modes ModeState) []byte {
 	if ev.Action == KeyRelease {
 		return nil
 	}
+	if ev.Text != "" && printableText(ev.Text) {
+		switch ev.Key {
+		case KeyEnter, KeyEscape:
+			return []byte(ev.Text)
+		case KeyBackspace:
+			return nil
+		}
+	}
 	mod := xtermModifier(ev.Mods)
 	switch ev.Key {
 	case KeyUp, KeyDown, KeyRight, KeyLeft:
@@ -204,8 +212,15 @@ func (KeyEncoder) Encode(ev KeyEvent, modes ModeState) []byte {
 		return tildeKey(25+int(ev.Key-KeyF13), mod)
 	case KeyBackspace:
 		b := byte(0x7f)
-		if ev.Mods&ModCtrl != 0 {
+		if modes.BackarrowKey {
 			b = 0x08
+		}
+		if ev.Mods&ModCtrl != 0 {
+			if modes.BackarrowKey {
+				b = 0x7f
+			} else {
+				b = 0x08
+			}
 		}
 		if ev.Mods&ModAlt != 0 {
 			return []byte{0x1b, b}
@@ -271,6 +286,18 @@ var kittyCodes = map[Key]int{
 	KeyF24:         57387,
 }
 
+func printableText(s string) bool {
+	if s == "" {
+		return false
+	}
+	for _, r := range s {
+		if r < 0x20 || r == 0x7f {
+			return false
+		}
+	}
+	return true
+}
+
 func kittyRune(ev KeyEvent, flags KittyFlags) ([]byte, bool) {
 	if ev.Rune == 0 {
 		return nil, false
@@ -286,6 +313,14 @@ func kittyRune(ev KeyEvent, flags KittyFlags) ([]byte, bool) {
 }
 
 func kittySpecial(ev KeyEvent, flags KittyFlags) []byte {
+	if ev.Text != "" && printableText(ev.Text) {
+		switch ev.Key {
+		case KeyEnter:
+			return []byte(ev.Text)
+		case KeyBackspace:
+			return nil
+		}
+	}
 	if ev.Mods == 0 && ev.Action == KeyPress && flags&KittyReportAll == 0 {
 		fn := map[Key]string{KeyF1: "\x1b[P", KeyF2: "\x1b[Q", KeyF3: "\x1b[R", KeyF4: "\x1b[S", KeyF5: "\x1b[15~", KeyF6: "\x1b[17~", KeyF7: "\x1b[18~", KeyF8: "\x1b[19~", KeyF9: "\x1b[20~", KeyF10: "\x1b[21~", KeyF11: "\x1b[23~", KeyF12: "\x1b[24~"}
 		if s, ok := fn[ev.Key]; ok {
