@@ -25,6 +25,7 @@ const (
 	ModCtrl
 	ModSuper
 	ModNumLock
+	ModCapsLock
 )
 
 // Key identifies a non-printable key.
@@ -375,6 +376,14 @@ func kittyRune(ev KeyEvent, flags KittyFlags) ([]byte, bool) {
 	if ev.Rune == 0 {
 		return nil, false
 	}
+	if flags&KittyReportAll == 0 && ev.Mods&(ModCtrl|ModAlt|ModSuper) == 0 && printableText(ev.Text) {
+		if ev.Action == KeyRepeat {
+			return []byte(ev.Text), true
+		}
+		if ev.Action == KeyPress && flags&(KittyReportEvents|KittyReportText|KittyReportAlternate|KittyReportAssociated) == 0 {
+			return []byte(ev.Text), true
+		}
+	}
 	if ev.Action == KeyRepeat && flags&KittyReportEvents == 0 && ev.Text != "" {
 		return []byte(ev.Text), true
 	}
@@ -621,6 +630,9 @@ func xtermModifier(m Modifiers) int {
 	}
 	if m&ModSuper != 0 {
 		n += 8
+	}
+	if m&ModCapsLock != 0 {
+		n += 64
 	}
 	return n
 }

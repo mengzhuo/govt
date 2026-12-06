@@ -505,3 +505,30 @@ func TestGhosttyKeyEncodeKittyUpUtf8(t *testing.T) {
 		t.Fatalf("up utf8 = %q", got)
 	}
 }
+
+func TestGhosttyKeyEncodeKittyCapsLock(t *testing.T) {
+	enc := KeyEncoder{}
+	flags := kittyMode(KittyDisambiguate | KittyReportAll | KittyReportAlternate | KittyReportAssociated)
+	ev := KeyEvent{Rune: 'j', Text: "J", Mods: ModCapsLock}
+	if got := string(enc.Encode(ev, flags)); got != "\x1b[106;65;74u" {
+		t.Fatalf("caps = %q", got)
+	}
+}
+
+func TestGhosttyKeyEncodeKittyColon(t *testing.T) {
+	enc := KeyEncoder{}
+	flags := kittyMode(KittyDisambiguate | KittyReportAll | KittyReportAlternate | KittyReportAssociated)
+	ev := KeyEvent{Rune: ';', ShiftedRune: ':', Text: ":", Mods: ModShift}
+	if got := string(enc.Encode(ev, flags)); got != "\x1b[59:58;2;58u" {
+		t.Fatalf("colon = %q", got)
+	}
+}
+
+func TestGhosttyKeyEncodeKittyTextFallback(t *testing.T) {
+	enc := KeyEncoder{}
+	flags := kittyMode(KittyDisambiguate | KittyReportEvents | KittyReportAlternate | KittyReportAssociated)
+	ev := KeyEvent{Rune: '!', Text: "!", Mods: ModShift, Action: KeyRepeat}
+	if got := string(enc.Encode(ev, flags)); got != "!" {
+		t.Fatalf("repeat = %q", got)
+	}
+}
