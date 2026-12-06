@@ -24,7 +24,7 @@ commit locally after each module, and do not push before full parity.
 | Terminal | src/terminal/Terminal.zig | 511/511 | tests ported on flat rows; page model pending |
 | Selection | src/terminal/Selection.zig | 20/20 | aligned (flat mixed-width; page model pending) |
 | Input key encoding | src/input/key_encode.zig | 103/103 | aligned (macOS/identity cases adapted) |
-| Input Binding | src/input/Binding.zig | 37/83 | in progress (reverse mappings) |
+| Input Binding | src/input/Binding.zig | 42/83 | in progress (chain actions) |
 | Input | src/input | 0 | pending |
 
 

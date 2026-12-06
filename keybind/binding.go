@@ -59,6 +59,7 @@ type Binding struct {
 	Trigger Trigger
 	Action  Action
 	Flags   Flags
+	Chain   []Action
 }
 
 // ParseSingle parses one "trigger=action" binding.

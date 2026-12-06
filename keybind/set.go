@@ -6,11 +6,13 @@ type Set struct {
 	reverse     map[string]Trigger
 	chainParent *Trigger
 	leaders     map[Trigger]*Set
+	chain       map[Trigger][]Action
+	chainSet    *Set
 }
 
 // NewSet creates an empty set.
 func NewSet() *Set {
-	return &Set{bindings: map[Trigger]Binding{}, reverse: map[string]Trigger{}, leaders: map[Trigger]*Set{}}
+	return &Set{bindings: map[Trigger]Binding{}, reverse: map[string]Trigger{}, leaders: map[Trigger]*Set{}, chain: map[Trigger][]Action{}}
 }
 
 // GetLeader returns the child set for a sequence leader.
@@ -34,6 +36,7 @@ func (s *Set) Get(t Trigger) *Binding {
 	if !ok {
 		return nil
 	}
+	b.Chain = append([]Action{b.Action}, s.chain[t]...)
 	return &b
 }
 
@@ -61,6 +64,9 @@ func (s *Set) Clone() *Set {
 	for t, child := range s.leaders {
 		c.leaders[t] = child.Clone()
 	}
+	for t, a := range s.chain {
+		c.chain[t] = append([]Action(nil), a...)
+	}
 	return c
 }
 
@@ -77,16 +83,21 @@ func (s *Set) PutFlags(t Trigger, action string, flags Flags) {
 	if s.bindings == nil {
 		s.bindings = map[Trigger]Binding{}
 		s.reverse = map[string]Trigger{}
+		s.leaders = map[Trigger]*Set{}
+		s.chain = map[Trigger][]Action{}
 	}
 	if old, ok := s.bindings[t]; ok {
 		delete(s.reverse, old.Action.Name)
 	}
+	delete(s.leaders, t)
 	b := Binding{Trigger: t, Action: Action{Name: action}, Flags: flags}
 	s.bindings[t] = b
+	delete(s.chain, t)
 	if !flags.Performable {
 		s.reverse[action] = t
 	}
 	s.chainParent = &t
+	s.chainSet = s
 }
 
 // ParseAndPut parses and inserts one binding.
@@ -95,6 +106,7 @@ func (s *Set) ParseAndPut(str string) error {
 		s.bindings = map[Trigger]Binding{}
 		s.reverse = map[string]Trigger{}
 		s.leaders = map[Trigger]*Set{}
+		s.chain = map[Trigger][]Action{}
 	}
 	p, err := NewParser(str)
 	if err != nil {
@@ -123,16 +135,32 @@ func (s *Set) ParseAndPut(str string) error {
 			if old, ok := cur.bindings[e.Binding.Trigger]; ok {
 				delete(cur.reverse, old.Action.Name)
 			}
+			delete(cur.leaders, e.Binding.Trigger)
 			cur.bindings[e.Binding.Trigger] = e.Binding
 			if !e.Binding.Flags.Performable {
 				cur.reverse[e.Binding.Action.Name] = e.Binding.Trigger
 			}
 			t := e.Binding.Trigger
 			s.chainParent = &t
+			s.chainSet = cur
+			delete(cur.chain, t)
 			cur = s
+		case ElemChain:
+			if s.chainParent == nil || s.chainSet == nil {
+				return ErrInvalidFormat
+			}
+			t := *s.chainParent
+			s.chainSet.chain[t] = append(s.chainSet.chain[t], e.Chain)
+			if old, ok := s.chainSet.bindings[t]; ok {
+				delete(s.chainSet.reverse, old.Action.Name)
+			}
 		case ElemLeader:
 			t := e.Leader
 			s.chainParent = &t
+			if old, ok := cur.bindings[t]; ok {
+				delete(cur.reverse, old.Action.Name)
+				delete(cur.bindings, t)
+			}
 			child := cur.leaders[t]
 			if child == nil {
 				child = NewSet()

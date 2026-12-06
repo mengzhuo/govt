@@ -194,3 +194,75 @@ func TestGhosttySetOverwriteReverse(t *testing.T) {
 		t.Fatal("new reverse missing")
 	}
 }
+
+func TestGhosttySetOverwriteSequence(t *testing.T) {
+	s := NewSet()
+	if err := s.ParseAndPut("a>b=new_window"); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.ParseAndPut("a=new_tab"); err != nil {
+		t.Fatal(err)
+	}
+	b := s.Get(Trigger{Key: Key{Unicode: 'a'}})
+	if b == nil || b.Action.Name != "new_tab" {
+		t.Fatalf("overwrite leaf = %+v", b)
+	}
+	if s.GetLeader(Trigger{Key: Key{Unicode: 'a'}}) != nil {
+		t.Fatal("leader remains")
+	}
+}
+
+func TestGhosttySetOverwriteLeader(t *testing.T) {
+	s := NewSet()
+	s.Put(Trigger{Key: Key{Unicode: 'a'}}, "new_window")
+	if err := s.ParseAndPut("a>b=new_tab"); err != nil {
+		t.Fatal(err)
+	}
+	if s.Get(Trigger{Key: Key{Unicode: 'a'}}) != nil {
+		t.Fatal("leaf remains")
+	}
+	inner := s.GetLeader(Trigger{Key: Key{Unicode: 'a'}})
+	if inner == nil || inner.Get(Trigger{Key: Key{Unicode: 'b'}}) == nil {
+		t.Fatal("leader missing")
+	}
+}
+
+func TestGhosttySetChain(t *testing.T) {
+	s := NewSet()
+	if err := s.ParseAndPut("a=new_window"); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.ParseAndPut("chain=new_tab"); err != nil {
+		t.Fatal(err)
+	}
+	b := s.Get(Trigger{Key: Key{Unicode: 'a'}})
+	if b == nil || len(b.Chain) != 2 || b.Chain[0].Name != "new_window" || b.Chain[1].Name != "new_tab" {
+		t.Fatalf("chain = %+v", b)
+	}
+	if _, ok := s.GetTrigger("new_window"); ok {
+		t.Fatal("chain reverse exists")
+	}
+}
+
+func TestGhosttySetChainNoParent(t *testing.T) {
+	s := NewSet()
+	if err := s.ParseAndPut("chain=new_tab"); err == nil {
+		t.Fatal("chain without parent accepted")
+	}
+}
+
+func TestGhosttySetChainMultiple(t *testing.T) {
+	s := NewSet()
+	if err := s.ParseAndPut("a=new_window"); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.ParseAndPut("chain=new_tab"); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.ParseAndPut("chain=close_surface"); err != nil {
+		t.Fatal(err)
+	}
+	if b := s.Get(Trigger{Key: Key{Unicode: 'a'}}); len(b.Chain) != 3 {
+		t.Fatalf("chain len = %d", len(b.Chain))
+	}
+}
