@@ -468,3 +468,40 @@ func TestGhosttyKeyEncodeKittyAltText(t *testing.T) {
 		t.Fatalf("alt text = %q", got)
 	}
 }
+
+func TestGhosttyKeyEncodeKittyNumpad(t *testing.T) {
+	enc := KeyEncoder{}
+	flags := kittyMode(KittyDisambiguate | KittyReportEvents | KittyReportAlternate | KittyReportAll | KittyReportAssociated)
+	if got := string(enc.Encode(KeyEvent{Key: KeyNumpad1, Text: "1"}, flags)); got != "\x1b[57400;;49u" {
+		t.Fatalf("numpad = %q", got)
+	}
+}
+
+func TestGhosttyKeyEncodeKittyRuAlternates(t *testing.T) {
+	enc := KeyEncoder{}
+	flags := kittyMode(KittyDisambiguate | KittyReportAll | KittyReportAlternate | KittyReportAssociated)
+	ev := KeyEvent{Rune: 1095, BaseRune: 59, Text: "ч"}
+	if got := string(enc.Encode(ev, flags)); got != "\x1b[1095::59;;1095u" {
+		t.Fatalf("ru = %q", got)
+	}
+	ev = KeyEvent{Rune: 1095, ShiftedRune: 1063, BaseRune: 59, Text: "Ч", Mods: ModShift}
+	if got := string(enc.Encode(ev, flags)); got != "\x1b[1095:1063:59;2;1063u" {
+		t.Fatalf("ru shift = %q", got)
+	}
+}
+
+func TestGhosttyKeyEncodeKittyHuRelease(t *testing.T) {
+	enc := KeyEncoder{}
+	flags := kittyMode(KittyDisambiguate | KittyReportAll | KittyReportAlternate | KittyReportAssociated | KittyReportEvents)
+	ev := KeyEvent{Rune: 337, BaseRune: 91, Mods: ModCtrl, Action: KeyRelease}
+	if got := string(enc.Encode(ev, flags)); got != "\x1b[337::91;5:3u" {
+		t.Fatalf("hu release = %q", got)
+	}
+}
+
+func TestGhosttyKeyEncodeKittyUpUtf8(t *testing.T) {
+	enc := KeyEncoder{}
+	if got := string(enc.Encode(KeyEvent{Key: KeyUp, Text: "\x1e"}, kittyMode(KittyDisambiguate))); got != "\x1b[A" {
+		t.Fatalf("up utf8 = %q", got)
+	}
+}

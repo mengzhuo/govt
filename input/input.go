@@ -323,6 +323,7 @@ var kittyCodes = map[Key]int{
 	KeyHome:        57356,
 	KeyEnd:         57357,
 	KeyCapsLock:    57358,
+	KeyNumpad1:     57400,
 	KeyShiftLeft:   57441,
 	KeyControlLeft: 57442,
 	KeyAltLeft:     57443,
