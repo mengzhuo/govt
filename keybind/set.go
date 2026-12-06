@@ -46,6 +46,24 @@ func (s *Set) GetTrigger(action string) (Trigger, bool) {
 	return t, ok
 }
 
+// Clone returns a deep copy with no chain parent.
+func (s *Set) Clone() *Set {
+	if s == nil {
+		return nil
+	}
+	c := NewSet()
+	for t, b := range s.bindings {
+		c.bindings[t] = b
+	}
+	for name, t := range s.reverse {
+		c.reverse[name] = t
+	}
+	for t, child := range s.leaders {
+		c.leaders[t] = child.Clone()
+	}
+	return c
+}
+
 // ChainParent returns the last inserted trigger.
 func (s *Set) ChainParent() *Trigger { return s.chainParent }
 

@@ -133,3 +133,32 @@ func TestGhosttySetInvalidPreservesChain(t *testing.T) {
 		t.Fatal("chain parent changed")
 	}
 }
+
+func TestGhosttySetClone(t *testing.T) {
+	s := NewSet()
+	if err := s.ParseAndPut("a=new_window"); err != nil {
+		t.Fatal(err)
+	}
+	c := s.Clone()
+	if c.ChainParent() != nil {
+		t.Fatal("clone chain parent")
+	}
+	if b := c.Get(Trigger{Key: Key{Unicode: 'a'}}); b == nil || b.Action.Name != "new_window" {
+		t.Fatalf("clone leaf = %+v", b)
+	}
+	if tr, ok := c.GetTrigger("new_window"); !ok || tr.Key.Unicode != 'a' {
+		t.Fatal("clone reverse")
+	}
+}
+
+func TestGhosttySetCloneSequence(t *testing.T) {
+	s := NewSet()
+	if err := s.ParseAndPut("a>b=new_window"); err != nil {
+		t.Fatal(err)
+	}
+	c := s.Clone()
+	inner := c.GetLeader(Trigger{Key: Key{Unicode: 'a'}})
+	if inner == nil || inner.Get(Trigger{Key: Key{Unicode: 'b'}}) == nil {
+		t.Fatal("clone sequence")
+	}
+}
