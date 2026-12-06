@@ -70,6 +70,7 @@ const (
 	KeyF22
 	KeyF23
 	KeyF24
+	KeyF25
 
 	KeyCapsLock
 	KeyScrollLock
@@ -79,6 +80,8 @@ const (
 	KeyMenu
 	KeyNumpadEnter
 	KeyNumpad1
+	KeyHelp
+	KeyContextMenu
 )
 
 // KeyAction is the keyboard event phase.
@@ -138,6 +141,9 @@ func (KeyEncoder) Encode(ev KeyEvent, modes ModeState) []byte {
 		if ev.Action == KeyRelease {
 			return nil
 		}
+		if ev.Mods&ModSuper != 0 && ev.Mods&(ModCtrl|ModAlt) == 0 {
+			return nil
+		}
 		if ev.Mods&ModCtrl != 0 && ev.Mods&ModAlt == 0 {
 			code := ev.Rune
 			if ev.Text != "" {
@@ -147,6 +153,9 @@ func (KeyEncoder) Encode(ev KeyEvent, modes ModeState) []byte {
 			}
 			if ev.Mods&ModShift != 0 && (code == 'I' || code == 'M') {
 				code = ev.Rune
+			}
+			if code >= 0x80 {
+				return []byte(fmt.Sprintf("\x1b[%d;%du", code, xtermModifier(ev.Mods)))
 			}
 			switch code {
 			case 'i', 'I', 'm', 'M', '[', '@':
@@ -235,8 +244,9 @@ func (KeyEncoder) Encode(ev KeyEvent, modes ModeState) []byte {
 	case KeyF5, KeyF6, KeyF7, KeyF8, KeyF9, KeyF10, KeyF11, KeyF12:
 		codes := map[Key]int{KeyF5: 15, KeyF6: 17, KeyF7: 18, KeyF8: 19, KeyF9: 20, KeyF10: 21, KeyF11: 23, KeyF12: 24}
 		return tildeKey(codes[ev.Key], mod)
-	case KeyF13, KeyF14, KeyF15, KeyF16, KeyF17, KeyF18, KeyF19, KeyF20, KeyF21, KeyF22, KeyF23, KeyF24:
-		return tildeKey(25+int(ev.Key-KeyF13), mod)
+	case KeyF13, KeyF14, KeyF15, KeyF16, KeyF17, KeyF18, KeyF19, KeyF20, KeyF21, KeyF22, KeyF23, KeyF24, KeyF25:
+		codes := map[Key]int{KeyF13: 25, KeyF14: 26, KeyF15: 28, KeyF16: 29, KeyF17: 31, KeyF18: 32, KeyF19: 33, KeyF20: 34, KeyF21: 42, KeyF22: 43, KeyF23: 44, KeyF24: 45, KeyF25: 46}
+		return tildeKey(codes[ev.Key], mod)
 	case KeyBackspace:
 		b := byte(0x7f)
 		if modes.BackarrowKey {
@@ -257,6 +267,10 @@ func (KeyEncoder) Encode(ev KeyEvent, modes ModeState) []byte {
 		return []byte{'\r'}
 	case KeyNumpadEnter:
 		return []byte{'\r'}
+	case KeyHelp:
+		return tildeKey(28, mod)
+	case KeyContextMenu:
+		return tildeKey(29, mod)
 	case KeyNumpad1:
 		if modes.ApplicationKeypad {
 			if mod == 1 {

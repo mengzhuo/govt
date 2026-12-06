@@ -357,3 +357,60 @@ func TestGhosttyKeyEncodeCtrlShiftNoSeq(t *testing.T) {
 		}
 	}
 }
+
+func TestGhosttyKeyEncodeLegacyF13F25(t *testing.T) {
+	enc := KeyEncoder{}
+	cases := []struct {
+		key  Key
+		code int
+	}{
+		{KeyF13, 25}, {KeyF14, 26}, {KeyF15, 28}, {KeyF16, 29},
+		{KeyF17, 31}, {KeyF18, 32}, {KeyF19, 33}, {KeyF20, 34},
+		{KeyF21, 42}, {KeyF22, 43}, {KeyF23, 44}, {KeyF24, 45}, {KeyF25, 46},
+	}
+	for _, tc := range cases {
+		want := "\x1b[" + itoa(tc.code) + "~"
+		if got := string(enc.Encode(KeyEvent{Key: tc.key}, mode.State{})); got != want {
+			t.Errorf("f%v = %q want %q", tc.key, got, want)
+		}
+		want = "\x1b[" + itoa(tc.code) + ";5~"
+		if got := string(enc.Encode(KeyEvent{Key: tc.key, Mods: ModCtrl}, mode.State{ModifyOtherKeys: 2})); got != want {
+			t.Errorf("ctrl f%v = %q want %q", tc.key, got, want)
+		}
+	}
+}
+
+func TestGhosttyKeyEncodeLegacyHelpMenu(t *testing.T) {
+	enc := KeyEncoder{}
+	cases := []struct {
+		key  Key
+		code int
+	}{{KeyHelp, 28}, {KeyContextMenu, 29}}
+	for _, tc := range cases {
+		want := "\x1b[" + itoa(tc.code) + "~"
+		if got := string(enc.Encode(KeyEvent{Key: tc.key}, mode.State{})); got != want {
+			t.Errorf("%v = %q want %q", tc.key, got, want)
+		}
+		want = "\x1b[" + itoa(tc.code) + ";5~"
+		if got := string(enc.Encode(KeyEvent{Key: tc.key, Mods: ModCtrl}, mode.State{ModifyOtherKeys: 2})); got != want {
+			t.Errorf("ctrl %v = %q want %q", tc.key, got, want)
+		}
+	}
+}
+
+func TestGhosttyKeyEncodeLegacyUnicodeCtrl(t *testing.T) {
+	enc := KeyEncoder{}
+	ev := KeyEvent{Rune: 'ő', Text: "ő", Mods: ModCtrl}
+	if got := string(enc.Encode(ev, mode.State{})); got != "\x1b[337;5u" {
+		t.Fatalf("hu = %q", got)
+	}
+}
+
+func TestGhosttyKeyEncodeLegacySuperEmpty(t *testing.T) {
+	enc := KeyEncoder{}
+	for _, mods := range []Modifiers{ModSuper, ModSuper | ModShift} {
+		if got := enc.Encode(KeyEvent{Rune: 'b', Text: "B", Mods: mods}, mode.State{}); len(got) != 0 {
+			t.Fatalf("super = %q", got)
+		}
+	}
+}

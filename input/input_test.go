@@ -97,7 +97,7 @@ func TestKeyEncoderBranches(t *testing.T) {
 		{KeyEvent{Rune: ' ', Mods: ModCtrl}, ModeState{}, "\x00"},
 		{KeyEvent{Rune: 'x', Mods: ModAlt | ModCtrl}, ModeState{}, "\x1b\x18"},
 		{KeyEvent{Rune: '!', Mods: ModCtrl}, ModeState{}, "\x01"},
-		{KeyEvent{Rune: 'z', Mods: ModSuper}, ModeState{}, "z"},
+		{KeyEvent{Rune: 'z', Mods: ModSuper}, ModeState{}, ""},
 		{KeyEvent{}, ModeState{}, ""},
 	}
 	for _, tc := range cases {
