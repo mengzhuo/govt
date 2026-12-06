@@ -45,11 +45,18 @@ func TestGhosttyTerminalDeleteWideSpacerHead(t *testing.T) {
 }
 
 func TestGhosttyTerminalDeleteWideTailSplit(t *testing.T) {
-	t.Skip("wide char at the final column uses a spacer head and wraps in govt")
-	term := New(Options{Cols: 5, Rows: 5})
-	term.WriteString("\x1b[1;5H橋\r\x1b[4P")
-	term.WriteString("0")
-	if got := ghosttyScreenText(term, true); got != "0" {
-		t.Fatalf("text = %q", got)
+	term := New(Options{Cols: 8, Rows: 3})
+	term.WriteString(".......😀abcde😀......")
+	if got := ghosttyScreenText(term, true); got != ".......\n😀abcde\n😀......" {
+		t.Fatalf("before = %q", got)
+	}
+	term.WriteString("\x1b[2;2H")
+	term.ClearDirty()
+	term.WriteString("\x1b[3P")
+	if got := ghosttyScreenText(term, true); got != ".......\n cde\n😀......" {
+		t.Fatalf("after = %q", got)
+	}
+	if !term.IsDirty(0) || !term.IsDirty(1) || term.IsDirty(2) {
+		t.Fatalf("dirty = %v %v %v", term.IsDirty(0), term.IsDirty(1), term.IsDirty(2))
 	}
 }

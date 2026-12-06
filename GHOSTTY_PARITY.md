@@ -33,7 +33,6 @@ behavioral parity. The page/storage model is still absent, and these Ghostty
 cases remain explicitly skipped:
 
 - src/terminal/Screen.zig page model / mixed-width page tests
-- ghostty_terminal_deletewide_test.go: wide char at final column split
 - ghostty_terminal_insertmargins_test.go: insertLines both-margin fixture
 - ghostty_dcs_test.go: tmux control mode
 
