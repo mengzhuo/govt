@@ -120,6 +120,7 @@ type KeyEvent struct {
 	Rune        rune
 	ShiftedRune rune
 	BaseRune    rune
+	Unshifted   rune
 	Text        string
 	Composing   bool
 	Mods        Modifiers
@@ -138,6 +139,9 @@ func (KeyEncoder) Encode(ev KeyEvent, modes ModeState) []byte {
 		return nil
 	}
 	if ev.Key == KeyNone {
+		if ev.Action == KeyRelease && ev.Text != "" && ev.Unshifted == 0 {
+			return nil
+		}
 		if modes.KittyKeyboard != 0 {
 			flags := KittyFlags(modes.KittyKeyboard)
 			if modes.MacosOptionAsAlt && ev.Mods&ModAlt != 0 {

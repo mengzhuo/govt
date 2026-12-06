@@ -123,7 +123,7 @@ func TestGhosttyKeyEncodeKittyComposing(t *testing.T) {
 func TestGhosttyKeyEncodeKittyAssociated(t *testing.T) {
 	enc := KeyEncoder{}
 	flags := KittyDisambiguate | KittyReportAll | KittyReportAlternate | KittyReportAssociated
-	ev := KeyEvent{Rune: 'j', ShiftedRune: 'J', Text: "J", Mods: ModShift}
+	ev := KeyEvent{Rune: 'j', ShiftedRune: 'J', Text: "J", Unshifted: 'j', Mods: ModShift}
 	if got := string(enc.Encode(ev, kittyMode(flags))); got != "\x1b[106:74;2;74u" {
 		t.Fatalf("associated = %q", got)
 	}
@@ -615,5 +615,40 @@ func TestGhosttyKeyEncodeLegacyAltCyrillic(t *testing.T) {
 	ev := KeyEvent{Rune: 'ф', Text: "ф", Mods: ModAlt}
 	if got := string(enc.Encode(ev, mode.State{})); got != "\x1bф" {
 		t.Fatalf("alt+ф = %q", got)
+	}
+}
+
+func TestGhosttyKeyEncodeKittyTextFallbackRelease(t *testing.T) {
+	enc := KeyEncoder{}
+	for _, reportAll := range []bool{false, true} {
+		flags := KittyDisambiguate | KittyReportEvents | KittyReportAlternate | KittyReportAssociated
+		if reportAll {
+			flags |= KittyReportAll
+		}
+		ev := KeyEvent{Rune: '!', Text: "!", Mods: ModShift, Action: KeyRelease}
+		if got := enc.Encode(ev, kittyMode(flags)); len(got) != 0 {
+			t.Fatalf("release reportAll=%v = %q", reportAll, got)
+		}
+	}
+}
+
+func TestGhosttyKeyEncodeKittyRuCaps(t *testing.T) {
+	enc := KeyEncoder{}
+	flags := kittyMode(KittyDisambiguate | KittyReportAll | KittyReportAlternate | KittyReportAssociated)
+	ev := KeyEvent{Rune: 1095, BaseRune: 59, Text: "Ч", Mods: ModCapsLock}
+	if got := string(enc.Encode(ev, flags)); got != "\x1b[1095::59;65;1063u" {
+		t.Fatalf("ru caps = %q", got)
+	}
+}
+
+func TestGhosttyKeyEncodeSideCases(t *testing.T) {
+	enc := KeyEncoder{}
+	for i := 0; i < 2; i++ {
+		if got := string(enc.Encode(KeyEvent{Key: KeyTab, Mods: ModShift}, mode.State{})); got != "\x1b[Z" {
+			t.Fatalf("shift tab %d = %q", i, got)
+		}
+	}
+	if got := string(enc.Encode(KeyEvent{Rune: 'c', Text: "c", Mods: ModCtrl}, mode.State{})); got != "\x03" {
+		t.Fatalf("right ctrl = %q", got)
 	}
 }
