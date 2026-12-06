@@ -17,11 +17,11 @@ commit locally after each module, and do not push before full parity.
 | Device attributes | src/terminal/device_attributes.zig | 7/7 | aligned |
 | Device status | src/terminal/device_status.zig | 3/3 | aligned |
 | Tabstops | src/terminal/Tabstops.zig | 7/7 | aligned (fault injection covered) |
-| Screen | src/terminal/Screen.zig | 232/232 | tests ported on flat rows; page model pending |
+| Screen | src/terminal/Screen.zig | 232/232 | tests ported; page metadata model; row storage flat |
 | Input mouse encoding | src/input/mouse_encode.zig | 24/24 | aligned |
 | Input paste | src/input/paste.zig | 14/14 | aligned |
 | Input key remap | src/input/key_mods.zig | 22/22 | aligned |
-| Terminal | src/terminal/Terminal.zig | 511/511 | tests ported on flat rows; page model pending |
+| Terminal | src/terminal/Terminal.zig | 511/511 | tests ported; page metadata model; row storage flat |
 | Selection | src/terminal/Selection.zig | 20/20 | aligned (flat mixed-width; page model pending) |
 | Input key encoding | src/input/key_encode.zig | 103/103 | aligned (macOS/identity cases adapted) |
 | Input Binding | src/input/Binding.zig | 83/83 | aligned (all portable cases) |

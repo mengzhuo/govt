@@ -56,6 +56,7 @@ type printOptions struct {
 // Screen is not safe for concurrent use.
 type Screen struct {
 	cols, rows int
+	pageSerial uint64
 
 	lines      []Row
 	scrollback []Row
@@ -1386,6 +1387,7 @@ func (s *Screen) CursorScrollAbove() {
 // the bottom and pushing rows into scrollback when the region is the whole
 // screen.
 func (s *Screen) scrollUp(n int) {
+	s.pageSerial++
 	if s.scrollRect && (s.left > 0 || s.right < s.cols-1) {
 		s.rectScrollUp(s.top, n)
 		return
