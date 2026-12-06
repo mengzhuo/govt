@@ -306,3 +306,54 @@ func TestGhosttyKeyEncodeLegacyModifyOther(t *testing.T) {
 		}
 	}
 }
+
+func TestGhosttyKeyEncodeLegacyFixterm(t *testing.T) {
+	enc := KeyEncoder{}
+	cases := []struct {
+		ev   KeyEvent
+		want string
+	}{
+		{KeyEvent{Rune: 'i', Text: "i", Mods: ModCtrl}, "\x1b[105;5u"},
+		{KeyEvent{Rune: 'm', Text: "m", Mods: ModCtrl}, "\x1b[109;5u"},
+		{KeyEvent{Rune: '[', Text: "[", Mods: ModCtrl}, "\x1b[91;5u"},
+		{KeyEvent{Rune: '2', Text: "@", Mods: ModCtrl | ModShift}, "\x1b[64;5u"},
+		{KeyEvent{Rune: 'm', Text: "M", Mods: ModCtrl | ModShift}, "\x1b[109;6u"},
+	}
+	for _, tc := range cases {
+		if got := string(enc.Encode(tc.ev, mode.State{})); got != tc.want {
+			t.Errorf("%+v = %q want %q", tc.ev, got, tc.want)
+		}
+	}
+}
+
+func TestGhosttyKeyEncodeLegacyShiftUp(t *testing.T) {
+	enc := KeyEncoder{}
+	if got := string(enc.Encode(KeyEvent{Key: KeyUp, Mods: ModShift}, mode.State{})); got != "\x1b[1;2A" {
+		t.Fatalf("shift up = %q", got)
+	}
+}
+
+func TestGhosttyKeyEncodeLegacyKeypad(t *testing.T) {
+	enc := KeyEncoder{}
+	if got := string(enc.Encode(KeyEvent{Key: KeyNumpadEnter}, mode.State{})); got != "\r" {
+		t.Fatalf("keypad enter = %q", got)
+	}
+	if got := string(enc.Encode(KeyEvent{Key: KeyNumpad1, Text: "1"}, mode.State{})); got != "1" {
+		t.Fatalf("keypad1 = %q", got)
+	}
+	if got := string(enc.Encode(KeyEvent{Key: KeyNumpad1, Text: "1"}, mode.State{ApplicationKeypad: true})); got != "\x1bOq" {
+		t.Fatalf("keypad app = %q", got)
+	}
+	if got := string(enc.Encode(KeyEvent{Key: KeyNumpad1, Text: "1", Mods: ModCtrl}, mode.State{ApplicationKeypad: true})); got != "\x1bO5q" {
+		t.Fatalf("keypad app ctrl = %q", got)
+	}
+}
+
+func TestGhosttyKeyEncodeCtrlShiftNoSeq(t *testing.T) {
+	enc := KeyEncoder{}
+	for _, r := range []rune{'c', 'C'} {
+		if got := enc.Encode(KeyEvent{Rune: r, Mods: ModCtrl | ModShift}, mode.State{}); len(got) != 0 {
+			t.Errorf("%c = %q", r, got)
+		}
+	}
+}

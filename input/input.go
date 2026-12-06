@@ -77,6 +77,8 @@ const (
 	KeyPrintScreen
 	KeyPause
 	KeyMenu
+	KeyNumpadEnter
+	KeyNumpad1
 )
 
 // KeyAction is the keyboard event phase.
@@ -135,6 +137,31 @@ func (KeyEncoder) Encode(ev KeyEvent, modes ModeState) []byte {
 		}
 		if ev.Action == KeyRelease {
 			return nil
+		}
+		if ev.Mods&ModCtrl != 0 && ev.Mods&ModAlt == 0 {
+			code := ev.Rune
+			if ev.Text != "" {
+				if rs := []rune(ev.Text); len(rs) > 0 {
+					code = rs[0]
+				}
+			}
+			if ev.Mods&ModShift != 0 && (code == 'I' || code == 'M') {
+				code = ev.Rune
+			}
+			switch code {
+			case 'i', 'I', 'm', 'M', '[', '@':
+				mod := xtermModifier(ev.Mods)
+				if code == '@' {
+					mod = 5
+				}
+				return []byte(fmt.Sprintf("\x1b[%d;%du", code, mod))
+			}
+		}
+		if ev.Mods&ModCtrl != 0 && ev.Mods&ModShift != 0 && ev.Mods&ModAlt == 0 {
+			r := ev.Rune
+			if r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z' {
+				return nil
+			}
 		}
 		if ev.Text != "" && ev.Text != string(ev.Rune) && ev.Mods&(ModCtrl|ModAlt) == 0 {
 			return []byte(ev.Text)
@@ -228,6 +255,19 @@ func (KeyEncoder) Encode(ev KeyEvent, modes ModeState) []byte {
 		return []byte{b}
 	case KeyEnter:
 		return []byte{'\r'}
+	case KeyNumpadEnter:
+		return []byte{'\r'}
+	case KeyNumpad1:
+		if modes.ApplicationKeypad {
+			if mod == 1 {
+				return []byte{0x1b, 'O', 'q'}
+			}
+			return []byte{0x1b, 'O', byte('0' + mod), 'q'}
+		}
+		if ev.Text != "" {
+			return []byte(ev.Text)
+		}
+		return []byte{'1'}
 	case KeyTab:
 		if ev.Mods&ModShift != 0 {
 			return []byte{0x1b, '[', 'Z'}
