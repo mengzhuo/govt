@@ -93,6 +93,7 @@ type Screen struct {
 	defaultCursorStyle CursorStyle
 	defaultCursorBlink bool
 	cursorDefault      bool
+	styleAllocFail     func() bool
 }
 
 func newScreen(cols, rows, maxScrollback int) *Screen {
@@ -149,6 +150,10 @@ func (s *Screen) Cursor() Cursor { return s.cursor }
 
 // Pen returns the currently active drawing style.
 func (s *Screen) Pen() Style { return s.pen }
+
+// SetStyleAllocFailure installs a test hook that simulates style allocation
+// failure. It returns true when the current SGR update should be rolled back.
+func (s *Screen) SetStyleAllocFailure(f func() bool) { s.styleAllocFail = f }
 
 // Margins returns the scrolling margins (inclusive, zero-based).
 func (s *Screen) Margins() (top, bottom, left, right int) {

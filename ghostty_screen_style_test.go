@@ -41,7 +41,18 @@ func TestGhosttyScreenSetAttributes(t *testing.T) {
 // Ghostty: "Screen setAttributes failure restores the previous style" is an
 // allocator fault-injection test; Go's style representation does not intern.
 func TestGhosttyScreenSetAttributesFailure(t *testing.T) {
-	t.Skip("style interning allocation failure is not exposed")
+	term := New(Options{Cols: 10, Rows: 3})
+	term.WriteString("\x1b[1m")
+	term.Screen().SetStyleAllocFailure(func() bool { return true })
+	term.WriteString("\x1b[31m")
+	if !term.Screen().Pen().Has(AttrBold) || term.Screen().Pen().FG != ColorDefault {
+		t.Fatalf("pen = %+v", term.Screen().Pen())
+	}
+	term.Screen().SetStyleAllocFailure(nil)
+	term.WriteString("\x1b[31m")
+	if term.Screen().Pen().FG == ColorDefault {
+		t.Fatal("fg not applied")
+	}
 }
 
 // Ghostty: "Screen style reset to default"

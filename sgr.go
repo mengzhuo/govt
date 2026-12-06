@@ -9,6 +9,12 @@ import (
 // sgr applies an SGR (CSI m) sequence to the current pen.
 func (t *Terminal) sgr(p *CSIParams) {
 	st := &t.screen.pen
+	before := *st
+	defer func() {
+		if t.screen.styleAllocFail != nil && t.screen.styleAllocFail() {
+			t.screen.pen = before
+		}
+	}()
 	if p.N == 0 {
 		*st = Style{}
 		return
