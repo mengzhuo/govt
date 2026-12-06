@@ -248,6 +248,9 @@ func kittyRune(ev KeyEvent, flags KittyFlags) ([]byte, bool) {
 	if ev.Rune == 0 {
 		return nil, false
 	}
+	if ev.Action == KeyRepeat && flags&KittyReportEvents == 0 && ev.Text != "" {
+		return []byte(ev.Text), true
+	}
 	if ev.Mods == 0 && ev.Action == KeyPress &&
 		flags&(KittyReportAll|KittyReportEvents|KittyReportText|KittyReportAlternate) == 0 {
 		return nil, false
@@ -256,6 +259,39 @@ func kittyRune(ev KeyEvent, flags KittyFlags) ([]byte, bool) {
 }
 
 func kittySpecial(ev KeyEvent, flags KittyFlags) []byte {
+	if ev.Mods == 0 && ev.Action == KeyPress && flags&KittyReportAll == 0 {
+		fn := map[Key]string{KeyF1: "\x1b[P", KeyF2: "\x1b[Q", KeyF3: "\x1b[R", KeyF4: "\x1b[S", KeyF5: "\x1b[15~", KeyF6: "\x1b[17~", KeyF7: "\x1b[18~", KeyF8: "\x1b[19~", KeyF9: "\x1b[20~", KeyF10: "\x1b[21~", KeyF11: "\x1b[23~", KeyF12: "\x1b[24~"}
+		if s, ok := fn[ev.Key]; ok {
+			return []byte(s)
+		}
+		finals := map[Key]byte{KeyUp: 'A', KeyDown: 'B', KeyRight: 'C', KeyLeft: 'D', KeyHome: 'H', KeyEnd: 'F'}
+		if f, ok := finals[ev.Key]; ok {
+			return []byte{'\x1b', '[', f}
+		}
+	}
+	if ev.Key == KeyDelete {
+		mods := xtermModifier(ev.Mods)
+		if ev.Action == KeyPress {
+			if mods == 1 {
+				return []byte("\x1b[3~")
+			}
+			return []byte(fmt.Sprintf("\x1b[3;%d~", mods))
+		}
+		return []byte(fmt.Sprintf("\x1b[3;%d:%d~", mods, kittyAction(ev.Action)))
+	}
+	if ev.Action == KeyRelease && flags&KittyReportAll == 0 {
+		return nil
+	}
+	if ev.Mods == 0 && ev.Action == KeyPress && flags&KittyReportAll == 0 {
+		switch ev.Key {
+		case KeyEnter:
+			return []byte("\r")
+		case KeyBackspace:
+			return []byte("\x7f")
+		case KeyTab:
+			return []byte("\t")
+		}
+	}
 	code, ok := kittyCodes[ev.Key]
 	if !ok {
 		return nil
@@ -269,28 +305,43 @@ func kittySequence(code int, ev KeyEvent, flags KittyFlags) []byte {
 		shifted, base := ev.ShiftedRune, ev.BaseRune
 		if shifted == 0 && ev.Mods&ModShift != 0 {
 			shifted = shiftRune(ev.Rune)
+			if shifted == ev.Rune {
+				shifted = 0
+			}
 		}
-		if shifted == 0 {
-			shifted = ev.Rune
+		if shifted != 0 {
+			params += fmt.Sprintf(":%d", shifted)
+			if base != 0 && base != shifted && base != ev.Rune {
+				params += fmt.Sprintf(":%d", base)
+			}
+		} else if base != 0 {
+			params += fmt.Sprintf("::%d", base)
 		}
-		if base == 0 {
-			base = ev.Rune
-		}
-		params += fmt.Sprintf(":%d:%d", shifted, base)
 	}
-	params += fmt.Sprintf(";%d", xtermModifier(ev.Mods))
-	if flags&KittyReportEvents != 0 || ev.Action != KeyPress {
-		params += fmt.Sprintf(":%d", kittyAction(ev.Action))
+	mods := xtermModifier(ev.Mods)
+	emit := false
+	if ev.Action != KeyPress {
+		params += fmt.Sprintf(";%d:%d", mods, kittyAction(ev.Action))
+		emit = true
+	} else if mods > 1 {
+		params += fmt.Sprintf(";%d", mods)
+		emit = true
 	}
 	if flags&KittyReportText != 0 {
 		text := ev.Text
 		if text == "" && ev.Rune != 0 {
 			text = string(effectiveRune(ev))
 		}
-		if text != "" {
-			var cps []string
-			for _, r := range text {
-				cps = append(cps, strconv.Itoa(int(r)))
+		var cps []string
+		for _, r := range text {
+			if r < 0x20 || r == 0x7f {
+				continue
+			}
+			cps = append(cps, strconv.Itoa(int(r)))
+		}
+		if len(cps) > 0 {
+			if !emit {
+				params += ";"
 			}
 			params += ";" + strings.Join(cps, ":")
 		}

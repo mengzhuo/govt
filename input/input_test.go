@@ -143,14 +143,14 @@ func TestKittyKeyboardEncoding(t *testing.T) {
 	}{
 		{"plain disambiguate", KeyEvent{Rune: 'a'}, ModeState{KittyKeyboard: uint8(KittyDisambiguate)}, "a"},
 		{"ctrl", KeyEvent{Rune: 'a', Mods: ModCtrl}, ModeState{KittyKeyboard: uint8(KittyDisambiguate)}, "\x1b[97;5u"},
-		{"up", KeyEvent{Key: KeyUp}, ModeState{KittyKeyboard: uint8(KittyDisambiguate)}, "\x1b[57352;1u"},
-		{"f1", KeyEvent{Key: KeyF1}, ModeState{KittyKeyboard: uint8(KittyDisambiguate)}, "\x1b[57364;1u"},
+		{"up", KeyEvent{Key: KeyUp}, ModeState{KittyKeyboard: uint8(KittyDisambiguate)}, "\x1b[A"},
+		{"f1", KeyEvent{Key: KeyF1}, ModeState{KittyKeyboard: uint8(KittyDisambiguate)}, "\x1b[P"},
 		{"release", KeyEvent{Rune: 'a', Action: KeyRelease}, ModeState{KittyKeyboard: uint8(KittyDisambiguate)}, "\x1b[97;1:3u"},
 		{"repeat event", KeyEvent{Rune: 'a', Action: KeyRepeat}, ModeState{KittyKeyboard: uint8(KittyDisambiguate | KittyReportEvents)}, "\x1b[97;1:2u"},
-		{"press event", KeyEvent{Rune: 'a'}, ModeState{KittyKeyboard: uint8(KittyDisambiguate | KittyReportEvents)}, "\x1b[97;1:1u"},
-		{"report all", KeyEvent{Rune: 'a'}, ModeState{KittyKeyboard: uint8(KittyReportAll)}, "\x1b[97;1u"},
-		{"alternate", KeyEvent{Rune: 'a', ShiftedRune: 'A', BaseRune: 'a', Mods: ModShift}, ModeState{KittyKeyboard: uint8(KittyReportAlternate)}, "\x1b[97:65:97;2u"},
-		{"text", KeyEvent{Rune: 'a', Text: "a"}, ModeState{KittyKeyboard: uint8(KittyReportText)}, "\x1b[97;1;97u"},
+		{"press event", KeyEvent{Rune: 'a'}, ModeState{KittyKeyboard: uint8(KittyDisambiguate | KittyReportEvents)}, "\x1b[97u"},
+		{"report all", KeyEvent{Rune: 'a'}, ModeState{KittyKeyboard: uint8(KittyReportAll)}, "\x1b[97u"},
+		{"alternate", KeyEvent{Rune: 'a', ShiftedRune: 'A', BaseRune: 'a', Mods: ModShift}, ModeState{KittyKeyboard: uint8(KittyReportAlternate)}, "\x1b[97:65;2u"},
+		{"text", KeyEvent{Rune: 'a', Text: "a"}, ModeState{KittyKeyboard: uint8(KittyReportText)}, "\x1b[97;;97u"},
 	}
 	for _, tc := range cases {
 		if got := string(e.Encode(tc.ev, tc.modes)); got != tc.want {
@@ -198,7 +198,7 @@ func TestShiftedPrintableKeys(t *testing.T) {
 		{"alt shift 2", KeyEvent{Rune: '2', Mods: ModAlt | ModShift}, ModeState{}, "\x1b@"},
 		{"modify base", KeyEvent{Rune: '2', Mods: ModShift}, ModeState{ModifyOtherKeys: 2}, "\x1b[27;2;50~"},
 		{"modify explicit", KeyEvent{Rune: '2', ShiftedRune: '@', Mods: ModShift}, ModeState{ModifyOtherKeys: 2}, "\x1b[27;2;64~"},
-		{"kitty alternate", KeyEvent{Rune: '2', Mods: ModShift}, ModeState{KittyKeyboard: uint8(KittyReportAlternate)}, "\x1b[50:64:50;2u"},
+		{"kitty alternate", KeyEvent{Rune: '2', Mods: ModShift}, ModeState{KittyKeyboard: uint8(KittyReportAlternate)}, "\x1b[50:64;2u"},
 		{"kitty text", KeyEvent{Rune: '2', Mods: ModShift}, ModeState{KittyKeyboard: uint8(KittyReportText)}, "\x1b[50;2;64u"},
 	}
 	for _, tc := range cases {

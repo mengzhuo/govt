@@ -1,0 +1,107 @@
+package input
+
+import (
+	"testing"
+
+	"github.com/mengzhuo/govt/mode"
+)
+
+func kittyMode(flags KittyFlags) mode.State {
+	return mode.State{KittyKeyboard: uint8(flags)}
+}
+
+func TestGhosttyKeyEncodeKittyPlain(t *testing.T) {
+	enc := KeyEncoder{}
+	ev := KeyEvent{Rune: 'a', Text: "abcd"}
+	if got := string(enc.Encode(ev, kittyMode(KittyDisambiguate))); got != "abcd" {
+		t.Fatalf("plain = %q", got)
+	}
+	ev.Action = KeyRepeat
+	ev.Text = "a"
+	if got := string(enc.Encode(ev, kittyMode(KittyDisambiguate))); got != "a" {
+		t.Fatalf("repeat = %q", got)
+	}
+}
+
+func TestGhosttyKeyEncodeKittySpecial(t *testing.T) {
+	enc := KeyEncoder{}
+	modes := kittyMode(KittyDisambiguate)
+	if got := string(enc.Encode(KeyEvent{Key: KeyEnter}, modes)); got != "\r" {
+		t.Fatalf("enter = %q", got)
+	}
+	if got := string(enc.Encode(KeyEvent{Key: KeyBackspace}, modes)); got != "\x7f" {
+		t.Fatalf("backspace = %q", got)
+	}
+	if got := string(enc.Encode(KeyEvent{Key: KeyTab}, modes)); got != "\t" {
+		t.Fatalf("tab = %q", got)
+	}
+	for _, k := range []Key{KeyEnter, KeyBackspace, KeyTab} {
+		got := enc.Encode(KeyEvent{Key: k, Action: KeyRelease}, kittyMode(KittyDisambiguate|KittyReportEvents))
+		if len(got) != 0 {
+			t.Fatalf("release key=%v = %q", k, got)
+		}
+	}
+	if got := string(enc.Encode(KeyEvent{Key: KeyEnter, Action: KeyRelease}, kittyMode(KittyDisambiguate|KittyReportEvents|KittyReportAll))); got != "\x1b[13;1:3u" {
+		t.Fatalf("enter release = %q", got)
+	}
+	if got := string(enc.Encode(KeyEvent{Key: KeyBackspace, Action: KeyRelease}, kittyMode(KittyDisambiguate|KittyReportEvents|KittyReportAll))); got != "\x1b[127;1:3u" {
+		t.Fatalf("backspace release = %q", got)
+	}
+	if got := string(enc.Encode(KeyEvent{Key: KeyTab, Action: KeyRelease}, kittyMode(KittyDisambiguate|KittyReportEvents|KittyReportAll))); got != "\x1b[9;1:3u" {
+		t.Fatalf("tab release = %q", got)
+	}
+}
+
+func TestGhosttyKeyEncodeKittyShift(t *testing.T) {
+	enc := KeyEncoder{}
+	modes := kittyMode(KittyDisambiguate)
+	if got := string(enc.Encode(KeyEvent{Key: KeyBackspace, Mods: ModShift}, modes)); got != "\x1b[127;2u" {
+		t.Fatalf("shift backspace = %q", got)
+	}
+	if got := string(enc.Encode(KeyEvent{Key: KeyEnter, Mods: ModShift}, modes)); got != "\x1b[13;2u" {
+		t.Fatalf("shift enter = %q", got)
+	}
+	if got := string(enc.Encode(KeyEvent{Key: KeyTab, Mods: ModShift}, modes)); got != "\x1b[9;2u" {
+		t.Fatalf("shift tab = %q", got)
+	}
+}
+
+func TestGhosttyKeyEncodeKittyDelete(t *testing.T) {
+	enc := KeyEncoder{}
+	if got := string(enc.Encode(KeyEvent{Key: KeyDelete}, kittyMode(KittyDisambiguate))); got != "\x1b[3~" {
+		t.Fatalf("delete = %q", got)
+	}
+}
+
+func TestGhosttyKeyEncodeKittyEnterAll(t *testing.T) {
+	enc := KeyEncoder{}
+	flags := KittyDisambiguate | KittyReportEvents | KittyReportAlternate | KittyReportAll | KittyReportText
+	if got := string(enc.Encode(KeyEvent{Key: KeyEnter}, kittyMode(flags))); got != "\x1b[13u" {
+		t.Fatalf("enter all = %q", got)
+	}
+}
+
+func TestGhosttyKeyEncodeKittyShiftA(t *testing.T) {
+	enc := KeyEncoder{}
+	modes := kittyMode(KittyDisambiguate | KittyReportAlternate)
+	ev := KeyEvent{Rune: 'a', ShiftedRune: 'A', Mods: ModShift}
+	if got := string(enc.Encode(ev, modes)); got != "\x1b[97:65;2u" {
+		t.Fatalf("shift+a = %q", got)
+	}
+}
+
+func TestGhosttyKeyEncodeKittyMatchingAlt(t *testing.T) {
+	enc := KeyEncoder{}
+	modes := kittyMode(KittyDisambiguate | KittyReportAlternate)
+	ev := KeyEvent{Rune: 'A', BaseRune: 'a', Mods: ModShift}
+	if got := string(enc.Encode(ev, modes)); got != "\x1b[65::97;2u" {
+		t.Fatalf("alt = %q", got)
+	}
+}
+
+func TestGhosttyKeyEncodeKittyUp(t *testing.T) {
+	enc := KeyEncoder{}
+	if got := string(enc.Encode(KeyEvent{Key: KeyUp}, kittyMode(KittyDisambiguate))); got != "\x1b[A" {
+		t.Fatalf("up = %q", got)
+	}
+}
