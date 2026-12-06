@@ -414,3 +414,15 @@ func TestGhosttyKeyEncodeLegacySuperEmpty(t *testing.T) {
 		}
 	}
 }
+
+func TestGhosttyKeyEncodeLegacyKeypadNumLock(t *testing.T) {
+	enc := KeyEncoder{}
+	ev := KeyEvent{Key: KeyNumpad1, Text: "1", Mods: ModNumLock}
+	if got := string(enc.Encode(ev, mode.State{ApplicationKeypad: true})); got != "\x1bOq" {
+		t.Fatalf("numlock = %q", got)
+	}
+	ev.Mods = 0
+	if got := string(enc.Encode(ev, mode.State{ApplicationKeypad: true, IgnoreKeypadNumLock: true})); got != "1" {
+		t.Fatalf("ignore = %q", got)
+	}
+}

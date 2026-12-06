@@ -24,6 +24,7 @@ const (
 	ModAlt
 	ModCtrl
 	ModSuper
+	ModNumLock
 )
 
 // Key identifies a non-printable key.
@@ -272,7 +273,7 @@ func (KeyEncoder) Encode(ev KeyEvent, modes ModeState) []byte {
 	case KeyContextMenu:
 		return tildeKey(29, mod)
 	case KeyNumpad1:
-		if modes.ApplicationKeypad {
+		if modes.ApplicationKeypad && !(modes.IgnoreKeypadNumLock && ev.Mods&ModNumLock == 0) {
 			if mod == 1 {
 				return []byte{0x1b, 'O', 'q'}
 			}

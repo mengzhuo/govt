@@ -15,16 +15,17 @@ const (
 
 // State is the read-only mode subset needed by input encoders.
 type State struct {
-	ApplicationCursor bool
-	ApplicationKeypad bool
-	BracketedPaste    bool
-	FocusEvents       bool
-	MouseTracking     MouseTracking
-	SGRMouse          bool
-	UTF8Mouse         bool
-	URXVTMouse        bool
-	AlternateScroll   bool
-	KittyKeyboard     uint8
-	ModifyOtherKeys   uint8
-	BackarrowKey      bool
+	ApplicationCursor   bool
+	ApplicationKeypad   bool
+	BracketedPaste      bool
+	FocusEvents         bool
+	MouseTracking       MouseTracking
+	SGRMouse            bool
+	UTF8Mouse           bool
+	URXVTMouse          bool
+	AlternateScroll     bool
+	KittyKeyboard       uint8
+	ModifyOtherKeys     uint8
+	BackarrowKey        bool
+	IgnoreKeypadNumLock bool
 }
