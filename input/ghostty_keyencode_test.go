@@ -585,3 +585,35 @@ func TestGhosttyKeyEncodeLegacyCapsCtrl(t *testing.T) {
 		t.Fatalf("caps ctrl = %q", got)
 	}
 }
+
+func TestGhosttyKeyEncodeKittyComposedReportAll(t *testing.T) {
+	enc := KeyEncoder{}
+	flags := kittyMode(KittyDisambiguate | KittyReportEvents | KittyReportAlternate | KittyReportAll | KittyReportAssociated)
+	ev := KeyEvent{Text: "û"}
+	if got := string(enc.Encode(ev, flags)); got != "û" {
+		t.Fatalf("composed = %q", got)
+	}
+}
+
+func TestGhosttyKeyEncodeLegacyKeypadModifyOther(t *testing.T) {
+	enc := KeyEncoder{}
+	ev := KeyEvent{Key: KeyNumpad1, Text: "1", Mods: ModCtrl}
+	if got := string(enc.Encode(ev, mode.State{ModifyOtherKeys: 2})); got != "1" {
+		t.Fatalf("keypad mok = %q", got)
+	}
+}
+
+func TestGhosttyKeyEncodeCtrlSeqNone(t *testing.T) {
+	enc := KeyEncoder{}
+	if got := string(enc.Encode(KeyEvent{Rune: 'c', Text: "c"}, mode.State{})); got != "c" {
+		t.Fatalf("no ctrl = %q", got)
+	}
+}
+
+func TestGhosttyKeyEncodeLegacyAltCyrillic(t *testing.T) {
+	enc := KeyEncoder{}
+	ev := KeyEvent{Rune: 'ф', Text: "ф", Mods: ModAlt}
+	if got := string(enc.Encode(ev, mode.State{})); got != "\x1bф" {
+		t.Fatalf("alt+ф = %q", got)
+	}
+}
