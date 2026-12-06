@@ -234,6 +234,12 @@ func (KeyEncoder) Encode(ev KeyEvent, modes ModeState) []byte {
 		}
 		return []byte{'\t'}
 	case KeyEscape:
+		if ev.Mods&ModAlt != 0 && modes.ModifyOtherKeys == 2 {
+			return []byte("\x1b[27;3;27~")
+		}
+		if ev.Mods&ModAlt != 0 {
+			return []byte{0x1b, 0x1b}
+		}
 		return []byte{0x1b}
 	}
 	return nil
@@ -430,6 +436,11 @@ func modifyOtherKeys(ev KeyEvent, level uint8) ([]byte, bool) {
 		return nil, false
 	}
 	code := ev.Rune
+	if ev.Text != "" {
+		if rs := []rune(ev.Text); len(rs) > 0 {
+			code = rs[0]
+		}
+	}
 	if ev.Mods&ModShift != 0 && ev.ShiftedRune != 0 {
 		code = ev.ShiftedRune
 	}

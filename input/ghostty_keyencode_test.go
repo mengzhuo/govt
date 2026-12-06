@@ -247,3 +247,62 @@ func TestGhosttyKeyEncodeBackspaceDECBKM(t *testing.T) {
 		}
 	}
 }
+
+func TestGhosttyKeyEncodeLegacyAltEscape(t *testing.T) {
+	enc := KeyEncoder{}
+	if got := string(enc.Encode(KeyEvent{Key: KeyEscape, Mods: ModAlt}, mode.State{})); got != "\x1b\x1b" {
+		t.Fatalf("alt esc = %q", got)
+	}
+	if got := string(enc.Encode(KeyEvent{Key: KeyEscape, Mods: ModAlt}, mode.State{ModifyOtherKeys: 2})); got != "\x1b[27;3;27~" {
+		t.Fatalf("alt esc mok = %q", got)
+	}
+}
+
+func TestGhosttyKeyEncodeLegacyCtrlShiftMinus(t *testing.T) {
+	enc := KeyEncoder{}
+	if got := string(enc.Encode(KeyEvent{Rune: '-', Text: "_", Mods: ModCtrl | ModShift}, mode.State{})); got != "\x1f" {
+		t.Fatalf("ctrl+shift+minus = %q", got)
+	}
+}
+
+func TestGhosttyKeyEncodeLegacyCtrlAltC(t *testing.T) {
+	enc := KeyEncoder{}
+	if got := string(enc.Encode(KeyEvent{Rune: 'c', Mods: ModCtrl | ModAlt}, mode.State{})); got != "\x1b\x03" {
+		t.Fatalf("ctrl+alt+c = %q", got)
+	}
+}
+
+func TestGhosttyKeyEncodeLegacyAltE(t *testing.T) {
+	enc := KeyEncoder{}
+	if got := string(enc.Encode(KeyEvent{Rune: 'e', Mods: ModAlt}, mode.State{})); got != "\x1be" {
+		t.Fatalf("alt+e = %q", got)
+	}
+}
+
+func TestGhosttyKeyEncodeLegacyAltUnicode(t *testing.T) {
+	enc := KeyEncoder{}
+	for _, s := range []string{"é", "ő", "界", "😀"} {
+		ev := KeyEvent{Rune: []rune(s)[0], Text: s, Mods: ModAlt}
+		if got := string(enc.Encode(ev, mode.State{})); got != "\x1b"+s {
+			t.Fatalf("alt+%s = %q", s, got)
+		}
+	}
+}
+
+func TestGhosttyKeyEncodeLegacyModifyOther(t *testing.T) {
+	enc := KeyEncoder{}
+	cases := []struct {
+		ev   KeyEvent
+		mods ModeState
+		want string
+	}{
+		{KeyEvent{Rune: 'h', Text: "H", Mods: ModCtrl | ModShift}, mode.State{ModifyOtherKeys: 2}, "\x1b[27;6;72~"},
+		{KeyEvent{Rune: 'p', Text: "p", Mods: ModCtrl}, mode.State{ModifyOtherKeys: 2}, "\x1b[27;5;112~"},
+		{KeyEvent{Rune: 'p', Text: "p", Mods: ModCtrl}, mode.State{}, "\x10"},
+	}
+	for _, tc := range cases {
+		if got := string(enc.Encode(tc.ev, tc.mods)); got != tc.want {
+			t.Errorf("%+v = %q want %q", tc.ev, got, tc.want)
+		}
+	}
+}
