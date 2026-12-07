@@ -235,6 +235,7 @@ func rewrapLogicalLine(cells []Cell, cols int, hasCursor bool, cursorOff int, ha
 		row.Cells[col] = c
 		if w == 2 && col+1 < cols {
 			row.Cells[col+1] = Cell{Style: c.Style, Link: c.Link, Cont: true}
+			row.HasWide = true
 		}
 		col += w
 		if col >= cols {

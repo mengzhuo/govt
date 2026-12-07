@@ -25,6 +25,8 @@ type Row struct {
 	Dirty bool
 	// Prompt records semantic prompt state for this row.
 	Prompt SemanticPromptKind
+	// HasWide records that this row currently contains a wide cell.
+	HasWide bool
 }
 
 // ProtectedMode selects how DECSCA-protected cells react to erases.
@@ -541,6 +543,7 @@ func (s *Screen) print(r rune, opt printOptions) {
 			// head in the final cell, then wrap to the next row.
 			s.lines[s.cursor.Y].Cells[s.cols-1] = Cell{Style: s.pen, Link: opt.link, Cont: true}
 			s.lines[s.cursor.Y].Blank = false
+			s.lines[s.cursor.Y].HasWide = true
 			s.cursor.X = 0
 			s.cursor.PendingWrap = false
 			s.lines[s.cursor.Y].Wrapped = true
@@ -569,6 +572,7 @@ func (s *Screen) print(r rune, opt printOptions) {
 	s.lines[s.cursor.Y].Cells[s.cursor.X] = cell
 	if w == 2 {
 		s.lines[s.cursor.Y].Cells[s.cursor.X+1] = Cell{Style: s.pen, Link: opt.link, Cont: true}
+		s.lines[s.cursor.Y].HasWide = true
 	}
 	s.lastRune = r
 
@@ -638,10 +642,13 @@ func (s *Screen) printASCII(data []byte, opt printOptions) {
 			n = rem
 		}
 		safe := n > 0
-		for i := 0; safe && i < n; i++ {
-			c := row.Cells[x+i]
-			if c.Wide || c.Cont {
-				safe = false
+		if safe && row.HasWide {
+			for i := 0; i < n; i++ {
+				c := row.Cells[x+i]
+				if c.Wide || c.Cont {
+					safe = false
+					break
+				}
 			}
 		}
 		if safe {
@@ -706,6 +713,7 @@ func (s *Screen) widenLastSel(sel rune, appendSel bool) bool {
 		old := row.Cells[s.cursor.X]
 		if old.Rune != 0 && !old.Cont && !old.Wide {
 			row.Cells[s.cursor.X] = Cell{Style: old.Style, Link: old.Link, Cont: true}
+			row.HasWide = true
 			row.Wrapped = true
 			s.cursor.X = 0
 			s.cursor.PendingWrap = false
@@ -717,6 +725,7 @@ func (s *Screen) widenLastSel(sel rune, appendSel bool) bool {
 			}
 			newRow.Cells[0] = old
 			newRow.Cells[1] = Cell{Style: old.Style, Link: old.Link, Cont: true}
+			newRow.HasWide = true
 			s.cursor.X = 2
 			if s.cursor.X >= s.cols {
 				s.cursor.X = s.cols - 1
@@ -745,6 +754,7 @@ func (s *Screen) widenLastSel(sel rune, appendSel bool) bool {
 	copy(row.Cells[x+2:s.right+1], row.Cells[x+1:s.right])
 	row.Cells[x+1] = Cell{Style: s.pen, Cont: true}
 	row.Cells[x].Wide = true
+	row.HasWide = true
 	if appendSel {
 		row.Cells[x].Combining = append(row.Cells[x].Combining, sel)
 	}
@@ -989,7 +999,11 @@ func (s *Screen) eraseLineForce(mode int, style Style, force bool) {
 	if mode != 1 {
 		s.lines[y].Wrapped = false
 	}
-	s.syncBlank(y)
+	if mode == 2 && (force || s.protectedMode != ProtectedISO) {
+		s.lines[y].Blank = style == (Style{})
+	} else {
+		s.syncBlank(y)
+	}
 	s.cursor.PendingWrap = false
 }
 
@@ -1766,6 +1780,7 @@ func (s *Screen) fixSpacerHeads() {
 		last := len(row.Cells) - 1
 		if !row.Cells[last].Cont && !row.Cells[last].Wide {
 			row.Cells[last] = Cell{Style: next.Cells[0].Style, Cont: true}
+			row.HasWide = true
 			s.syncBlank(y)
 		}
 	}
@@ -1797,7 +1812,7 @@ func resizeRow(r Row, cols int) Row {
 	if n == cols && n > 0 && cells[n-1].Wide {
 		cells[n-1] = Cell{Style: cells[n-1].Style}
 	}
-	return Row{Cells: cells, Wrapped: r.Wrapped, ID: r.ID, Blank: rowBlank(Row{Cells: cells})}
+	return Row{Cells: cells, Wrapped: r.Wrapped, ID: r.ID, Blank: rowBlank(Row{Cells: cells}), HasWide: r.HasWide}
 }
 
 func blankRowOf(cols int, style Style) Row {
