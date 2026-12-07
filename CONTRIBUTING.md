@@ -38,6 +38,21 @@ workspace; it is optional for normal use.
   SVE code. SVE execution requires an arm64 Linux machine or a QEMU guest.
 - Include benchmark numbers for hot-path changes and state the hardware.
 
+## Releases
+
+Releases are cut with scripts/release.sh. Prepare the CHANGELOG entry and
+any README/docs changes first, commit them, then run:
+
+~~~sh
+scripts/release.sh --check v0.5.4   # validate without writing
+scripts/release.sh --yes v0.5.4     # bump, test, tag and push
+~~~
+
+The script requires a clean worktree, an origin/main ancestor, an absent tag,
+and a committed CHANGELOG section. It runs the normal and pure-Go test suites
+plus vet, updates `const Version`, commits `release: vX.Y.Z`, creates an
+annotated tag, and pushes main, the tag, and the current branch.
+
 ## Pull requests
 
 Keep changes focused. Add tests for new parser sequences, modes, and API

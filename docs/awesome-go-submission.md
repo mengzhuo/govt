@@ -39,6 +39,5 @@ Published releases include `v0.5.1`, `v0.5.2` and `v0.5.3`. The Release
 workflow creates the GitHub release for each tag.
 
 ~~~sh
-git tag -a v0.5.3 -m "govt v0.5.3"
-git push origin v0.5.3
+scripts/release.sh --yes v0.5.4
 ~~~
