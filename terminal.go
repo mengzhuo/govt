@@ -199,6 +199,7 @@ func (t *Terminal) DECCOLM(cols int) {
 // ClearHistory drops primary scrollback without changing active rows.
 func (t *Terminal) ClearHistory() {
 	t.primary.scrollback = nil
+	t.primary.sbBytes = 0
 	if t.viewportOffset > 0 {
 		t.viewportOffset = 0
 	}
@@ -212,6 +213,7 @@ func (t *Terminal) SetScrollbackMaxBytes(n int) {
 	s.maxScrollbackBytesSet = true
 	if n <= 0 {
 		s.scrollback = nil
+		s.sbBytes = 0
 		return
 	}
 	total := 0
@@ -227,9 +229,11 @@ func (t *Terminal) SetScrollbackMaxBytes(n int) {
 	}
 	if keep == 0 {
 		s.scrollback = nil
+		s.sbBytes = 0
 		return
 	}
 	s.scrollback = append([]Row(nil), s.scrollback[len(s.scrollback)-keep:]...)
+	s.rebuildScrollbackBytes()
 }
 
 // SetScrollbackMaxRows changes the row cap of the primary scrollback and
@@ -238,9 +242,11 @@ func (t *Terminal) SetScrollbackMaxRows(n int) {
 	t.primary.maxScrollback = n
 	if n <= 0 {
 		t.primary.scrollback = nil
+		t.primary.sbBytes = 0
 	} else if len(t.primary.scrollback) > n {
 		t.primary.scrollback = append([]Row(nil), t.primary.scrollback[len(t.primary.scrollback)-n:]...)
 	}
+	t.primary.rebuildScrollbackBytes()
 }
 
 // Write feeds terminal output into the emulator.

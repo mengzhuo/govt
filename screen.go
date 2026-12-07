@@ -60,6 +60,7 @@ type Screen struct {
 
 	lines      []Row
 	scrollback []Row
+	sbBytes    int
 
 	maxScrollback         int
 	maxScrollbackBytes    int
@@ -124,6 +125,7 @@ func (s *Screen) reset() {
 		s.lines[i] = s.blankRow(Style{})
 	}
 	s.scrollback = nil
+	s.sbBytes = 0
 	s.spare = nil
 	s.cursor = Cursor{Style: s.defaultCursorStyle, Blink: s.defaultCursorBlink, Visible: true}
 	s.cursorDefault = true
@@ -1030,6 +1032,7 @@ func (s *Screen) eraseDisplayForce(mode int, style Style, force bool) {
 		}
 	case 3:
 		s.scrollback = nil
+		s.sbBytes = 0
 	}
 }
 
@@ -1464,32 +1467,40 @@ func (s *Screen) pushScrollback(r Row) {
 		return
 	}
 	if len(s.scrollback) >= s.maxScrollback {
+		s.sbBytes -= rowByteLen(s.scrollback[0])
 		s.recycle(s.scrollback[0].Cells)
-		copy(s.scrollback, s.scrollback[1:])
-		s.scrollback[len(s.scrollback)-1] = r
-		s.trimScrollbackBytes()
-		return
+		s.scrollback = s.scrollback[1:]
 	}
 	s.scrollback = append(s.scrollback, r)
+	s.sbBytes += rowByteLen(r)
 	s.trimScrollbackBytes()
 }
 
-func (s *Screen) scrollbackBytes() int {
+func rowByteLen(r Row) int { return len(rowText(r)) + 1 }
+
+func (s *Screen) scrollbackBytes() int { return s.sbBytes }
+
+// rebuildScrollbackBytes recomputes the cached scrollback byte count.
+func (s *Screen) rebuildScrollbackBytes() {
 	total := 0
 	for _, row := range s.scrollback {
-		total += len(rowText(row)) + 1
+		total += rowByteLen(row)
 	}
-	return total
+	s.sbBytes = total
 }
 
 func (s *Screen) trimScrollbackBytes() {
 	if !s.maxScrollbackBytesSet {
 		return
 	}
-	for s.scrollbackBytes() > s.maxScrollbackBytes && len(s.scrollback) > 0 {
+	for s.sbBytes > s.maxScrollbackBytes && len(s.scrollback) > 0 {
+		s.sbBytes -= rowByteLen(s.scrollback[0])
 		s.recycle(s.scrollback[0].Cells)
 		s.scrollback[0].Cells = nil
 		s.scrollback = s.scrollback[1:]
+	}
+	if len(s.scrollback) == 0 {
+		s.sbBytes = 0
 	}
 }
 
@@ -1650,6 +1661,7 @@ func (s *Screen) resize(cols, rows int) {
 	for i := range s.scrollback {
 		s.scrollback[i] = resizeRow(s.scrollback[i], cols)
 	}
+	s.rebuildScrollbackBytes()
 
 	s.cols, s.rows = cols, rows
 	if s.cursor.PendingWrap && cols > oldCols {

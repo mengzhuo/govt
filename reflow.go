@@ -45,6 +45,7 @@ func (s *Screen) resizeReflow(cols, rows int) {
 			s.lines[i] = blankRowOf(cols, s.eraseStyle())
 		}
 		s.scrollback = nil
+		s.sbBytes = 0
 		s.spare = nil
 		s.cols, s.rows = cols, rows
 		s.top, s.bottom = 0, rows-1
@@ -168,6 +169,7 @@ func (s *Screen) resizeReflow(cols, rows int) {
 		sb = sb[len(sb)-s.maxScrollback:]
 	}
 	s.scrollback = sb
+	s.rebuildScrollbackBytes()
 
 	newLines := make([]Row, rows)
 	for i := range newLines {
