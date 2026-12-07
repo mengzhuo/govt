@@ -1,6 +1,7 @@
 package govt
 
 import (
+	"unicode/utf8"
 	"unsafe"
 
 	"github.com/mengzhuo/govt/internal/cellfill"
@@ -1466,17 +1467,56 @@ func (s *Screen) pushScrollback(r Row) {
 	if s.maxScrollback <= 0 {
 		return
 	}
+	track := s.maxScrollbackBytesSet
 	if len(s.scrollback) >= s.maxScrollback {
-		s.sbBytes -= rowByteLen(s.scrollback[0])
+		if track {
+			s.sbBytes -= rowByteLen(s.scrollback[0])
+		}
 		s.recycle(s.scrollback[0].Cells)
 		s.scrollback = s.scrollback[1:]
 	}
 	s.scrollback = append(s.scrollback, r)
-	s.sbBytes += rowByteLen(r)
-	s.trimScrollbackBytes()
+	if track {
+		s.sbBytes += rowByteLen(r)
+		s.trimScrollbackBytes()
+	}
 }
 
-func rowByteLen(r Row) int { return len(rowText(r)) + 1 }
+func rowByteLen(r Row) int {
+	last := rowLastCell(r)
+	n := 0
+	for i := 0; i <= last; i++ {
+		c := r.Cells[i]
+		if c.Cont {
+			continue
+		}
+		if c.Rune == 0 {
+			n++
+			continue
+		}
+		n += utf8.RuneLen(c.Rune)
+		for _, cr := range c.Combining {
+			n += utf8.RuneLen(cr)
+		}
+	}
+	return n + 1
+}
+
+func rowLastCell(r Row) int {
+	last := len(r.Cells) - 1
+	for last >= 0 {
+		c := r.Cells[last]
+		if c.Cont {
+			last--
+			continue
+		}
+		if !c.IsBlank() {
+			break
+		}
+		last--
+	}
+	return last
+}
 
 func (s *Screen) scrollbackBytes() int { return s.sbBytes }
 

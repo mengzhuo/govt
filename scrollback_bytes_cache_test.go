@@ -16,6 +16,7 @@ func checkSBCache(t *testing.T, term *Terminal) {
 
 func TestScrollbackByteCache(t *testing.T) {
 	term := New(Options{Cols: 20, Rows: 5, MaxScrollback: 1000})
+	term.SetScrollbackMaxBytes(1 << 30)
 	for i := 0; i < 40; i++ {
 		term.WriteString("hello world\r\n")
 	}
