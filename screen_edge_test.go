@@ -174,7 +174,7 @@ func TestReflowPendingAndTopHalf(t *testing.T) {
 func TestPushScrollbackDisabled(t *testing.T) {
 	s := newScreen(2, 1, 0)
 	s.pushScrollback(Row{Cells: make([]Cell, 2)})
-	if len(s.scrollback) != 0 {
+	if s.scrollback.Len() != 0 {
 		t.Fatal("scrollback should be disabled")
 	}
 }

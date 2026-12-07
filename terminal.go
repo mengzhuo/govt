@@ -198,7 +198,7 @@ func (t *Terminal) DECCOLM(cols int) {
 
 // ClearHistory drops primary scrollback without changing active rows.
 func (t *Terminal) ClearHistory() {
-	t.primary.scrollback = nil
+	t.primary.scrollback.Clear()
 	t.primary.sbBytes = 0
 	if t.viewportOffset > 0 {
 		t.viewportOffset = 0
@@ -212,14 +212,14 @@ func (t *Terminal) SetScrollbackMaxBytes(n int) {
 	s.maxScrollbackBytes = n
 	s.maxScrollbackBytesSet = true
 	if n <= 0 {
-		s.scrollback = nil
+		s.scrollback.Clear()
 		s.sbBytes = 0
 		return
 	}
 	total := 0
-	keep := len(s.scrollback)
+	keep := s.scrollback.Len()
 	for keep > 0 {
-		row := s.scrollback[keep-1]
+		row := s.scrollback.At(keep - 1)
 		size := len(rowText(row)) + 1
 		if total+size > n {
 			break
@@ -228,11 +228,11 @@ func (t *Terminal) SetScrollbackMaxBytes(n int) {
 		keep--
 	}
 	if keep == 0 {
-		s.scrollback = nil
+		s.scrollback.Clear()
 		s.sbBytes = 0
 		return
 	}
-	s.scrollback = append([]Row(nil), s.scrollback[len(s.scrollback)-keep:]...)
+	s.scrollback.KeepLast(keep)
 	s.rebuildScrollbackBytes()
 }
 
@@ -241,10 +241,10 @@ func (t *Terminal) SetScrollbackMaxBytes(n int) {
 func (t *Terminal) SetScrollbackMaxRows(n int) {
 	t.primary.maxScrollback = n
 	if n <= 0 {
-		t.primary.scrollback = nil
+		t.primary.scrollback.Clear()
 		t.primary.sbBytes = 0
-	} else if len(t.primary.scrollback) > n {
-		t.primary.scrollback = append([]Row(nil), t.primary.scrollback[len(t.primary.scrollback)-n:]...)
+	} else if t.primary.scrollback.Len() > n {
+		t.primary.scrollback.KeepLast(n)
 	}
 	t.primary.rebuildScrollbackBytes()
 }

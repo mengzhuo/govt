@@ -6,11 +6,11 @@ func checkSBCache(t *testing.T, term *Terminal) {
 	t.Helper()
 	s := term.Screen()
 	total := 0
-	for _, row := range s.scrollback {
-		total += len(rowText(row)) + 1
+	for i := 0; i < s.scrollback.Len(); i++ {
+		total += len(rowText(s.scrollback.At(i))) + 1
 	}
 	if s.sbBytes != total {
-		t.Fatalf("sbBytes = %d, want %d (rows=%d)", s.sbBytes, total, len(s.scrollback))
+		t.Fatalf("sbBytes = %d, want %d (rows=%d)", s.sbBytes, total, s.scrollback.Len())
 	}
 }
 

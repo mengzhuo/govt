@@ -85,10 +85,10 @@ func (s *Screen) historyRow(row int) (Row, bool) {
 	if row < 0 || row >= s.HistoryLen() {
 		return Row{}, false
 	}
-	if row < len(s.scrollback) {
-		return s.scrollback[row], true
+	if row < s.scrollback.Len() {
+		return s.scrollback.At(row), true
 	}
-	return s.lines[row-len(s.scrollback)], true
+	return s.lines[row-s.scrollback.Len()], true
 }
 
 // DefaultCursorStyle returns the style used by reset.

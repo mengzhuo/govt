@@ -62,7 +62,7 @@ type Screen struct {
 	pageSerial uint64
 
 	lines      []Row
-	scrollback []Row
+	scrollback rowRing
 	sbBytes    int
 
 	maxScrollback         int
@@ -127,7 +127,7 @@ func (s *Screen) reset() {
 	for i := range s.lines {
 		s.lines[i] = s.blankRow(Style{})
 	}
-	s.scrollback = nil
+	s.scrollback.Clear()
 	s.sbBytes = 0
 	s.spare = nil
 	s.cursor = Cursor{Style: s.defaultCursorStyle, Blink: s.defaultCursorBlink, Visible: true}
@@ -192,27 +192,27 @@ func (s *Screen) RowWrapped(y int) bool {
 }
 
 // ScrollbackLen returns the number of rows above the visible screen.
-func (s *Screen) ScrollbackLen() int { return len(s.scrollback) }
+func (s *Screen) ScrollbackLen() int { return s.scrollback.Len() }
 
 // ScrollbackLine returns the text of scrollback row i, where 0 is the oldest
 // retained row.
 func (s *Screen) ScrollbackLine(i int) string {
-	if i < 0 || i >= len(s.scrollback) {
+	if i < 0 || i >= s.scrollback.Len() {
 		return ""
 	}
-	return rowText(s.scrollback[i])
+	return rowText(s.scrollback.At(i))
 }
 
 // ScrollbackCell returns a cell from scrollback.
 func (s *Screen) ScrollbackCell(i, x int) Cell {
-	if i < 0 || i >= len(s.scrollback) || x < 0 || x >= s.cols {
+	if i < 0 || i >= s.scrollback.Len() || x < 0 || x >= s.cols {
 		return Cell{}
 	}
-	return s.scrollback[i].Cells[x]
+	return s.scrollback.At(i).Cells[x]
 }
 
 // HistoryLen returns the number of rows available to a scrollback renderer.
-func (s *Screen) HistoryLen() int { return len(s.scrollback) + s.rows }
+func (s *Screen) HistoryLen() int { return s.scrollback.Len() + s.rows }
 
 // HistoryLine returns row i in history coordinates, where 0 is the oldest
 // scrollback row and HistoryLen()-1 is the bottom visible row.
@@ -220,10 +220,10 @@ func (s *Screen) HistoryLine(i int) string {
 	if i < 0 || i >= s.HistoryLen() {
 		return ""
 	}
-	if i < len(s.scrollback) {
-		return rowText(s.scrollback[i])
+	if i < s.scrollback.Len() {
+		return rowText(s.scrollback.At(i))
 	}
-	return s.Line(i - len(s.scrollback))
+	return s.Line(i - s.scrollback.Len())
 }
 
 func rowText(r Row) string {
@@ -1046,7 +1046,7 @@ func (s *Screen) eraseDisplayForce(mode int, style Style, force bool) {
 			s.lines[y].Wrapped = false
 		}
 	case 3:
-		s.scrollback = nil
+		s.scrollback.Clear()
 		s.sbBytes = 0
 	}
 }
@@ -1482,14 +1482,12 @@ func (s *Screen) pushScrollback(r Row) {
 		return
 	}
 	track := s.maxScrollbackBytesSet
-	if len(s.scrollback) >= s.maxScrollback {
-		if track {
-			s.sbBytes -= rowByteLen(s.scrollback[0])
-		}
-		s.recycle(s.scrollback[0].Cells)
-		s.scrollback = s.scrollback[1:]
+	if track && s.scrollback.Len() >= s.maxScrollback {
+		s.sbBytes -= rowByteLen(s.scrollback.At(0))
 	}
-	s.scrollback = append(s.scrollback, r)
+	if ev, evicted := s.scrollback.Push(r, s.maxScrollback); evicted {
+		s.recycle(ev.Cells)
+	}
 	if track {
 		s.sbBytes += rowByteLen(r)
 		s.trimScrollbackBytes()
@@ -1537,8 +1535,8 @@ func (s *Screen) scrollbackBytes() int { return s.sbBytes }
 // rebuildScrollbackBytes recomputes the cached scrollback byte count.
 func (s *Screen) rebuildScrollbackBytes() {
 	total := 0
-	for _, row := range s.scrollback {
-		total += rowByteLen(row)
+	for i := 0; i < s.scrollback.Len(); i++ {
+		total += rowByteLen(s.scrollback.At(i))
 	}
 	s.sbBytes = total
 }
@@ -1547,13 +1545,12 @@ func (s *Screen) trimScrollbackBytes() {
 	if !s.maxScrollbackBytesSet {
 		return
 	}
-	for s.sbBytes > s.maxScrollbackBytes && len(s.scrollback) > 0 {
-		s.sbBytes -= rowByteLen(s.scrollback[0])
-		s.recycle(s.scrollback[0].Cells)
-		s.scrollback[0].Cells = nil
-		s.scrollback = s.scrollback[1:]
+	for s.sbBytes > s.maxScrollbackBytes && s.scrollback.Len() > 0 {
+		row, _ := s.scrollback.PopFront()
+		s.sbBytes -= rowByteLen(row)
+		s.recycle(row.Cells)
 	}
-	if len(s.scrollback) == 0 {
+	if s.scrollback.Len() == 0 {
 		s.sbBytes = 0
 	}
 }
@@ -1667,8 +1664,8 @@ func (s *Screen) resize(cols, rows int) {
 	pull := 0
 	if rows > s.rows && s.cursor.Y == s.rows-1 && s.maxScrollback > 0 {
 		pull = rows - s.rows
-		if pull > len(s.scrollback) {
-			pull = len(s.scrollback)
+		if pull > s.scrollback.Len() {
+			pull = s.scrollback.Len()
 		}
 	}
 
@@ -1696,11 +1693,11 @@ func (s *Screen) resize(cols, rows int) {
 	}
 	newLines := make([]Row, rows)
 	if pull > 0 {
-		start := len(s.scrollback) - pull
+		start := s.scrollback.Len() - pull
 		for i := 0; i < pull; i++ {
-			newLines[i] = resizeRow(s.scrollback[start+i], cols)
+			newLines[i] = resizeRow(s.scrollback.At(start+i), cols)
 		}
-		s.scrollback = s.scrollback[:start]
+		s.scrollback.Truncate(start)
 	}
 	for i := 0; i < keep; i++ {
 		newLines[pull+i] = resizeRow(s.lines[dropTop+i], cols)
@@ -1712,8 +1709,8 @@ func (s *Screen) resize(cols, rows int) {
 	s.lines = newLines
 
 	// Truncate or extend scrollback rows to the new width.
-	for i := range s.scrollback {
-		s.scrollback[i] = resizeRow(s.scrollback[i], cols)
+	for i := 0; i < s.scrollback.Len(); i++ {
+		s.scrollback.Set(i, resizeRow(s.scrollback.At(i), cols))
 	}
 	s.rebuildScrollbackBytes()
 
