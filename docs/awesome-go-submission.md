@@ -35,9 +35,9 @@ Coverage: https://app.codecov.io/gh/mengzhuo/govt
 - [x] At least 5 months of repository history
 - [x] At least one SemVer release tag (`vX.Y.Z`)
 
-Published releases include `v0.5.1`, `v0.5.2` and `v0.5.3`. The Release
-workflow creates the GitHub release for each tag.
+Published releases include `v0.5.1`, `v0.5.2`, `v0.5.3` and `v0.6.0`. The
+Release workflow creates the GitHub release for each tag.
 
 ~~~sh
-scripts/release.sh --yes v0.5.4
+scripts/release.sh --yes v0.6.0
 ~~~
