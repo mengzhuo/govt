@@ -6,6 +6,7 @@ import (
 	"errors"
 	"io"
 	"sync"
+	"unsafe"
 
 	"github.com/mengzhuo/govt"
 	"github.com/mengzhuo/govt/render"
@@ -135,16 +136,27 @@ func (s *Session) Send(p []byte) error {
 	if len(p) == 0 {
 		return nil
 	}
+	ch, err := s.ready()
+	if err != nil {
+		return err
+	}
+	return s.queue(ch, append([]byte(nil), p...))
+}
+
+func (s *Session) ready() (chan []byte, error) {
 	s.stateMu.Lock()
 	tr, ch, closed := s.tr, s.sendCh, s.closed
 	s.stateMu.Unlock()
 	if tr == nil {
-		return ErrNoTransport
+		return nil, ErrNoTransport
 	}
 	if closed {
-		return ErrClosed
+		return nil, ErrClosed
 	}
-	buf := append([]byte(nil), p...)
+	return ch, nil
+}
+
+func (s *Session) queue(ch chan []byte, buf []byte) error {
 	select {
 	case ch <- buf:
 		return nil
@@ -156,7 +168,16 @@ func (s *Session) Send(p []byte) error {
 }
 
 // SendString is Send for a string.
-func (s *Session) SendString(v string) error { return s.Send([]byte(v)) }
+func (s *Session) SendString(v string) error {
+	if len(v) == 0 {
+		return nil
+	}
+	ch, err := s.ready()
+	if err != nil {
+		return err
+	}
+	return s.queue(ch, []byte(v))
+}
 
 // SetOnExit registers a process-exit callback. The callback runs in its own
 // goroutine, outside Session locks, so it may call Snapshot or Close.
@@ -225,7 +246,12 @@ func (s *Session) Write(p []byte) (int, error) {
 }
 
 // WriteString is Write for a string.
-func (s *Session) WriteString(v string) (int, error) { return s.Write([]byte(v)) }
+func (s *Session) WriteString(v string) (int, error) {
+	if len(v) == 0 {
+		return s.Write(nil)
+	}
+	return s.Write(unsafe.Slice(unsafe.StringData(v), len(v)))
+}
 
 // Resize changes the terminal and attached transport size and queues a
 // coalesced redraw.

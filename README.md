@@ -193,6 +193,9 @@ Representative amd64 results on a Xeon Gold 6240:
 | 80k-row scrollback, 1 MiB cap | about 71 MB/s |
 | color.BlendOver | about 17.5 GB/s (AVX2) |
 
+See [docs/performance-audit.md](docs/performance-audit.md) for the latest
+baseline, profile evidence, changes and risks.
+
 Run the benchmarks locally:
 
 ~~~sh

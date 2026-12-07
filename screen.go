@@ -1,6 +1,7 @@
 package govt
 
 import (
+	"strings"
 	"unicode/utf8"
 	"unsafe"
 
@@ -227,33 +228,26 @@ func (s *Screen) HistoryLine(i int) string {
 }
 
 func rowText(r Row) string {
-	// Find the last non-blank cell.
-	last := len(r.Cells) - 1
-	for last >= 0 {
-		c := r.Cells[last]
-		if c.Cont {
-			last--
-			continue
-		}
-		if !c.IsBlank() {
-			break
-		}
-		last--
+	last := rowLastCell(r)
+	var b strings.Builder
+	if last >= 0 {
+		b.Grow(last + 1)
 	}
-	var out []rune
 	for i := 0; i <= last; i++ {
 		c := r.Cells[i]
 		if c.Cont {
 			continue
 		}
 		if c.Rune == 0 {
-			out = append(out, ' ')
+			b.WriteByte(' ')
 			continue
 		}
-		out = append(out, c.Rune)
-		out = append(out, c.Combining...)
+		b.WriteRune(c.Rune)
+		for _, cr := range c.Combining {
+			b.WriteRune(cr)
+		}
 	}
-	return string(out)
+	return b.String()
 }
 
 func (s *Screen) blankRow(style Style) Row {
@@ -354,11 +348,6 @@ func (s *Screen) carriageReturn(origin bool) {
 func (s *Screen) lineFeed() {
 	s.breakCluster()
 	s.cursor.PendingWrap = false
-	defer func() {
-		if s.cursor.Semantic == SemanticPrompt || s.cursor.Semantic == SemanticInput {
-			s.lines[s.cursor.Y].Prompt = SemanticPromptContinuation
-		}
-	}()
 	lineID := uint64(0)
 	if s.cursor.Y >= 0 && s.cursor.Y < len(s.lines) && s.lines[s.cursor.Y].Wrapped {
 		lineID = s.lines[s.cursor.Y].ID
@@ -370,6 +359,11 @@ func (s *Screen) lineFeed() {
 	}
 	if lineID != 0 && s.cursor.Y >= 0 && s.cursor.Y < len(s.lines) {
 		s.lines[s.cursor.Y].ID = lineID
+	}
+	if s.cursor.Semantic == SemanticPrompt || s.cursor.Semantic == SemanticInput {
+		if s.cursor.Y >= 0 && s.cursor.Y < len(s.lines) {
+			s.lines[s.cursor.Y].Prompt = SemanticPromptContinuation
+		}
 	}
 }
 
@@ -1529,8 +1523,6 @@ func rowLastCell(r Row) int {
 	}
 	return last
 }
-
-func (s *Screen) scrollbackBytes() int { return s.sbBytes }
 
 // rebuildScrollbackBytes recomputes the cached scrollback byte count.
 func (s *Screen) rebuildScrollbackBytes() {

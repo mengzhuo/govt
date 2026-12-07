@@ -266,7 +266,20 @@ func (t *Terminal) Write(p []byte) (int, error) {
 }
 
 // WriteString feeds a string into the emulator.
-func (t *Terminal) WriteString(s string) (int, error) { return t.Write([]byte(s)) }
+func (t *Terminal) WriteString(s string) (int, error) {
+	if len(s) == 0 {
+		return 0, nil
+	}
+	beforeScreen := t.screen
+	beforeLen := t.screen.HistoryLen()
+	t.parser.WriteString(s)
+	if t.viewportOffset > 0 && t.screen == beforeScreen {
+		t.viewportOffset += t.screen.HistoryLen() - beforeLen
+		t.clampViewport()
+	}
+	t.touch()
+	return len(s), nil
+}
 
 // Size returns the screen size in cells.
 func (t *Terminal) Size() (cols, rows int) { return t.cols, t.rows }

@@ -83,24 +83,25 @@ func findRow(y int, row render.Row, query string, opt Options) []Match {
 
 func rowText(row render.Row) (string, []int) {
 	var b strings.Builder
-	var cols []int
+	b.Grow(len(row.Cells))
+	cols := make([]int, 0, len(row.Cells))
 	for x, c := range row.Cells {
 		if c.Cont {
 			continue
 		}
-		var s string
+		start := b.Len()
 		if c.Rune == 0 {
-			s = " "
+			b.WriteByte(' ')
 		} else {
-			s = string(c.Rune)
+			b.WriteRune(c.Rune)
 			for _, r := range c.Combining {
-				s += string(r)
+				b.WriteRune(r)
 			}
 		}
-		for i := 0; i < len(s); i++ {
+		n := b.Len() - start
+		for i := 0; i < n; i++ {
 			cols = append(cols, x)
 		}
-		b.WriteString(s)
 	}
 	return b.String(), cols
 }

@@ -2,6 +2,22 @@
 
 All notable changes to this project are documented here.
 
+## [Unreleased]
+
+### Performance
+
+- `Terminal.WriteString` and `Session.WriteString` feed strings without a
+  `[]byte` conversion; `Session.SendString` performs a single copy.
+- SGR and line-feed hot paths no longer install a defer unless the allocator
+  fault hook is active.
+- Search selection and row text builders pre-grow and avoid per-rune string
+  concatenation.
+
+### Docs
+
+- Added `docs/performance-audit.md` with baseline, profile evidence, changes,
+  retest data and risks.
+
 ## [0.5.3] - 2026-12-07
 
 ### Performance

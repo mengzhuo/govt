@@ -27,6 +27,7 @@ func (r Row) Text() string {
 		break
 	}
 	var b strings.Builder
+	b.Grow(last + 1)
 	for i := 0; i <= last; i++ {
 		c := r.Cells[i]
 		if c.Cont {
