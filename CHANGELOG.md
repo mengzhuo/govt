@@ -2,6 +2,23 @@
 
 All notable changes to this project are documented here.
 
+## [0.5.2] - 2026-12-07
+
+### Performance
+
+- Scrollback eviction now advances the slice and appends instead of copying
+  every remaining row, removing the O(rows) cost per scrolled line. At an
+  80,000-row cap this restores throughput from 0.08 MB/s to ~25 MB/s.
+- Scrollback byte accounting is cached, so byte-budget trimming no longer
+  rescans the whole history on every pushed line.
+- ASCII row writes and erases use AVX2 cell fill/zero kernels; `printASCII`
+  marks a row dirty once per run instead of once per cell.
+- `Parser.WriteString` avoids the `[]byte` conversion allocation.
+
+### Fixed
+
+- Scrollback byte cache is rebuilt after resize, reflow, trimming and clearing.
+
 ## [0.5.1] - 2026-12-06
 
 ### Added
