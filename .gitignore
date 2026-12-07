@@ -9,6 +9,13 @@ coverage.out
 .DS_Store
 .idea/
 .vscode/
+# Local Ghostty reference checkout
+.ghostty-src/
+.ghostty-clone/
+# Profiles
+cpu*.out
+mem*.out
+
 # Local scratch
 probe/
 _ref/

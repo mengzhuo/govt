@@ -67,6 +67,7 @@ func main() {
 | github.com/mengzhuo/govt | Parser、终端状态、屏幕模型、样式与模式 |
 | github.com/mengzhuo/govt/mode | 核心与输入编码器共享的只读模式状态 |
 | github.com/mengzhuo/govt/input | xterm、modifyOtherKeys、Kitty 键盘编码及鼠标/粘贴/焦点 |
+| github.com/mengzhuo/govt/keybind | 键位 trigger/action 解析、序列与 chain |
 | github.com/mengzhuo/govt/selection | 绑定 Revision/RowID 的单元格/词/行选择 |
 | github.com/mengzhuo/govt/render | 带主题元数据的不可变帧、dirty 跟踪和超链接表 |
 | github.com/mengzhuo/govt/search | 对渲染帧和终端历史做文本搜索 |
@@ -170,10 +171,14 @@ Xeon Gold 6240 上的代表性 amd64 结果：
 | 路径 | 吞吐 |
 | --- | --- |
 | ASCII 扫描 | 约 36 GB/s（AVX2） |
-| Parser ASCII | 约 31 GB/s（AVX2） |
+| Parser ASCII | 约 34 GB/s（AVX2） |
 | color.Fill | 约 63 GB/s（AVX2） |
 | Cell 样式填充 | 约 35.7 GB/s（AVX2），标量约 17.9 GB/s |
-| Terminal 文本（120x40） | 约 82 MB/s |
+| Terminal 文本（120x40） | 约 250 MB/s |
+| 彩色输出（每行 SGR） | 约 66 MB/s |
+| 整行擦除负载 | 约 62 MB/s |
+| 80k 行回滚，无字节上限 | 约 29 MB/s |
+| 80k 行回滚，1 MiB 上限 | 约 71 MB/s |
 | color.BlendOver | 约 17.5 GB/s（AVX2） |
 
 本地运行 benchmark：

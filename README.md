@@ -32,6 +32,7 @@ not contain or link Ghostty (Zig) code.
 - Reusable color package: palettes, parsing, RGBA fill, and alpha blending.
 - SIMD acceleration on amd64 and arm64, with pure-Go fallbacks. SVE is
   opt-in through Go's SIMD experiment; amd64 also has AVX2 cell-style fills.
+- Fixed-capacity scrollback ring: row eviction is O(1) and allocation-free.
 - Linux PTY support in pty/unix and Windows ConPTY in pty/windows.
 - Other Unix platforms remain a backend boundary.
 - Assembly stays in subpackages (internal/ascii, color, internal/cpu); the root
@@ -73,6 +74,7 @@ See the [API documentation](https://pkg.go.dev/github.com/mengzhuo/govt) and
 | github.com/mengzhuo/govt | Parser, terminal state, screen model, styles and modes |
 | github.com/mengzhuo/govt/mode | Read-only mode state shared by the core and input encoders |
 | github.com/mengzhuo/govt/input | xterm, modifyOtherKeys and Kitty keyboard encoding plus mouse/paste/focus |
+| github.com/mengzhuo/govt/keybind | Keybinding trigger/action parser, sequences and chains |
 | github.com/mengzhuo/govt/selection | Revision/RowID-bound cell, word and line selection |
 | github.com/mengzhuo/govt/render | Themed immutable frames, dirty tracking and hyperlink tables |
 | github.com/mengzhuo/govt/search | Text search over frames and terminal history |
@@ -181,10 +183,14 @@ Representative amd64 results on a Xeon Gold 6240:
 | Path | Throughput |
 | --- | --- |
 | ASCII scan | about 36 GB/s (AVX2) |
-| Parser ASCII | about 31 GB/s (AVX2) |
+| Parser ASCII | about 34 GB/s (AVX2) |
 | color.Fill | about 63 GB/s (AVX2) |
 | Cell style fill | about 35.7 GB/s (AVX2), scalar about 17.9 GB/s |
-| Terminal text (120x40) | about 82 MB/s |
+| Terminal text (120x40) | about 250 MB/s |
+| Colored output (SGR per line) | about 66 MB/s |
+| Erase-line workload | about 62 MB/s |
+| 80k-row scrollback, no byte cap | about 29 MB/s |
+| 80k-row scrollback, 1 MiB cap | about 71 MB/s |
 | color.BlendOver | about 17.5 GB/s (AVX2) |
 
 Run the benchmarks locally:

@@ -32,17 +32,13 @@ Coverage: https://app.codecov.io/gh/mengzhuo/govt
 - [x] Tests with coverage >= 80% for non-data packages
 - [x] CI configured
 - [x] Package is in a category with at least 3 entries
-- [ ] At least 5 months of repository history
-- [ ] At least one SemVer release tag (`vX.Y.Z`)
+- [x] At least 5 months of repository history
+- [x] At least one SemVer release tag (`vX.Y.Z`)
 
-The last two items require the public GitHub repository history and a tagged
-release. They cannot be satisfied by files in this checkout alone.
-
-After the repository is public:
+Published releases include `v0.5.1`, `v0.5.2` and `v0.5.3`. The Release
+workflow creates the GitHub release for each tag.
 
 ~~~sh
-git tag -a v0.4.1 -m "govt v0.4.1"
-git push origin v0.4.1
+git tag -a v0.5.3 -m "govt v0.5.3"
+git push origin v0.5.3
 ~~~
-
-The Release workflow will create the GitHub release for the tag.

@@ -2,6 +2,24 @@
 
 All notable changes to this project are documented here.
 
+## [0.5.3] - 2026-12-07
+
+### Performance
+
+- Scrollback is now a fixed-capacity row ring instead of a shifting slice.
+  Pushing a row is O(1) with no reallocation or bulk copy; `Row` storage is
+  preallocated to the configured cap.
+- ASCII rows track `HasWide`, so plain rows skip the per-cell wide-cell scan.
+- Full-line erase sets the blank flag directly when protected cells cannot
+  remain, avoiding a second scan of the row.
+- Scrollback byte accounting is only maintained when a byte budget is set and
+  uses an allocation-free UTF-8 length walk.
+
+### Docs
+
+- README performance numbers refreshed; keybind package documented.
+- awesome-go submission notes updated for the v0.5.3 release.
+
 ## [0.5.2] - 2026-12-07
 
 ### Performance
