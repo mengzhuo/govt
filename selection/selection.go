@@ -831,7 +831,7 @@ func (s *Selection) TextTrim(term govt.HistoryReader, trim bool) string {
 		if end >= len(rv.Cells) {
 			end = len(rv.Cells) - 1
 		}
-		for end >= start && rv.Cells[end].Rune == 0 && !rv.Cells[end].Cont && !rv.Cells[end].Wide && len(rv.Cells[end].Combining) == 0 {
+		for end >= start && rv.Cells[end].Rune == 0 && !rv.Cells[end].Cont && !rv.Cells[end].Wide && rv.Cells[end].CombiningLen() == 0 {
 			end--
 		}
 		var b strings.Builder
@@ -848,14 +848,14 @@ func (s *Selection) TextTrim(term govt.HistoryReader, trim bool) string {
 				continue
 			}
 			b.WriteRune(c.Rune)
-			for _, cw := range c.Combining {
+			for _, cw := range c.CombiningRunes() {
 				b.WriteRune(cw)
 			}
 		}
 		line := b.String()
 		hasContent := false
 		for _, c := range rv.Cells {
-			if c.Rune != 0 || c.Wide || len(c.Combining) > 0 {
+			if c.Rune != 0 || c.Wide || c.CombiningLen() > 0 {
 				hasContent = true
 				break
 			}
@@ -898,7 +898,7 @@ func (s *Selection) rectangleText(term govt.HistoryReader, trim bool, r Range) s
 		if end >= len(rv.Cells) {
 			end = len(rv.Cells) - 1
 		}
-		for end >= start && rv.Cells[end].Rune == 0 && !rv.Cells[end].Cont && !rv.Cells[end].Wide && len(rv.Cells[end].Combining) == 0 {
+		for end >= start && rv.Cells[end].Rune == 0 && !rv.Cells[end].Cont && !rv.Cells[end].Wide && rv.Cells[end].CombiningLen() == 0 {
 			end--
 		}
 		var b strings.Builder
@@ -915,7 +915,7 @@ func (s *Selection) rectangleText(term govt.HistoryReader, trim bool, r Range) s
 				continue
 			}
 			b.WriteRune(c.Rune)
-			for _, cw := range c.Combining {
+			for _, cw := range c.CombiningRunes() {
 				b.WriteRune(cw)
 			}
 		}

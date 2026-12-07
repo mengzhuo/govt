@@ -9,7 +9,7 @@ func TestGhosttyTerminalKeypadVS15(t *testing.T) {
 		t.Fatalf("cursor = %+v", c)
 	}
 	c := term.Cell(0, 0)
-	if c.Rune != '#' || c.Wide || len(c.Combining) != 1 || c.Combining[0] != 0xFE0E {
+	if c.Rune != '#' || c.Wide || c.CombiningLen() != 1 || c.CombiningAt(0) != 0xFE0E {
 		t.Fatalf("cell = %+v", c)
 	}
 }
@@ -21,7 +21,7 @@ func TestGhosttyTerminalKeypadVS16(t *testing.T) {
 		t.Fatalf("cursor = %+v", c)
 	}
 	c := term.Cell(0, 0)
-	if c.Rune != '#' || !c.Wide || len(c.Combining) != 1 || c.Combining[0] != 0xFE0F {
+	if c.Rune != '#' || !c.Wide || c.CombiningLen() != 1 || c.CombiningAt(0) != 0xFE0F {
 		t.Fatalf("cell = %+v", c)
 	}
 }

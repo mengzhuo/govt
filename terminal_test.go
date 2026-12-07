@@ -61,8 +61,8 @@ func TestCombining(t *testing.T) {
 	term := newTest(4, 2)
 	feedTerm(term, "e\u0301")
 	wantLine(t, term, 0, "e\u0301")
-	if c := term.Screen().Cell(0, 0); len(c.Combining) != 1 {
-		t.Fatalf("combining = %v", c.Combining)
+	if c := term.Screen().Cell(0, 0); c.CombiningLen() != 1 {
+		t.Fatalf("combining = %v", c.CombiningRunes())
 	}
 }
 

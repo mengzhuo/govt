@@ -9,7 +9,7 @@ func TestGhosttyTerminalInvalidVS16Mode2027(t *testing.T) {
 		t.Fatalf("cursor = %+v", c)
 	}
 	c := term.Cell(0, 0)
-	if c.Rune != 'x' || c.Wide || len(c.Combining) != 0 {
+	if c.Rune != 'x' || c.Wide || c.CombiningLen() != 0 {
 		t.Fatalf("cell = %+v", c)
 	}
 }
@@ -20,10 +20,10 @@ func TestGhosttyTerminalInvalidVS16SecondMode2027(t *testing.T) {
 	if c := term.Cursor(); c.X != 2 || c.Y != 0 {
 		t.Fatalf("cursor = %+v", c)
 	}
-	if c := term.Cell(0, 0); c.Rune != 'x' || len(c.Combining) != 0 || c.Wide {
+	if c := term.Cell(0, 0); c.Rune != 'x' || c.CombiningLen() != 0 || c.Wide {
 		t.Fatalf("x = %+v", c)
 	}
-	if c := term.Cell(1, 0); c.Rune != 'y' || len(c.Combining) != 0 || c.Wide {
+	if c := term.Cell(1, 0); c.Rune != 'y' || c.CombiningLen() != 0 || c.Wide {
 		t.Fatalf("y = %+v", c)
 	}
 }
@@ -35,7 +35,7 @@ func TestGhosttyTerminalInvalidVS16Combining(t *testing.T) {
 		t.Fatalf("cursor = %+v", c)
 	}
 	c := term.Cell(0, 0)
-	if c.Rune != 'n' || c.Wide || len(c.Combining) != 1 || c.Combining[0] != 0x0303 {
+	if c.Rune != 'n' || c.Wide || c.CombiningLen() != 1 || c.CombiningAt(0) != 0x0303 {
 		t.Fatalf("cell = %+v", c)
 	}
 }

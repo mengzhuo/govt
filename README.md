@@ -33,6 +33,7 @@ not contain or link Ghostty (Zig) code.
 - SIMD acceleration on amd64 and arm64, with pure-Go fallbacks. SVE is
   opt-in through Go's SIMD experiment; amd64 also has AVX2 cell-style fills.
 - Fixed-capacity scrollback ring: row eviction is O(1) and allocation-free.
+- Compact 40-byte cells with a fixed-size immutable `Grapheme` payload.
 - Linux PTY support in pty/unix and Windows ConPTY in pty/windows.
 - Other Unix platforms remain a backend boundary.
 - Assembly stays in subpackages (internal/ascii, color, internal/cpu); the root
@@ -186,11 +187,11 @@ Representative amd64 results on a Xeon Gold 6240:
 | Parser ASCII | about 34 GB/s (AVX2) |
 | color.Fill | about 63 GB/s (AVX2) |
 | Cell style fill | about 35.7 GB/s (AVX2), scalar about 17.9 GB/s |
-| Terminal text (120x40) | about 250 MB/s |
-| Colored output (SGR per line) | about 66 MB/s |
-| Erase-line workload | about 62 MB/s |
-| 80k-row scrollback, no byte cap | about 29 MB/s |
-| 80k-row scrollback, 1 MiB cap | about 71 MB/s |
+| Terminal text (120x40) | about 310 MB/s |
+| Colored output (SGR per line) | about 80 MB/s |
+| Erase-line workload | about 77 MB/s |
+| 80k-row scrollback, no byte cap | about 85 MB/s |
+| 80k-row scrollback, 1 MiB cap | about 75 MB/s |
 | color.BlendOver | about 17.5 GB/s (AVX2) |
 
 See [docs/performance-audit.md](docs/performance-audit.md) for the latest

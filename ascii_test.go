@@ -142,8 +142,7 @@ func TestTerminalASCIIFallbacks(t *testing.T) {
 func BenchmarkScanASCII(b *testing.B) {
 	data := bytes.Repeat([]byte("abcdefghijklmnopqrstuvwxyz0123456789"), 4096)
 	b.SetBytes(int64(len(data)))
-	b.ResetTimer()
-	for i := 0; i < b.N; i++ {
+	for b.Loop() {
 		scanASCII(&data[0], len(data))
 	}
 }
@@ -153,8 +152,7 @@ func BenchmarkTerminalASCII(b *testing.B) {
 	term := New(Options{Cols: 120, Rows: 40, MaxScrollback: 64})
 	b.SetBytes(int64(len(data)))
 	b.ReportAllocs()
-	b.ResetTimer()
-	for i := 0; i < b.N; i++ {
+	for b.Loop() {
 		term.Write(data)
 	}
 }
@@ -181,8 +179,7 @@ func BenchmarkParserASCII(b *testing.B) {
 	h := &discardASCII{}
 	p := NewParser(h)
 	b.SetBytes(int64(len(data)))
-	b.ResetTimer()
-	for i := 0; i < b.N; i++ {
+	for b.Loop() {
 		p.Write(data)
 	}
 }

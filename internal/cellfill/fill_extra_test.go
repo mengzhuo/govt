@@ -14,13 +14,13 @@ func TestFillASCIICells(t *testing.T) {
 	if !cpu.HasAVX2 {
 		t.Skip("AVX2 not available")
 	}
-	tmpl := [56]byte{}
+	tmpl := [40]byte{}
 	for i := range tmpl {
 		tmpl[i] = byte(i*7 + 3)
 	}
-	dst := make([][56]byte, 3)
+	dst := make([][40]byte, 3)
 	src := []byte{'a', 'b', 'c'}
-	if !FillASCII(unsafe.Pointer(&dst[0][0]), len(dst), 56, unsafe.Pointer(&tmpl[0]), &src[0]) {
+	if !FillASCII(unsafe.Pointer(&dst[0][0]), len(dst), 40, unsafe.Pointer(&tmpl[0]), &src[0]) {
 		t.Fatal("FillASCII returned false")
 	}
 	for i := range dst {
@@ -37,13 +37,13 @@ func TestZeroCells(t *testing.T) {
 	if !cpu.HasAVX2 {
 		t.Skip("AVX2 not available")
 	}
-	dst := make([][56]byte, 4)
+	dst := make([][40]byte, 4)
 	for i := range dst {
 		for j := range dst[i] {
 			dst[i][j] = 0xff
 		}
 	}
-	if !Zero(unsafe.Pointer(&dst[0][0]), len(dst), 56) {
+	if !Zero(unsafe.Pointer(&dst[0][0]), len(dst), 40) {
 		t.Fatal("Zero returned false")
 	}
 	for i := range dst {

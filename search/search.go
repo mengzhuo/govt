@@ -94,7 +94,7 @@ func rowText(row render.Row) (string, []int) {
 			b.WriteByte(' ')
 		} else {
 			b.WriteRune(c.Rune)
-			for _, r := range c.Combining {
+			for _, r := range c.CombiningRunes() {
 				b.WriteRune(r)
 			}
 		}

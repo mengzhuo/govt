@@ -47,9 +47,7 @@ func (s *Screen) HistoryCell(row, col int) Cell {
 		return Cell{}
 	}
 	c := r.Cells[col]
-	if len(c.Combining) > 0 {
-		c.Combining = append([]rune(nil), c.Combining...)
-	}
+	c.Combining = c.Combining.Clone()
 	return c
 }
 
@@ -62,9 +60,7 @@ func (s *Screen) HistoryRow(row int) RowView {
 	cells := make([]Cell, len(r.Cells))
 	copy(cells, r.Cells)
 	for i := range cells {
-		if len(cells[i].Combining) > 0 {
-			cells[i].Combining = append([]rune(nil), cells[i].Combining...)
-		}
+		cells[i].Combining = cells[i].Combining.Clone()
 	}
 	return RowView{Cells: cells, Wrapped: r.Wrapped, ID: r.ID, Styled: r.Styled, Prompt: r.Prompt}
 }

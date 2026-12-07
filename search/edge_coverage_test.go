@@ -25,7 +25,7 @@ func TestSearchEdgeBranches(t *testing.T) {
 		{Rune: 'A'},
 		{Rune: 0},
 		{Cont: true},
-		{Rune: 'b', Combining: []rune{'\u0301'}},
+		{Rune: 'b', Combining: govt.NewGrapheme('\u0301')},
 	}}
 	text, cols := rowText(row)
 	if text != "A b\u0301" || len(cols) != len(text) {

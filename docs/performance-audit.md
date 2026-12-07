@@ -34,6 +34,9 @@ O(rows) and memclr hot spots.
 | render.Row.Text | builder without capacity hint | Grow(last+1) |
 | selection | per-line builders without capacity hints | Grow based on the cell span / line length |
 | root rowText | allocated []rune, then copied to string | direct strings.Builder |
+| Cell | 56 B with a 24 B Combining slice | 40 B with an 8 B immutable *Grapheme, COW on append |
+| internal/cellfill | AVX2 kernels hard-coded to 56-byte cells | 40-byte fill/ASCII-fill/zero kernels |
+| benchmarks | legacy b.N loops | b.Loop (Go 1.24+) |
 | Screen.scrollbackBytes | unused wrapper | removed |
 
 A fast path for simple CSI ... m sequences was prototyped and measured; it did
@@ -44,11 +47,11 @@ second parsing path.
 
 | Path | Baseline | After |
 |---|---:|---:|
-| BenchmarkTerminalASCII | ~252 MB/s | ~260 MB/s, 0 allocs/op |
-| Colored output | ~66 MB/s | ~67-69 MB/s |
-| Erase line | ~62 MB/s | ~70 MB/s |
-| 80k scrollback, no cap | ~29 MB/s | ~29 MB/s |
-| 80k scrollback, 1 MiB cap | ~71 MB/s | ~64-71 MB/s |
+| BenchmarkTerminalASCII | ~252 MB/s | ~314 MB/s, 0 allocs/op |
+| Colored output | ~66 MB/s | ~80 MB/s |
+| Erase line | ~62 MB/s | ~77 MB/s |
+| 80k scrollback, no cap | ~29 MB/s | ~85 MB/s (steady state) |
+| 80k scrollback, 1 MiB cap | ~71 MB/s | ~75 MB/s |
 
 TestTerminalWriteStringNoAlloc pins WriteString at 0 allocs/call.
 
@@ -56,8 +59,9 @@ TestTerminalWriteStringNoAlloc pins WriteString at 0 allocs/call.
 
 - unsafe.StringData views are only valid for the synchronous call. Both call
   sites consume the bytes before returning; do not store the slice.
-- Cell remains 56 bytes because Cell.Combining []rune is public API. Moving to
-  a compact grapheme pointer would cut row/scroll bandwidth but needs a
-  major-version API break and a full migration.
-- Existing benchmarks still use the pre-1.24 b.N form. New benchmarks should
-  use b.Loop; migrating the old set is mechanical but is test-only work.
+- The Cell/Grapheme change is API-breaking: Cell.Combining is now a pointer and
+  combining updates are copy-on-write. Apps that append to or index the old
+  []rune must use NewGrapheme/CombiningLen/CombiningAt/CombiningRunes.
+- A combining rune append allocates one Grapheme when the payload changes.
+  Combining runes are rare, but a grapheme-heavy workload should be re-profiled
+  before release.

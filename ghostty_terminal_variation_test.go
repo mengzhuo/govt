@@ -10,13 +10,13 @@ func TestGhosttyTerminalVariationZWJ(t *testing.T) {
 		t.Fatalf("cell = %+v", c)
 	}
 	found := false
-	for _, r := range c.Combining {
+	for _, r := range c.CombiningRunes() {
 		if r == 0xFE0F {
 			found = true
 		}
 	}
 	if !found {
-		t.Fatalf("VS16 not applied: %+v", c.Combining)
+		t.Fatalf("VS16 not applied: %+v", c.CombiningRunes())
 	}
 }
 
@@ -26,7 +26,7 @@ func TestGhosttyTerminalGraphemeMode2027(t *testing.T) {
 	if c := term.Cursor(); c.X != 2 || c.Y != 0 {
 		t.Fatalf("cursor = %+v", c)
 	}
-	if c := term.Cell(0, 0); c.Rune != '👨' || !c.Wide || len(c.Combining) == 0 {
+	if c := term.Cell(0, 0); c.Rune != '👨' || !c.Wide || c.CombiningLen() == 0 {
 		t.Fatalf("cell = %+v", c)
 	}
 }

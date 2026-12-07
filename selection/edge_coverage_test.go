@@ -36,7 +36,7 @@ func TestSelectionExtraBranches(t *testing.T) {
 			{Rune: 'a'},
 			{},
 			{Cont: true},
-			{Rune: 'b', Combining: []rune{'\u0301'}},
+			{Rune: 'b', Combining: govt.NewGrapheme('\u0301')},
 		}},
 	}
 	h := fakeHistory{rows: rows}

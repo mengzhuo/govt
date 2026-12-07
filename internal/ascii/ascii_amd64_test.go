@@ -47,8 +47,7 @@ func TestASCIIKernels(t *testing.T) {
 func BenchmarkScanASCIISSE2(b *testing.B) {
 	data := bytes.Repeat([]byte("abcdefghijklmnopqrstuvwxyz0123456789"), 4096)
 	b.SetBytes(int64(len(data)))
-	b.ResetTimer()
-	for i := 0; i < b.N; i++ {
+	for b.Loop() {
 		scanASCIISSE2(&data[0], len(data))
 	}
 }
@@ -59,8 +58,7 @@ func BenchmarkScanASCIIAVX2(b *testing.B) {
 	}
 	data := bytes.Repeat([]byte("abcdefghijklmnopqrstuvwxyz0123456789"), 4096)
 	b.SetBytes(int64(len(data)))
-	b.ResetTimer()
-	for i := 0; i < b.N; i++ {
+	for b.Loop() {
 		scanASCIIAVX2(&data[0], len(data))
 	}
 }

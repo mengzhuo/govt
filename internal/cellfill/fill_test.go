@@ -14,12 +14,12 @@ func TestFillCells(t *testing.T) {
 	if !cpu.HasAVX2 {
 		t.Skip("AVX2 not available")
 	}
-	tmpl := [56]byte{}
+	tmpl := [40]byte{}
 	for i := range tmpl {
 		tmpl[i] = byte(i*7 + 3)
 	}
-	dst := make([][56]byte, 17)
-	if !Fill(unsafe.Pointer(&dst[0][0]), len(dst), 56, unsafe.Pointer(&tmpl[0])) {
+	dst := make([][40]byte, 17)
+	if !Fill(unsafe.Pointer(&dst[0][0]), len(dst), 40, unsafe.Pointer(&tmpl[0])) {
 		t.Fatal("Fill returned false")
 	}
 	for i := range dst {
@@ -30,8 +30,8 @@ func TestFillCells(t *testing.T) {
 }
 
 func TestFillRejects(t *testing.T) {
-	var b [56]byte
-	if Fill(unsafe.Pointer(&b[0]), 0, 56, unsafe.Pointer(&b[0])) {
+	var b [40]byte
+	if Fill(unsafe.Pointer(&b[0]), 0, 40, unsafe.Pointer(&b[0])) {
 		t.Fatal("zero count accepted")
 	}
 	if Fill(unsafe.Pointer(&b[0]), 1, 32, unsafe.Pointer(&b[0])) {

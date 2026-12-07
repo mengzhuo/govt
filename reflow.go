@@ -21,7 +21,7 @@ func newReflowLine() reflowLine {
 }
 
 func blankCell(c Cell) bool {
-	return c.Rune == 0 && !c.Cont && len(c.Combining) == 0
+	return c.Rune == 0 && !c.Cont && c.Combining.Len() == 0
 }
 
 // resizeReflow re-wraps the whole primary history at the new width. The

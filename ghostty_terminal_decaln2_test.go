@@ -22,7 +22,7 @@ func TestGhosttyTerminalDECALNProtected(t *testing.T) {
 	}
 	for y := 0; y < 3; y++ {
 		for x := 0; x < 3; x++ {
-			if len(term.Cell(x, y).Combining) != 0 {
+			if term.Cell(x, y).CombiningLen() != 0 {
 				t.Fatalf("grapheme remains at %d,%d", x, y)
 			}
 		}

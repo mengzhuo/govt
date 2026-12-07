@@ -10,8 +10,8 @@ func TestGhosttyTerminalInsertBlanksGrapheme(t *testing.T) {
 		t.Fatalf("text = %q cells=%+v %+v %+v %+v %+v", got, term.Cell(0, 0), term.Cell(1, 0), term.Cell(2, 0), term.Cell(3, 0), term.Cell(4, 0))
 	}
 	for x := 0; x < 5; x++ {
-		if len(term.Cell(x, 0).Combining) != 0 {
-			t.Fatalf("cell %d retains grapheme %+v", x, term.Cell(x, 0).Combining)
+		if term.Cell(x, 0).CombiningLen() != 0 {
+			t.Fatalf("cell %d retains grapheme %+v", x, term.Cell(x, 0).CombiningRunes())
 		}
 	}
 }

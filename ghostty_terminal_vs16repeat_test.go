@@ -13,7 +13,7 @@ func TestGhosttyTerminalVS16Repeated(t *testing.T) {
 	}
 	for _, x := range []int{0, 2} {
 		c := term.Cell(x, 0)
-		if c.Rune != '❤' || !c.Wide || len(c.Combining) != 1 || c.Combining[0] != 0xFE0F {
+		if c.Rune != '❤' || !c.Wide || c.CombiningLen() != 1 || c.CombiningAt(0) != 0xFE0F {
 			t.Fatalf("cell %d = %+v", x, c)
 		}
 		if !term.Cell(x+1, 0).Cont {

@@ -13,13 +13,13 @@ func TestGhosttyTerminalFitzpatrickBase(t *testing.T) {
 		t.Fatalf("cell = %+v", c)
 	}
 	found := false
-	for _, r := range c.Combining {
+	for _, r := range c.CombiningRunes() {
 		if r == '🏿' {
 			found = true
 		}
 	}
 	if !found {
-		t.Fatalf("modifier not combined: %+v", c.Combining)
+		t.Fatalf("modifier not combined: %+v", c.CombiningRunes())
 	}
 	if !term.Cell(1, 0).Cont {
 		t.Fatalf("tail = %+v", term.Cell(1, 0))
@@ -32,10 +32,10 @@ func TestGhosttyTerminalFitzpatrickNonBase(t *testing.T) {
 	if c := term.Cursor(); c.X != 4 || c.Y != 0 {
 		t.Fatalf("cursor = %+v", c)
 	}
-	if c := term.Cell(0, 0); c.Rune != '"' || c.Wide || len(c.Combining) != 0 {
+	if c := term.Cell(0, 0); c.Rune != '"' || c.Wide || c.CombiningLen() != 0 {
 		t.Fatalf("quote = %+v", c)
 	}
-	if c := term.Cell(1, 0); c.Rune != '🏿' || !c.Wide || len(c.Combining) != 0 {
+	if c := term.Cell(1, 0); c.Rune != '🏿' || !c.Wide || c.CombiningLen() != 0 {
 		t.Fatalf("tone = %+v", c)
 	}
 	if !term.Cell(2, 0).Cont {

@@ -183,8 +183,7 @@ func BenchmarkFill(b *testing.B) {
 	buf := make([]RGBA, 1<<16)
 	c := RGBA{R: 1, G: 2, B: 3, A: 255}
 	b.SetBytes(int64(len(buf) * 4))
-	b.ResetTimer()
-	for i := 0; i < b.N; i++ {
+	for b.Loop() {
 		Fill(buf, c)
 	}
 }
@@ -196,8 +195,7 @@ func BenchmarkBlendOverScalar(b *testing.B) {
 	}
 	c := RGBA{R: 200, G: 100, B: 50, A: 128}
 	b.SetBytes(int64(len(buf) * 4))
-	b.ResetTimer()
-	for i := 0; i < b.N; i++ {
+	for b.Loop() {
 		blendScalar(buf, c)
 	}
 }
@@ -206,8 +204,7 @@ func BenchmarkFillScalar(b *testing.B) {
 	buf := make([]RGBA, 1<<16)
 	c := RGBA{R: 1, G: 2, B: 3, A: 255}
 	b.SetBytes(int64(len(buf) * 4))
-	b.ResetTimer()
-	for i := 0; i < b.N; i++ {
+	for b.Loop() {
 		fillScalar(buf, c)
 	}
 }
@@ -219,8 +216,7 @@ func BenchmarkBlendOver(b *testing.B) {
 	}
 	c := RGBA{R: 200, G: 100, B: 50, A: 128}
 	b.SetBytes(int64(len(buf) * 4))
-	b.ResetTimer()
-	for i := 0; i < b.N; i++ {
+	for b.Loop() {
 		BlendOver(buf, c)
 	}
 }

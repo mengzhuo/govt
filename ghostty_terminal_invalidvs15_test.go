@@ -9,7 +9,7 @@ func TestGhosttyTerminalInvalidVS15Emoji(t *testing.T) {
 		t.Fatalf("cursor = %+v", c)
 	}
 	c := term.Cell(0, 0)
-	if c.Rune != '🧠' || !c.Wide || len(c.Combining) != 0 {
+	if c.Rune != '🧠' || !c.Wide || c.CombiningLen() != 0 {
 		t.Fatalf("cell = %+v", c)
 	}
 	if !term.Cell(1, 0).Cont {
@@ -28,12 +28,12 @@ func TestGhosttyTerminalInvalidVS15ZWJ(t *testing.T) {
 		t.Fatalf("cell = %+v", c)
 	}
 	joined := false
-	for _, r := range c.Combining {
+	for _, r := range c.CombiningRunes() {
 		if r == '\u200D' || r == '👦' {
 			joined = true
 		}
 	}
 	if !joined {
-		t.Fatalf("ZWJ sequence missing: %+v", c.Combining)
+		t.Fatalf("ZWJ sequence missing: %+v", c.CombiningRunes())
 	}
 }

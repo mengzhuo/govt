@@ -4,7 +4,19 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+### Changed (breaking)
+
+- `Cell` shrinks from 56 to 40 bytes. `Combining` is now `*Grapheme`, a
+  fixed-capacity immutable payload; use `CombiningLen`, `CombiningAt`,
+  `CombiningRunes`, `AppendCombining` or `NewGrapheme`.
+- `internal/cellfill` moves to a 40-byte stride; its AVX2 fill/zero kernels
+  were updated accordingly.
+- Benchmarks use `b.Loop` (Go 1.24+) instead of the legacy `b.N` loop.
+
 ### Performance
+
+- Compact cells reduce row-fill, scroll and erase bandwidth by ~29%.
+- SIMD row writes/erases operate on 40-byte cells.
 
 - `Terminal.WriteString` and `Session.WriteString` feed strings without a
   `[]byte` conversion; `Session.SendString` performs a single copy.

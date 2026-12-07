@@ -232,7 +232,7 @@ func TestScreenAccessorsBounds(t *testing.T) {
 }
 
 func TestCellResetAndText(t *testing.T) {
-	c := Cell{Rune: 'x', Combining: []rune{'\u0301'}, Wide: true, Cont: false}
+	c := Cell{Rune: 'x', Combining: NewGrapheme('\u0301'), Wide: true, Cont: false}
 	if c.Text() != "x\u0301" {
 		t.Fatalf("text = %q", c.Text())
 	}

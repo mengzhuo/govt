@@ -12,8 +12,8 @@ func TestGhosttyTerminalSkinToneWidensBase(t *testing.T) {
 	if c.Rune != '☝' || !c.Wide {
 		t.Fatalf("cell = %+v", c)
 	}
-	if len(c.Combining) != 1 || c.Combining[0] != '🏿' {
-		t.Fatalf("combining = %+v", c.Combining)
+	if c.CombiningLen() != 1 || c.CombiningAt(0) != '🏿' {
+		t.Fatalf("combining = %+v", c.CombiningRunes())
 	}
 }
 
@@ -24,7 +24,7 @@ func TestGhosttyTerminalSkinToneNextValid(t *testing.T) {
 		t.Fatalf("cursor = %+v", c)
 	}
 	c := term.Cell(0, 0)
-	if c.Rune != '👋' || !c.Wide || len(c.Combining) != 1 || c.Combining[0] != '🏿' {
+	if c.Rune != '👋' || !c.Wide || c.CombiningLen() != 1 || c.CombiningAt(0) != '🏿' {
 		t.Fatalf("cell = %+v", c)
 	}
 }

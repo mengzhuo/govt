@@ -40,16 +40,16 @@ func TestAdditionalCoreAPI(t *testing.T) {
 	term2.WriteString("e\u0301")
 	row := findHistoryRow(t, term2, "e\u0301")
 	hc := term2.HistoryCell(row, 0)
-	if len(hc.Combining) != 1 {
-		t.Fatalf("combining = %#v", hc.Combining)
+	if hc.CombiningLen() != 1 {
+		t.Fatalf("combining = %#v", hc.CombiningRunes())
 	}
-	hc.Combining[0] = 'x'
-	if got := term2.HistoryCell(row, 0).Combining[0]; got != '\u0301' {
+	hc.SetCombiningAt(0, 'x')
+	if got := term2.HistoryCell(row, 0).CombiningAt(0); got != '\u0301' {
 		t.Fatal("HistoryCell combining is not copied")
 	}
 	hr := term2.HistoryRow(row)
-	hr.Cells[0].Combining[0] = 'y'
-	if got := term2.HistoryRow(row).Cells[0].Combining[0]; got != '\u0301' {
+	hr.Cells[0].SetCombiningAt(0, 'y')
+	if got := term2.HistoryRow(row).Cells[0].CombiningAt(0); got != '\u0301' {
 		t.Fatal("HistoryRow combining is not copied")
 	}
 	if term2.HistoryCell(-1, 0).Rune != 0 || term2.HistoryCell(0, -1).Rune != 0 || term2.HistoryCell(0, 99).Rune != 0 {

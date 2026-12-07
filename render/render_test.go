@@ -50,7 +50,7 @@ func TestDiffAndRowBranches(t *testing.T) {
 	if got := (Row{}).Text(); got != "" {
 		t.Fatalf("empty row = %q", got)
 	}
-	if got := (Row{Cells: []govt.Cell{{Rune: 'a'}, {Cont: true}, {Rune: 0}, {Rune: 'b', Combining: []rune{0x301}}}}).Text(); got != "a b\u0301" {
+	if got := (Row{Cells: []govt.Cell{{Rune: 'a'}, {Cont: true}, {Rune: 0}, {Rune: 'b', Combining: govt.NewGrapheme(0x301)}}}).Text(); got != "a b\u0301" {
 		t.Fatalf("row text = %q", got)
 	}
 	if got := (Row{Cells: []govt.Cell{{Rune: 'a'}}}).Cell(3); got.Rune != 0 {
@@ -74,7 +74,7 @@ func TestDiffAndRowBranches(t *testing.T) {
 		t.Fatalf("style diff = %v", got.Dirty)
 	}
 	f2 = cloneFrame(f)
-	f2.Rows[0].Cells[0].Combining = []rune{0x301}
+	f2.Rows[0].Cells[0].Combining = govt.NewGrapheme(0x301)
 	if got := Diff(&prev, f2); !got.Dirty[0] {
 		t.Fatalf("combining diff = %v", got.Dirty)
 	}

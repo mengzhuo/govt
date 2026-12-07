@@ -1,5 +1,7 @@
 package govt
 
+import "strings"
+
 // Cell is one character cell on the screen.
 //
 // A cell may hold a base rune plus zero or more combining runes. A wide
@@ -16,7 +18,7 @@ const (
 
 type Cell struct {
 	Rune      rune
-	Combining []rune
+	Combining *Grapheme
 	Style     Style
 	// Link is the active OSC 8 hyperlink id, or zero.
 	Link     uint32
@@ -37,16 +39,19 @@ func (c Cell) Text() string {
 	if c.Cont {
 		return ""
 	}
-	if len(c.Combining) == 0 {
+	if c.Combining.Len() == 0 {
 		if c.Rune == 0 {
 			return " "
 		}
 		return string(c.Rune)
 	}
-	buf := make([]rune, 0, 1+len(c.Combining))
-	buf = append(buf, c.Rune)
-	buf = append(buf, c.Combining...)
-	return string(buf)
+	var b strings.Builder
+	b.Grow(4 + c.Combining.Len()*4)
+	b.WriteRune(c.Rune)
+	for _, r := range c.Combining.Runes() {
+		b.WriteRune(r)
+	}
+	return b.String()
 }
 
 // Reset clears the cell, preserving its style, and returns it.

@@ -116,7 +116,7 @@ func TestFillCellStyle(t *testing.T) {
 	style := Style{FG: RGBColor(1, 2, 3), BG: RGBColor(4, 5, 6), Attrs: AttrBold}
 	fillCellStyle(cells, style)
 	for i, c := range cells {
-		if c.Rune != 0 || c.Link != 0 || c.Wide || c.Cont || c.Style != style || len(c.Combining) != 0 {
+		if c.Rune != 0 || c.Link != 0 || c.Wide || c.Cont || c.Style != style || c.CombiningLen() != 0 {
 			t.Fatalf("cell %d = %+v", i, c)
 		}
 	}
@@ -125,9 +125,8 @@ func TestFillCellStyle(t *testing.T) {
 func BenchmarkFillCellStyle(b *testing.B) {
 	cells := make([]Cell, 4096)
 	style := Style{FG: RGBColor(1, 2, 3), BG: RGBColor(4, 5, 6), Attrs: AttrBold}
-	b.SetBytes(int64(len(cells) * 56))
-	b.ResetTimer()
-	for i := 0; i < b.N; i++ {
+	b.SetBytes(int64(len(cells) * 40))
+	for b.Loop() {
 		fillCellStyle(cells, style)
 	}
 }
@@ -135,9 +134,8 @@ func BenchmarkFillCellStyle(b *testing.B) {
 func BenchmarkFillCellStyleScalar(b *testing.B) {
 	cells := make([]Cell, 4096)
 	style := Style{FG: RGBColor(1, 2, 3), BG: RGBColor(4, 5, 6), Attrs: AttrBold}
-	b.SetBytes(int64(len(cells) * 56))
-	b.ResetTimer()
-	for i := 0; i < b.N; i++ {
+	b.SetBytes(int64(len(cells) * 40))
+	for b.Loop() {
 		for j := range cells {
 			cells[j] = Cell{Style: style}
 		}

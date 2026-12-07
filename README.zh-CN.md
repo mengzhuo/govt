@@ -174,11 +174,11 @@ Xeon Gold 6240 上的代表性 amd64 结果：
 | Parser ASCII | 约 34 GB/s（AVX2） |
 | color.Fill | 约 63 GB/s（AVX2） |
 | Cell 样式填充 | 约 35.7 GB/s（AVX2），标量约 17.9 GB/s |
-| Terminal 文本（120x40） | 约 250 MB/s |
-| 彩色输出（每行 SGR） | 约 66 MB/s |
-| 整行擦除负载 | 约 62 MB/s |
-| 80k 行回滚，无字节上限 | 约 29 MB/s |
-| 80k 行回滚，1 MiB 上限 | 约 71 MB/s |
+| Terminal 文本（120x40） | 约 310 MB/s |
+| 彩色输出（每行 SGR） | 约 80 MB/s |
+| 整行擦除负载 | 约 77 MB/s |
+| 80k 行回滚，无字节上限 | 约 85 MB/s |
+| 80k 行回滚，1 MiB 上限 | 约 75 MB/s |
 | color.BlendOver | 约 17.5 GB/s（AVX2） |
 
 本地运行 benchmark：

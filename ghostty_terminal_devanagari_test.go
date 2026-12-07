@@ -17,13 +17,13 @@ func TestGhosttyTerminalDevanagariWide(t *testing.T) {
 	}
 	for _, want := range []rune{0x094d, 0x200d, 0x0937} {
 		found := false
-		for _, r := range c.Combining {
+		for _, r := range c.CombiningRunes() {
 			if r == want {
 				found = true
 			}
 		}
 		if !found {
-			t.Fatalf("missing %U in %+v", want, c.Combining)
+			t.Fatalf("missing %U in %+v", want, c.CombiningRunes())
 		}
 	}
 }

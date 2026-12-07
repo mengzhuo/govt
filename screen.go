@@ -243,7 +243,7 @@ func rowText(r Row) string {
 			continue
 		}
 		b.WriteRune(c.Rune)
-		for _, cr := range c.Combining {
+		for _, cr := range c.CombiningRunes() {
 			b.WriteRune(cr)
 		}
 	}
@@ -448,7 +448,7 @@ func (s *Screen) print(r rune, opt printOptions) {
 		}
 		if r >= 0x20 {
 			if c := s.lastCellPtr(); c != nil {
-				c.Combining = append(c.Combining, r)
+				c.AppendCombining(r)
 				if !c.Wide && isDevanagariConsonant(r) && hasViramaZWJ(c) {
 					s.widenLastBare()
 				}
@@ -474,7 +474,7 @@ func (s *Screen) print(r rune, opt printOptions) {
 				s.lastRI = false
 				return
 			}
-			c.Combining = append(c.Combining, r)
+			c.AppendCombining(r)
 			s.lastRI = false
 			return
 		}
@@ -482,7 +482,7 @@ func (s *Screen) print(r rune, opt printOptions) {
 	if isRegionalIndicator(r) {
 		if s.lastRI {
 			if c := s.lastCellPtr(); c != nil {
-				c.Combining = append(c.Combining, r)
+				c.AppendCombining(r)
 				s.lastRI = false
 				return
 			}
@@ -688,8 +688,8 @@ func (s *Screen) printASCII(data []byte, opt printOptions) {
 const maxGraphemeLen = 8
 
 func (s *Screen) combine(r rune) {
-	if c := s.lastCellPtr(); c != nil && len(c.Combining) < maxGraphemeLen {
-		c.Combining = append(c.Combining, r)
+	if c := s.lastCellPtr(); c != nil && c.Combining.Len() < MaxGraphemeLen {
+		c.AppendCombining(r)
 	}
 }
 
@@ -715,7 +715,7 @@ func (s *Screen) widenLastSel(sel rune, appendSel bool) bool {
 			newRow := &s.lines[s.cursor.Y]
 			old.Wide = true
 			if appendSel {
-				old.Combining = append(old.Combining, sel)
+				old.AppendCombining(sel)
 			}
 			newRow.Cells[0] = old
 			newRow.Cells[1] = Cell{Style: old.Style, Link: old.Link, Cont: true}
@@ -750,7 +750,7 @@ func (s *Screen) widenLastSel(sel rune, appendSel bool) bool {
 	row.Cells[x].Wide = true
 	row.HasWide = true
 	if appendSel {
-		row.Cells[x].Combining = append(row.Cells[x].Combining, sel)
+		row.Cells[x].AppendCombining(sel)
 	}
 	s.cursor.X = x + 2
 	s.cursor.PendingWrap = false
@@ -783,7 +783,7 @@ func (s *Screen) narrowLast() bool {
 	if c.Cont || c.Rune == 0 || !isVS15Base(c.Rune) {
 		return false
 	}
-	c.Combining = append(c.Combining, 0xFE0E)
+	c.AppendCombining(0xFE0E)
 	if c.Wide {
 		if x < s.right {
 			copy(row.Cells[x+1:s.right+1], row.Cells[x+2:s.right+1])
@@ -807,7 +807,7 @@ func isDevanagariConsonant(r rune) bool {
 
 func hasViramaZWJ(c *Cell) bool {
 	virama, zwj := false, false
-	for _, r := range c.Combining {
+	for _, r := range c.CombiningRunes() {
 		if r == 0x094d {
 			virama = true
 		}
@@ -848,7 +848,7 @@ func (s *Screen) appendVS16Wide() bool {
 	if !c.Wide || !isEmojiPresentationBase(c.Rune) {
 		return false
 	}
-	c.Combining = append(c.Combining, 0xFE0F)
+	c.AppendCombining(0xFE0F)
 	row.Cells[x] = c
 	return true
 }
@@ -1501,7 +1501,7 @@ func rowByteLen(r Row) int {
 			continue
 		}
 		n += utf8.RuneLen(c.Rune)
-		for _, cr := range c.Combining {
+		for _, cr := range c.CombiningRunes() {
 			n += utf8.RuneLen(cr)
 		}
 	}
