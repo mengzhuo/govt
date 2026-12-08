@@ -1077,8 +1077,7 @@ func (s *Screen) eraseDisplayForce(mode int, style Style, force bool) {
 			s.lines[y].Wrapped = false
 		}
 	case 3:
-		s.scrollback.Clear()
-		s.sbBytes = 0
+		s.clearScrollback(true)
 	}
 }
 

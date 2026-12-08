@@ -94,8 +94,8 @@ func (s *Screen) resizeReflow(cols, rows int) {
 		lines = append(lines, cur)
 	}
 
+	rowsAll := make([]Row, 0, len(all))
 	var (
-		rowsAll   []Row
 		cursorPos reflowPos
 		topPos    reflowPos
 	)
@@ -173,7 +173,12 @@ func (s *Screen) resizeReflow(cols, rows int) {
 	s.scrollback.SetRows(sb, s.maxScrollback)
 	s.rebuildScrollbackBytes()
 
-	newLines := make([]Row, rows)
+	newLines := s.lines[:0]
+	if cap(newLines) < rows {
+		newLines = make([]Row, rows)
+	} else {
+		newLines = newLines[:rows]
+	}
 	for i := range newLines {
 		newLines[i] = blankRowOf(cols, s.eraseStyle())
 	}

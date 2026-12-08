@@ -66,6 +66,9 @@ TestTerminalWriteStringNoAlloc pins WriteString at 0 allocs/call.
 - `SetScrollbackMaxBytes` uses allocation-free `rowByteLen`; `rowRing`
   `Truncate`/`KeepLast` now call a drop hook so evicted cells return to the
   spare pool.
+- `ESC[3J` uses the same capacity-preserving clear as `ClearHistory`.
+- `HistoryRowLen`/`HistoryRowWrapped` avoid full row copies in selection
+  metadata loops; reflow reuses its active-row slice and preallocates rows.
 - `Callbacks.SynchronizedOutput` removes per-write mode polling, and
   `Terminal.ScrollbackBytes` exposes the current logical byte count.
 - `ScrollClear` uses `Row.Blank` instead of scanning cells or allocating a

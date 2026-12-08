@@ -483,12 +483,12 @@ func logicalOffset(term govt.HistoryReader, row, col int, id uint64) (int, bool)
 	for start > 0 && term.RowID(start-1) == id {
 		start--
 	}
-	if col < 0 || col > len(term.HistoryRow(row).Cells) {
+	if col < 0 || col > rowLen(term, row) {
 		return 0, false
 	}
 	off := col
 	for r := start; r < row; r++ {
-		off += len(term.HistoryRow(r).Cells)
+		off += rowLen(term, r)
 	}
 	return off, true
 }
@@ -505,7 +505,7 @@ func resolveOffset(term govt.HistoryReader, id uint64, off int) (int, int, bool)
 		return 0, 0, false
 	}
 	for r := start; r < term.HistoryLen() && term.RowID(r) == id; r++ {
-		n := len(term.HistoryRow(r).Cells)
+		n := rowLen(term, r)
 		if off < n {
 			return r, off, true
 		}
@@ -549,10 +549,10 @@ func SelectWordWithBoundary(term govt.HistoryReader, p Point, boundary []rune) *
 		return s
 	}
 	startRow, endRow := p.Row, p.Row
-	for startRow > 0 && term.HistoryRow(startRow-1).Wrapped {
+	for startRow > 0 && rowWrapped(term, startRow-1) {
 		startRow--
 	}
-	for endRow+1 < term.HistoryLen() && term.HistoryRow(endRow).Wrapped {
+	for endRow+1 < term.HistoryLen() && rowWrapped(term, endRow) {
 		endRow++
 	}
 	var tokens []wordToken
@@ -625,10 +625,10 @@ func SelectLineBoundary(term govt.HistoryReader, p Point) *Selection {
 		return nil
 	}
 	startRow, endRow := p.Row, p.Row
-	for startRow > 0 && term.HistoryRow(startRow-1).Wrapped {
+	for startRow > 0 && rowWrapped(term, startRow-1) {
 		startRow--
 	}
-	for endRow+1 < term.HistoryLen() && term.HistoryRow(endRow).Wrapped {
+	for endRow+1 < term.HistoryLen() && rowWrapped(term, endRow) {
 		endRow++
 	}
 	sem := row.Cells[p.Col].Semantic
@@ -682,7 +682,7 @@ func SelectLineBoundary(term govt.HistoryReader, p Point) *Selection {
 			end.Col--
 		} else if end.Row > start.Row {
 			end.Row--
-			end.Col = len(term.HistoryRow(end.Row).Cells) - 1
+			end.Col = rowLen(term, end.Row) - 1
 		} else {
 			break
 		}
@@ -728,10 +728,10 @@ func SelectLineWithWhitespace(term govt.HistoryReader, p Point, trim bool) *Sele
 		return s
 	}
 	startRow, endRow := p.Row, p.Row
-	for startRow > 0 && term.HistoryRow(startRow-1).Wrapped {
+	for startRow > 0 && rowWrapped(term, startRow-1) {
 		startRow--
 	}
-	for endRow+1 < term.HistoryLen() && term.HistoryRow(endRow).Wrapped {
+	for endRow+1 < term.HistoryLen() && rowWrapped(term, endRow) {
 		endRow++
 	}
 	start, end := Point{Row: startRow, Col: 0}, Point{Row: endRow, Col: maxInt(0, s.colsFor(term))}
@@ -805,13 +805,13 @@ func (s *Selection) TextTrim(term govt.HistoryReader, trim bool) string {
 	}
 	if endRow > lastWritten {
 		endRow = lastWritten
-		endCol = len(term.HistoryRow(endRow).Cells) - 1
+		endCol = rowLen(term, endRow) - 1
 	}
 	startCol := r.Start.Col
 	if startCol < 0 {
 		startCol = 0
 	}
-	if startCol < len(term.HistoryRow(r.Start.Row).Cells) && term.HistoryRow(r.Start.Row).Cells[startCol].Cont && startCol > 0 {
+	if startCol < rowLen(term, r.Start.Row) && term.HistoryRow(r.Start.Row).Cells[startCol].Cont && startCol > 0 {
 		startCol--
 	}
 	type textLine struct {

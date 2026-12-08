@@ -47,6 +47,18 @@ func TestClearHistoryRefillAllocs(t *testing.T) {
 	}
 }
 
+func TestHistoryRowMetaNoAlloc(t *testing.T) {
+	term := New(Options{Cols: 10, Rows: 3, MaxScrollback: 10})
+	term.WriteString(strings.Repeat("x\r\n", 20))
+	allocs := testing.AllocsPerRun(10, func() {
+		_ = term.HistoryRowLen(0)
+		_ = term.HistoryRowWrapped(0)
+	})
+	if allocs != 0 {
+		t.Fatalf("row metadata allocs = %v, want 0", allocs)
+	}
+}
+
 func TestRowPromptNoAlloc(t *testing.T) {
 	term := New(Options{Cols: 10, Rows: 3, MaxScrollback: 10})
 	term.WriteString(strings.Repeat("x\r\n", 20))
@@ -67,6 +79,19 @@ func TestReleaseScrollbackDropsRing(t *testing.T) {
 	}
 	if len(term.primary.spare) != 0 {
 		t.Fatalf("spare rows after release = %d", len(term.primary.spare))
+	}
+}
+
+func TestEraseDisplay3KeepsRingCapacity(t *testing.T) {
+	term := New(Options{Cols: 20, Rows: 3, MaxScrollback: 50})
+	term.WriteString(strings.Repeat("x\r\n", 40))
+	before := cap(term.primary.scrollback.buf)
+	term.WriteString("\x1b[3J")
+	if got := term.ScrollbackLen(); got != 0 {
+		t.Fatalf("scrollback len after 3J = %d", got)
+	}
+	if got := cap(term.primary.scrollback.buf); got != before {
+		t.Fatalf("ring cap after 3J = %d, want %d", got, before)
 	}
 }
 

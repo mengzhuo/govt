@@ -36,6 +36,24 @@ func (t *Terminal) HistoryCell(row, col int) Cell { return t.screen.HistoryCell(
 // HistoryRow returns an immutable copy of a history row.
 func (t *Terminal) HistoryRow(row int) RowView { return t.screen.HistoryRow(row) }
 
+// HistoryRowLen returns the cell count of a history row without copying it.
+func (t *Terminal) HistoryRowLen(row int) int {
+	r, ok := t.screen.historyRow(row)
+	if !ok {
+		return 0
+	}
+	return len(r.Cells)
+}
+
+// HistoryRowWrapped reports whether a history row soft-wraps without copying it.
+func (t *Terminal) HistoryRowWrapped(row int) bool {
+	r, ok := t.screen.historyRow(row)
+	if !ok {
+		return false
+	}
+	return r.Wrapped
+}
+
 // RowID returns the logical-line ID for a history row. Wrapped rows share an
 // ID, and the ID survives scrolling and reflow.
 func (t *Terminal) RowID(row int) uint64 { return t.screen.HistoryRowID(row) }

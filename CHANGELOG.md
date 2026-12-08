@@ -2,6 +2,16 @@
 
 All notable changes to this project are documented here.
 
+## [Unreleased]
+
+### Performance
+
+- `ESC[3J` now preserves the scrollback ring and recycled cells instead of
+  releasing and rebuilding it.
+- `HistoryRowLen` and `HistoryRowWrapped` expose row metadata without copying
+  a whole `HistoryRow`; selection uses them for wrap/length loops.
+- Reflow reuses the active-row slice and preallocates its row output.
+
 ## [0.6.2] - 2026-12-08
 
 ### Added

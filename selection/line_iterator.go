@@ -19,7 +19,7 @@ func (it *LineIterator) Next() *Selection {
 	for it.row < n {
 		start := it.row
 		end := start
-		for end+1 < n && it.term.HistoryRow(end).Wrapped {
+		for end+1 < n && rowWrapped(it.term, end) {
 			end++
 		}
 		last := -1
