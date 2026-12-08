@@ -22,7 +22,8 @@ All notable changes to this project are documented here.
 - `ScrollClear` uses the maintained `Row.Blank` flag (O(1) per row), and
   `RowPrompt` reads the row directly instead of cloning a full `HistoryRow`.
 - Reflow keeps the scrollback ring's configured limit instead of shrinking it
-  to the current row count.
+  to the current row count; `rowRing.Reset` clears only live rows, not the
+  configured capacity.
 
 ### Fixed
 

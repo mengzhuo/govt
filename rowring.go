@@ -33,8 +33,8 @@ func (r *rowRing) Clear() {
 // Reset drops all rows but keeps the backing buffer and limit, so a later
 // refill does not allocate the ring again.
 func (r *rowRing) Reset() {
-	for i := range r.buf {
-		r.buf[i] = Row{}
+	for i := 0; i < r.n; i++ {
+		r.buf[(r.head+i)%len(r.buf)] = Row{}
 	}
 	r.head, r.n = 0, 0
 }
