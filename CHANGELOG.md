@@ -4,8 +4,21 @@ All notable changes to this project are documented here.
 
 ## [0.6.1] - 2026-12-08
 
+### Added
+
+- `Callbacks.SynchronizedOutput` fires when mode 2026 changes, so hosts do
+  not need to poll `SynchronizedOutput()` after every write.
+- `Options.SuppressXTVERSION` drops the `DCS >|govt` reply for shells that do
+  not consume DCS responses.
+- `Terminal.ScrollbackBytes` reports logical scrollback bytes on demand;
+  `ReleaseScrollback` drops the ring and reused cell storage explicitly.
+
 ### Performance
 
+- `ClearHistory` keeps the scrollback ring buffer and recycles row cells, so a
+  clear/refill cycle does not reallocate the full history.
+- `SetScrollbackMaxBytes` uses allocation-free `rowByteLen` instead of building
+  a string per row; `Truncate`/`KeepLast` recycle dropped cells.
 - arm64 cell fill/ASCII-fill/zero uses NEON; riscv64 and pure-Go use
   five-word 64-bit stores instead of per-cell scalar assignment.
 - riscv64 ASCII scan processes 32-byte chunks and RGBA fill writes 8 pixels

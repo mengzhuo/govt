@@ -30,6 +30,15 @@ func (r *rowRing) Clear() {
 	r.head, r.n, r.limit = 0, 0, 0
 }
 
+// Reset drops all rows but keeps the backing buffer and limit, so a later
+// refill does not allocate the ring again.
+func (r *rowRing) Reset() {
+	for i := range r.buf {
+		r.buf[i] = Row{}
+	}
+	r.head, r.n = 0, 0
+}
+
 func (r *rowRing) setLimit(limit int) {
 	if limit <= 0 {
 		r.Clear()
@@ -87,7 +96,7 @@ func (r *rowRing) PopFront() (Row, bool) {
 	return row, true
 }
 
-func (r *rowRing) Truncate(n int) {
+func (r *rowRing) Truncate(n int, drop func(Row)) {
 	if n < 0 {
 		n = 0
 	}
@@ -95,7 +104,11 @@ func (r *rowRing) Truncate(n int) {
 		return
 	}
 	for i := n; i < r.n; i++ {
+		row := r.buf[(r.head+i)%len(r.buf)]
 		r.buf[(r.head+i)%len(r.buf)] = Row{}
+		if drop != nil {
+			drop(row)
+		}
 	}
 	r.n = n
 	if r.n == 0 {
@@ -104,7 +117,7 @@ func (r *rowRing) Truncate(n int) {
 }
 
 // KeepLast keeps only the newest n rows.
-func (r *rowRing) KeepLast(n int) {
+func (r *rowRing) KeepLast(n int, drop func(Row)) {
 	if n < 0 {
 		n = 0
 	}
@@ -113,7 +126,11 @@ func (r *rowRing) KeepLast(n int) {
 	}
 	start := r.n - n
 	for i := 0; i < start; i++ {
+		row := r.buf[(r.head+i)%len(r.buf)]
 		r.buf[(r.head+i)%len(r.buf)] = Row{}
+		if drop != nil {
+			drop(row)
+		}
 	}
 	r.head = (r.head + start) % len(r.buf)
 	r.n = n

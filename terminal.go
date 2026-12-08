@@ -29,6 +29,9 @@ type Callbacks struct {
 	// screen width (DECCOLM). The host may resize its window and then call
 	// Terminal.Resize.
 	ResizeRequest func(cols, rows int)
+	// SynchronizedOutput is called when mode 2026 changes. The host should
+	// start rendering when on is true and commit the frame when it is false.
+	SynchronizedOutput func(on bool)
 }
 
 // Options configures a Terminal.
@@ -47,6 +50,9 @@ type Options struct {
 	// ResponseWriter receives terminal responses (DA, DSR, DECRQSS, ...).
 	// If nil, responses are buffered and can be read with TakeResponses.
 	ResponseWriter io.Writer
+	// SuppressXTVERSION drops the DCS >|govt reply. Useful for hosts whose
+	// shell does not consume DCS replies.
+	SuppressXTVERSION bool
 }
 
 const defaultScrollback = 1000
@@ -92,6 +98,8 @@ type Terminal struct {
 
 	cb Callbacks
 
+	suppressXTVERSION bool
+
 	dcsBuf    []byte
 	dcsFinal  byte
 	dcsInterm []byte
@@ -127,16 +135,17 @@ func New(opts Options) *Terminal {
 	}
 
 	t := &Terminal{
-		cols:        cols,
-		rows:        rows,
-		out:         opts.ResponseWriter,
-		cb:          opts.Callbacks,
-		links:       make(map[uint32]hyperlink),
-		linkKeys:    make(map[string]uint32),
-		cursorColor: RGBColor(0xe5, 0xe5, 0xe5),
-		colorScheme: ColorSchemeDark,
-		visible:     true,
-		revision:    1,
+		cols:              cols,
+		rows:              rows,
+		out:               opts.ResponseWriter,
+		cb:                opts.Callbacks,
+		suppressXTVERSION: opts.SuppressXTVERSION,
+		links:             make(map[uint32]hyperlink),
+		linkKeys:          make(map[string]uint32),
+		cursorColor:       RGBColor(0xe5, 0xe5, 0xe5),
+		colorScheme:       ColorSchemeDark,
+		visible:           true,
+		revision:          1,
 	}
 	t.primary = newScreen(cols, rows, maxSB)
 	t.primary.reflow = !opts.DisableReflow
@@ -196,14 +205,27 @@ func (t *Terminal) DECCOLM(cols int) {
 	t.decModes[3] = cols == 132
 }
 
-// ClearHistory drops primary scrollback without changing active rows.
+// ClearHistory drops primary scrollback without changing active rows. The
+// ring buffer and cell slices are kept for reuse; use ReleaseScrollback to
+// return the memory.
 func (t *Terminal) ClearHistory() {
-	t.primary.scrollback.Clear()
-	t.primary.sbBytes = 0
+	t.primary.clearScrollback(true)
 	if t.viewportOffset > 0 {
 		t.viewportOffset = 0
 	}
 }
+
+// ReleaseScrollback drops primary scrollback and its reusable storage.
+func (t *Terminal) ReleaseScrollback() {
+	t.primary.releaseScrollback()
+	if t.viewportOffset > 0 {
+		t.viewportOffset = 0
+	}
+}
+
+// ScrollbackBytes returns the current scrollback size in logical text bytes,
+// including one newline per row. It is computed on demand and allocation-free.
+func (t *Terminal) ScrollbackBytes() int { return t.primary.scrollbackBytes() }
 
 // SetScrollbackMaxBytes changes the primary scrollback byte budget and trims
 // existing history until it fits.
@@ -212,15 +234,14 @@ func (t *Terminal) SetScrollbackMaxBytes(n int) {
 	s.maxScrollbackBytes = n
 	s.maxScrollbackBytesSet = true
 	if n <= 0 {
-		s.scrollback.Clear()
-		s.sbBytes = 0
+		s.releaseScrollback()
 		return
 	}
 	total := 0
 	keep := s.scrollback.Len()
 	for keep > 0 {
 		row := s.scrollback.At(keep - 1)
-		size := len(rowText(row)) + 1
+		size := rowByteLen(row) + 1
 		if total+size > n {
 			break
 		}
@@ -228,11 +249,10 @@ func (t *Terminal) SetScrollbackMaxBytes(n int) {
 		keep--
 	}
 	if keep == 0 {
-		s.scrollback.Clear()
-		s.sbBytes = 0
+		s.releaseScrollback()
 		return
 	}
-	s.scrollback.KeepLast(keep)
+	s.scrollback.KeepLast(keep, s.dropRow)
 	s.rebuildScrollbackBytes()
 }
 
@@ -241,10 +261,9 @@ func (t *Terminal) SetScrollbackMaxBytes(n int) {
 func (t *Terminal) SetScrollbackMaxRows(n int) {
 	t.primary.maxScrollback = n
 	if n <= 0 {
-		t.primary.scrollback.Clear()
-		t.primary.sbBytes = 0
+		t.primary.releaseScrollback()
 	} else if t.primary.scrollback.Len() > n {
-		t.primary.scrollback.KeepLast(n)
+		t.primary.scrollback.KeepLast(n, t.primary.dropRow)
 	}
 	t.primary.rebuildScrollbackBytes()
 }
@@ -697,6 +716,10 @@ func (t *Terminal) setDECMode(mode int, on bool) {
 		// Disabling wraparound preserves any pending wrap already set.
 	case 12: // cursor blink
 		t.screen.cursor.Blink = on
+	case 2026:
+		if was != on && t.cb.SynchronizedOutput != nil {
+			t.cb.SynchronizedOutput(on)
+		}
 	case 25: // DECTCEM
 		t.screen.cursor.Visible = on
 	case 47:

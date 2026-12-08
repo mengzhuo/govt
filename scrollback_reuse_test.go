@@ -1,0 +1,92 @@
+package govt
+
+import (
+	"strings"
+	"testing"
+)
+
+func TestClearHistoryKeepsRingCapacity(t *testing.T) {
+	term := New(Options{Cols: 120, Rows: 24, MaxScrollback: 100})
+	line := strings.Repeat("x", 119) + "\r\n"
+	for i := 0; i < 100; i++ {
+		term.WriteString(line)
+	}
+	capBefore := cap(term.primary.scrollback.buf)
+	if capBefore != 100 {
+		t.Fatalf("ring cap = %d, want 100", capBefore)
+	}
+	term.ClearHistory()
+	if got := term.ScrollbackLen(); got != 0 {
+		t.Fatalf("scrollback len = %d", got)
+	}
+	if got := cap(term.primary.scrollback.buf); got != capBefore {
+		t.Fatalf("ring cap after clear = %d, want %d", got, capBefore)
+	}
+	for i := 0; i < 100; i++ {
+		term.WriteString(line)
+	}
+	if got := cap(term.primary.scrollback.buf); got != capBefore {
+		t.Fatalf("ring cap after refill = %d, want %d", got, capBefore)
+	}
+}
+
+func TestClearHistoryRefillAllocs(t *testing.T) {
+	term := New(Options{Cols: 120, Rows: 24, MaxScrollback: 100})
+	line := strings.Repeat("x", 119) + "\r\n"
+	for i := 0; i < 100; i++ {
+		term.WriteString(line)
+	}
+	allocs := testing.AllocsPerRun(3, func() {
+		term.ClearHistory()
+		for i := 0; i < 100; i++ {
+			term.WriteString(line)
+		}
+	})
+	if allocs != 0 {
+		t.Fatalf("clear/refill allocs = %v, want 0", allocs)
+	}
+}
+
+func TestReleaseScrollbackDropsRing(t *testing.T) {
+	term := New(Options{Cols: 20, Rows: 3, MaxScrollback: 10})
+	term.WriteString(strings.Repeat("x\r\n", 20))
+	term.ReleaseScrollback()
+	if got := cap(term.primary.scrollback.buf); got != 0 {
+		t.Fatalf("ring cap after release = %d", got)
+	}
+	if len(term.primary.spare) != 0 {
+		t.Fatalf("spare rows after release = %d", len(term.primary.spare))
+	}
+}
+
+func TestScrollbackBytes(t *testing.T) {
+	term := New(Options{Cols: 10, Rows: 3, MaxScrollback: 10})
+	term.WriteString("abc\r\ndef\r\nghi\r\njkl\r\nmno\r\n")
+	if got := term.ScrollbackBytes(); got != 12 {
+		t.Fatalf("scrollback bytes = %d, want 12", got)
+	}
+	term.ClearHistory()
+	if got := term.ScrollbackBytes(); got != 0 {
+		t.Fatalf("cleared scrollback bytes = %d", got)
+	}
+}
+
+func TestSynchronizedOutputCallback(t *testing.T) {
+	var got []bool
+	term := New(Options{Callbacks: Callbacks{SynchronizedOutput: func(on bool) {
+		got = append(got, on)
+	}}})
+	term.WriteString("\x1b[?2026h")
+	term.WriteString("\x1b[?2026l")
+	if len(got) != 2 || !got[0] || got[1] {
+		t.Fatalf("callback = %v", got)
+	}
+}
+
+func TestSuppressXTVERSION(t *testing.T) {
+	term := New(Options{SuppressXTVERSION: true})
+	term.WriteString("\x1bP>|govt\x1b\\")
+	if got := term.TakeResponses(); len(got) != 0 {
+		t.Fatalf("response = %q", got)
+	}
+}

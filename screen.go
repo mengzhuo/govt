@@ -299,6 +299,43 @@ func fillCellStyle(cells []Cell, style Style) {
 	}
 }
 
+func (s *Screen) dropRow(row Row) { s.recycle(row.Cells) }
+
+func (s *Screen) recycleUnbounded(cells []Cell) {
+	if len(cells) == s.cols {
+		s.spare = append(s.spare, cells)
+	}
+}
+
+func (s *Screen) clearScrollback(keep bool) {
+	for i := 0; i < s.scrollback.Len(); i++ {
+		s.recycleUnbounded(s.scrollback.At(i).Cells)
+	}
+	if keep {
+		s.scrollback.Reset()
+	} else {
+		s.scrollback.Clear()
+	}
+	s.sbBytes = 0
+}
+
+func (s *Screen) releaseScrollback() {
+	s.scrollback.Clear()
+	s.sbBytes = 0
+	s.spare = nil
+}
+
+func (s *Screen) scrollbackBytes() int {
+	if s.maxScrollbackBytesSet {
+		return s.sbBytes
+	}
+	total := 0
+	for i := 0; i < s.scrollback.Len(); i++ {
+		total += rowByteLen(s.scrollback.At(i))
+	}
+	return total
+}
+
 func (s *Screen) recycle(cells []Cell) {
 	if len(cells) != s.cols || len(s.spare) >= s.rows {
 		return
@@ -1689,7 +1726,7 @@ func (s *Screen) resize(cols, rows int) {
 		for i := 0; i < pull; i++ {
 			newLines[i] = resizeRow(s.scrollback.At(start+i), cols)
 		}
-		s.scrollback.Truncate(start)
+		s.scrollback.Truncate(start, s.dropRow)
 	}
 	for i := 0; i < keep; i++ {
 		newLines[pull+i] = resizeRow(s.lines[dropTop+i], cols)

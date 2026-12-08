@@ -114,7 +114,9 @@ func (t *Terminal) CSI(p *CSIParams, intermediates []byte, final byte) {
 			return
 		}
 		if priv == '>' {
-			t.respond("\x1bP>|govt " + Version + "\x1b\\")
+			if !t.suppressXTVERSION {
+				t.respond("\x1bP>|govt " + Version + "\x1b\\")
+			}
 			return
 		}
 		return
