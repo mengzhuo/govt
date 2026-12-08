@@ -198,6 +198,16 @@ Representative amd64 results on a Xeon Gold 6240:
 See [docs/performance-audit.md](docs/performance-audit.md) for the latest
 baseline, profile evidence, changes and risks.
 
+riscv64 (SpacemiT X100, Go 1.27, 8 cores):
+
+| Path | Throughput |
+| --- | --- |
+| ASCII scan (32B SWAR) | about 4.9 GB/s |
+| Parser ASCII | about 4.9 GB/s |
+| Terminal text (120x40) | about 129 MB/s |
+| Cell style fill (word path) | about 17.3 GB/s (scalar about 11.6) |
+| color.Fill (word path) | about 10.8 GB/s (scalar about 2.4) |
+
 Run the benchmarks locally:
 
 ~~~sh

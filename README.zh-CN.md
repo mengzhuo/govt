@@ -181,6 +181,16 @@ Xeon Gold 6240 上的代表性 amd64 结果：
 | 80k 行回滚，1 MiB 上限 | 约 75 MB/s |
 | color.BlendOver | 约 17.5 GB/s（AVX2） |
 
+riscv64（SpacemiT X100，Go 1.27，8 核）：
+
+| 路径 | 吞吐 |
+| --- | --- |
+| ASCII 扫描（32B SWAR） | 约 4.9 GB/s |
+| Parser ASCII | 约 4.9 GB/s |
+| Terminal 文本（120x40） | 约 129 MB/s |
+| Cell 样式填充（word 路径） | 约 17.3 GB/s（标量约 11.6） |
+| color.Fill（word 路径） | 约 10.8 GB/s（标量约 2.4） |
+
 本地运行 benchmark：
 
 ~~~sh
