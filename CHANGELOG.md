@@ -19,8 +19,8 @@ All notable changes to this project are documented here.
   clear/refill cycle does not reallocate the full history.
 - `SetScrollbackMaxBytes` uses allocation-free `rowByteLen` instead of building
   a string per row; `Truncate`/`KeepLast` recycle dropped cells.
-- `ScrollClear` tests row content without `rowText`, and `RowPrompt` reads the
-  row directly instead of cloning a full `HistoryRow`.
+- `ScrollClear` uses the maintained `Row.Blank` flag (O(1) per row), and
+  `RowPrompt` reads the row directly instead of cloning a full `HistoryRow`.
 - Reflow keeps the scrollback ring's configured limit instead of shrinking it
   to the current row count.
 - arm64 cell fill/ASCII-fill/zero uses NEON; riscv64 and pure-Go use
