@@ -27,6 +27,18 @@ func scanASCIIWords(b []byte) int {
 		}
 		i++
 	}
+	for i+32 <= n {
+		p := unsafe.Pointer(&b[i])
+		x0 := *(*uint64)(p)
+		x1 := *(*uint64)(unsafe.Add(p, 8))
+		x2 := *(*uint64)(unsafe.Add(p, 16))
+		x3 := *(*uint64)(unsafe.Add(p, 24))
+		if !asciiWordAllPrintable(x0) || !asciiWordAllPrintable(x1) ||
+			!asciiWordAllPrintable(x2) || !asciiWordAllPrintable(x3) {
+			break
+		}
+		i += 32
+	}
 	for i+8 <= n {
 		x := *(*uint64)(unsafe.Pointer(&b[i]))
 		if !asciiWordAllPrintable(x) {

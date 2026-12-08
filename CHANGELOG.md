@@ -17,8 +17,12 @@ All notable changes to this project are documented here.
 
 - Compact cells reduce row-fill, scroll and erase bandwidth by ~29%.
 - SIMD row writes/erases operate on 40-byte cells.
-- arm64 cell fill/ASCII-fill uses NEON; riscv64 and pure-Go use five-word
-  64-bit stores instead of per-cell scalar assignment.
+- arm64 cell fill/ASCII-fill/zero uses NEON; riscv64 and pure-Go use
+  five-word 64-bit stores instead of per-cell scalar assignment.
+- riscv64 ASCII scan processes 32-byte chunks and RGBA fill writes 8 pixels
+  per iteration.
+- Full-screen erase sets the blank flag directly per row instead of rescanning
+  every cell; CSI 2J benefits most.
 
 - `Terminal.WriteString` and `Session.WriteString` feed strings without a
   `[]byte` conversion; `Session.SendString` performs a single copy.

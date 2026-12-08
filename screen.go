@@ -1017,7 +1017,7 @@ func (s *Screen) eraseDisplayForce(mode int, style Style, force bool) {
 				s.markDirty(y)
 			}
 			s.clearCellsEraseForce(y, 0, s.cols-1, style, force)
-			s.syncBlank(y)
+			s.blankAfterErase(y, style, force)
 			s.lines[y].Wrapped = false
 		}
 	case 1:
@@ -1026,7 +1026,7 @@ func (s *Screen) eraseDisplayForce(mode int, style Style, force bool) {
 				s.markDirty(y)
 			}
 			s.clearCellsEraseForce(y, 0, s.cols-1, style, force)
-			s.syncBlank(y)
+			s.blankAfterErase(y, style, force)
 			s.lines[y].Wrapped = false
 		}
 		s.eraseLineForce(1, style, force)
@@ -1036,7 +1036,7 @@ func (s *Screen) eraseDisplayForce(mode int, style Style, force bool) {
 				s.markDirty(y)
 			}
 			s.clearCellsEraseForce(y, 0, s.cols-1, style, force)
-			s.syncBlank(y)
+			s.blankAfterErase(y, style, force)
 			s.lines[y].Wrapped = false
 		}
 	case 3:
@@ -1736,6 +1736,14 @@ func (t *Terminal) ClearDirty() {
 // IsDirty reports whether a screen row changed since ClearDirty.
 func (t *Terminal) IsDirty(y int) bool {
 	return y >= 0 && y < len(t.screen.lines) && t.screen.lines[y].Dirty
+}
+
+func (s *Screen) blankAfterErase(y int, style Style, force bool) {
+	if force || s.protectedMode != ProtectedISO {
+		s.lines[y].Blank = style == (Style{})
+		return
+	}
+	s.syncBlank(y)
 }
 
 func (s *Screen) syncBlank(y int) {

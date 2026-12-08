@@ -13,10 +13,13 @@ func fillCells(dst unsafe.Pointer, n int, tmpl unsafe.Pointer) { fillCellsNEON(d
 func fillASCII(dst unsafe.Pointer, n int, tmpl unsafe.Pointer, src *byte) {
 	fillASCIINEON(dst, n, tmpl, src)
 }
-func zeroCells(dst unsafe.Pointer, n int) { zeroCellsWords(dst, n) }
+func zeroCells(dst unsafe.Pointer, n int) { zeroCellsNEON(dst, n) }
 
 //go:noescape
 func fillCellsNEON(dst unsafe.Pointer, n int, tmpl unsafe.Pointer)
 
 //go:noescape
 func fillASCIINEON(dst unsafe.Pointer, n int, tmpl unsafe.Pointer, src *byte)
+
+//go:noescape
+func zeroCellsNEON(dst unsafe.Pointer, n int)

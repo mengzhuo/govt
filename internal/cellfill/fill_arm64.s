@@ -2,7 +2,6 @@
 
 #include "textflag.h"
 
-// func fillCellsNEON(dst unsafe.Pointer, n int, tmpl unsafe.Pointer)
 TEXT ·fillCellsNEON(SB), NOSPLIT, $0-24
 	MOVD dst+0(FP), R0
 	MOVD n+8(FP), R1
@@ -21,7 +20,6 @@ fill_neon_loop:
 	CBNZ R1, fill_neon_loop
 	RET
 
-// func fillASCIINEON(dst unsafe.Pointer, n int, tmpl unsafe.Pointer, src *byte)
 TEXT ·fillASCIINEON(SB), NOSPLIT, $0-32
 	MOVD dst+0(FP), R0
 	MOVD n+8(FP), R1
@@ -42,4 +40,19 @@ fill_ascii_neon_loop:
 	ADD $40, R0
 	SUB $1, R1
 	CBNZ R1, fill_ascii_neon_loop
+	RET
+
+TEXT ·zeroCellsNEON(SB), NOSPLIT, $0-16
+	MOVD dst+0(FP), R0
+	MOVD n+8(FP), R1
+	VEOR V0.B16, V0.B16, V0.B16
+	MOVD $0, R3
+zero_neon_loop:
+	VST1 [V0.B16], (R0)
+	ADD $16, R0, R7
+	VST1 [V0.B16], (R7)
+	MOVD R3, 32(R0)
+	ADD $40, R0
+	SUB $1, R1
+	CBNZ R1, zero_neon_loop
 	RET

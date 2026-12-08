@@ -57,10 +57,13 @@ TestTerminalWriteStringNoAlloc pins WriteString at 0 allocs/call.
 
 ## arm64 / riscv64
 
-- arm64: added NEON kernels for 40-byte cell fill and ASCII fill. ASCII scan
-  and RGBA fill already had NEON paths; zero-fill uses the word path.
+- arm64: NEON kernels for 40-byte cell fill, ASCII fill and zero fill. ASCII
+  scan and RGBA fill already had NEON paths.
 - riscv64: no vector ISA is assumed; cell fill/ASCII fill/zero use five 64-bit
-  stores per cell. ASCII scan and RGBA fill already had SWAR/word paths.
+  stores per cell. ASCII scan checks 32 bytes per iteration and RGBA fill writes
+  eight pixels per iteration.
+- Full-screen erase (CSI 0J/1J/2J) sets Blank directly when no protected cells
+  can remain, avoiding a rowBlank scan.
 - Both targets cross-compile and their tests compile, but this machine has no
   arm64/riscv64 hardware or qemu. No performance number is claimed for them.
 
