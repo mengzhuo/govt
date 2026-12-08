@@ -139,16 +139,27 @@ func (r *rowRing) KeepLast(n int, drop func(Row)) {
 	}
 }
 
-// SetRows replaces the contents with rows in logical order.
-func (r *rowRing) SetRows(rows []Row) {
-	limit := len(rows)
+// SetRows replaces the contents with rows in logical order. The ring keeps
+// at least limit slots, so a reflow does not shrink the configured capacity
+// and force the next push to allocate again.
+func (r *rowRing) SetRows(rows []Row, limit int) {
+	if limit < len(rows) {
+		limit = len(rows)
+	}
 	if limit == 0 {
 		r.Clear()
 		return
 	}
-	r.buf = make([]Row, limit)
+	if cap(r.buf) < limit {
+		r.buf = make([]Row, limit)
+	} else {
+		r.buf = r.buf[:limit]
+		for i := len(rows); i < limit; i++ {
+			r.buf[i] = Row{}
+		}
+	}
 	copy(r.buf, rows)
 	r.head = 0
-	r.n = limit
+	r.n = len(rows)
 	r.limit = limit
 }

@@ -293,4 +293,10 @@ func (t *Terminal) CursorIsAtPrompt() bool {
 func (t *Terminal) Semantic() SemanticContent { return t.screen.cursor.Semantic }
 
 // RowPrompt returns the row's semantic prompt kind.
-func (t *Terminal) RowPrompt(row int) SemanticPromptKind { return t.screen.HistoryRow(row).Prompt }
+func (t *Terminal) RowPrompt(row int) SemanticPromptKind {
+	r, ok := t.screen.historyRow(row)
+	if !ok {
+		return SemanticPromptNone
+	}
+	return r.Prompt
+}

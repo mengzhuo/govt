@@ -39,7 +39,7 @@ func (s *Screen) resizeReflow(cols, rows int) {
 			break
 		}
 	}
-	if !hasText {
+	if !hasText && s.scrollback.Len() == 0 {
 		s.lines = make([]Row, rows)
 		for i := range s.lines {
 			s.lines[i] = blankRowOf(cols, s.eraseStyle())
@@ -170,7 +170,7 @@ func (s *Screen) resizeReflow(cols, rows int) {
 	if len(sb) > s.maxScrollback {
 		sb = sb[len(sb)-s.maxScrollback:]
 	}
-	s.scrollback.SetRows(sb)
+	s.scrollback.SetRows(sb, s.maxScrollback)
 	s.rebuildScrollbackBytes()
 
 	newLines := make([]Row, rows)

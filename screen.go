@@ -1281,7 +1281,7 @@ func (s *Screen) EraseActive(y int) {
 func (s *Screen) ScrollClear() {
 	if s.maxScrollback > 0 {
 		for i := range s.lines {
-			if rowText(s.lines[i]) != "" {
+			if rowLastCell(s.lines[i]) >= 0 {
 				s.pushScrollback(s.lines[i])
 			}
 		}

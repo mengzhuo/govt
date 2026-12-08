@@ -19,6 +19,10 @@ All notable changes to this project are documented here.
   clear/refill cycle does not reallocate the full history.
 - `SetScrollbackMaxBytes` uses allocation-free `rowByteLen` instead of building
   a string per row; `Truncate`/`KeepLast` recycle dropped cells.
+- `ScrollClear` tests row content without `rowText`, and `RowPrompt` reads the
+  row directly instead of cloning a full `HistoryRow`.
+- Reflow keeps the scrollback ring's configured limit instead of shrinking it
+  to the current row count.
 - arm64 cell fill/ASCII-fill/zero uses NEON; riscv64 and pure-Go use
   five-word 64-bit stores instead of per-cell scalar assignment.
 - riscv64 ASCII scan processes 32-byte chunks and RGBA fill writes 8 pixels
@@ -35,6 +39,7 @@ All notable changes to this project are documented here.
 
 ### Fixed
 
+- Resizing while the active screen is blank no longer clears scrollback.
 - Completed the `Cell.Combining` migration in three test files. The v0.6.0
   tag contains the old test sources and fails to compile from a clean checkout;
   the next patch release ships the corrected tests.

@@ -68,6 +68,10 @@ TestTerminalWriteStringNoAlloc pins WriteString at 0 allocs/call.
   spare pool.
 - `Callbacks.SynchronizedOutput` removes per-write mode polling, and
   `Terminal.ScrollbackBytes` exposes the current logical byte count.
+- `ScrollClear` no longer allocates a string per active row just to test
+  emptiness, and `RowPrompt` no longer clones the whole row.
+- Reflow preserves the ring's configured limit; a blank active screen no
+  longer clears scrollback on resize.
 
 ## arm64 / riscv64
 

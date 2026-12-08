@@ -47,6 +47,17 @@ func TestClearHistoryRefillAllocs(t *testing.T) {
 	}
 }
 
+func TestRowPromptNoAlloc(t *testing.T) {
+	term := New(Options{Cols: 10, Rows: 3, MaxScrollback: 10})
+	term.WriteString(strings.Repeat("x\r\n", 20))
+	allocs := testing.AllocsPerRun(10, func() {
+		_ = term.RowPrompt(0)
+	})
+	if allocs != 0 {
+		t.Fatalf("RowPrompt allocs = %v, want 0", allocs)
+	}
+}
+
 func TestReleaseScrollbackDropsRing(t *testing.T) {
 	term := New(Options{Cols: 20, Rows: 3, MaxScrollback: 10})
 	term.WriteString(strings.Repeat("x\r\n", 20))
