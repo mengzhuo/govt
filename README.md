@@ -208,6 +208,9 @@ riscv64 (SpacemiT X100, Go 1.27, 8 cores):
 | Cell style fill (word path) | about 17.3 GB/s (scalar about 11.6) |
 | color.Fill (word path) | about 10.8 GB/s (scalar about 2.4) |
 
+Ghostty parity tests live in the black-box `tests/` package and exercise only
+the public API.
+
 Run the benchmarks locally:
 
 ~~~sh

@@ -1,0 +1,64 @@
+package govt_test
+
+import . "github.com/mengzhuo/govt"
+
+import "testing"
+
+func TestTerminalDeleteLines(t *testing.T) {
+	term := New(Options{Cols: 5, Rows: 5})
+	term.WriteString("ABC\r\nDEF\r\nGHI\x1b[2;2H\x1b[M")
+	if got := screenText(term, true); got != "ABC\nGHI" {
+		t.Fatalf("text = %q", got)
+	}
+}
+
+func TestTerminalDeleteLinesBackground(t *testing.T) {
+	term := New(Options{Cols: 5, Rows: 5})
+	term.WriteString("ABC\r\nDEF\r\nGHI\x1b[2;2H\x1b[48:2::255:0:0m\x1b[M")
+	if got := screenText(term, true); got != "ABC\nGHI" {
+		t.Fatalf("text = %q", got)
+	}
+	for x := 0; x < 5; x++ {
+		if got := term.Cell(x, 4).Style.BG; got != RGBColor(255, 0, 0) {
+			t.Fatalf("cell %d bg = %v", x, got)
+		}
+	}
+}
+
+func TestTerminalDeleteLinesZero(t *testing.T) {
+	term := New(Options{Cols: 5, Rows: 5})
+	term.WriteString("\x1b[2;1H\x1b[0M")
+	if got := screenText(term, true); got != "" {
+		t.Fatalf("text = %q", got)
+	}
+}
+
+func TestTerminalDeleteLinesPending(t *testing.T) {
+	term := New(Options{Cols: 5, Rows: 5})
+	term.WriteString("ABCDE")
+	if !term.Cursor().PendingWrap {
+		t.Fatal("pending")
+	}
+	term.WriteString("\x1b[M")
+	if term.Cursor().PendingWrap {
+		t.Fatal("delete did not clear pending")
+	}
+	term.WriteString("B")
+	if got := screenText(term, true); got != "B" {
+		t.Fatalf("text = %q", got)
+	}
+}
+
+func TestTerminalDeleteLinesWrap(t *testing.T) {
+	term := New(Options{Cols: 3, Rows: 3})
+	term.WriteString("1\r\nABCDEF")
+	term.WriteString("\x1b[1;2r\x1b[1;1H\x1b[MX")
+	if got := screenText(term, true); got != "XBC\n\nDEF" {
+		t.Fatalf("text = %q", got)
+	}
+	for y := 0; y < 3; y++ {
+		if term.HistoryRow(y).Wrapped {
+			t.Fatalf("row %d still wrapped", y)
+		}
+	}
+}

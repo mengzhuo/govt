@@ -13,6 +13,13 @@ All notable changes to this project are documented here.
 - Full-screen erase sets the blank flag directly per row instead of rescanning
   every cell; CSI 2J benefits most.
 
+### Changed
+
+- Ported Ghostty parity tests now live in the black-box `tests/` package.
+  File names and test/helper identifiers drop the `ghostty` prefix. Public
+  screen accessors (`Row`, `SetCursor`, `SetMargins`, `SetScrollMargins`)
+  support the external test package.
+
 ### Fixed
 
 - Completed the `Cell.Combining` migration in three test files. The v0.6.0
