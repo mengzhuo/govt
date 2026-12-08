@@ -41,7 +41,6 @@ All notable changes to this project are documented here.
 
 - Compact cells reduce row-fill, scroll and erase bandwidth by ~29%.
 - SIMD row writes/erases operate on 40-byte cells.
-
 - `Terminal.WriteString` and `Session.WriteString` feed strings without a
   `[]byte` conversion; `Session.SendString` performs a single copy.
 - SGR and line-feed hot paths no longer install a defer unless the allocator

@@ -35,6 +35,12 @@ func encodeVisibilityReport(v Visibility) string {
 	return "\x1b[?999;1n"
 }
 
+// Report encodes the color-scheme report for CSI ? 996 n.
+func (s ColorScheme) Report() string { return encodeColorSchemeReport(s) }
+
+// Report encodes the visibility report for CSI ? 998 n.
+func (v Visibility) Report() string { return encodeVisibilityReport(v) }
+
 // DAPrimary encodes a primary device attributes response.
 type DAPrimary struct {
 	Conformance int

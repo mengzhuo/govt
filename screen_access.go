@@ -27,7 +27,8 @@ func (s *Screen) SetCursor(x, y int) { s.setCursor(x, y) }
 // SetMargins sets the top and bottom scrolling margins.
 func (s *Screen) SetMargins(top, bottom int) { s.setMargins(top, bottom) }
 
-// SetScrollMargins sets the left and right scrolling margins (DECLRMM).
+// SetScrollMargins sets the left and right scrolling margins (DECLRMM)
+// without moving the cursor.
 func (s *Screen) SetScrollMargins(left, right int) {
 	if left < 0 {
 		left = 0
@@ -57,9 +58,3 @@ func (s *Screen) SetCursorProtected(v bool) { s.cursor.Protected = v }
 
 // SetCursorPendingWrap sets the deferred-wrap cursor state.
 func (s *Screen) SetCursorPendingWrap(v bool) { s.cursor.PendingWrap = v }
-
-// Report encodes the color-scheme report for CSI ? 996 n.
-func (s ColorScheme) Report() string { return encodeColorSchemeReport(s) }
-
-// Report encodes the visibility report for CSI ? 998 n.
-func (v Visibility) Report() string { return encodeVisibilityReport(v) }

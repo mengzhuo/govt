@@ -22,6 +22,10 @@ go test -tags purego ./...
 On Windows, scripts/go.sh can keep the Go build and module caches inside the
 workspace; it is optional for normal use.
 
+Black-box parity tests live in tests/ (package govt_test, dot import of govt).
+They exercise the public API only; keep new internal-state tests in the root
+package next to the code they cover.
+
 ## Architecture and performance changes
 
 - Parser, terminal state, and screen are separate layers. Keep protocol
@@ -44,8 +48,8 @@ Releases are cut with scripts/release.sh. Prepare the CHANGELOG entry and
 any README/docs changes first, commit them, then run:
 
 ~~~sh
-scripts/release.sh --check v0.5.4   # validate without writing
-scripts/release.sh --yes v0.5.4     # bump, test, tag and push
+scripts/release.sh --check v0.6.1   # validate without writing
+scripts/release.sh --yes v0.6.1     # bump, test, tag and push
 ~~~
 
 The script requires a clean worktree, an origin/main ancestor, an absent tag,

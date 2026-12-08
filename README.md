@@ -221,7 +221,8 @@ go test -tags purego -bench . ./...
 ## Testing
 
 The project uses table tests, SIMD-versus-scalar comparisons, examples, a fuzz
-target, and a linux/windows/macos CI matrix:
+target, and a linux/windows/macos CI matrix. Ghostty parity tests are black-box
+in tests/; internal unit tests remain next to the code:
 
 ~~~sh
 go test ./...
