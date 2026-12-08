@@ -31,7 +31,8 @@ not contain or link Ghostty (Zig) code.
 - Session transport queue, coalesced redraws, process exit codes and OnExit.
 - Reusable color package: palettes, parsing, RGBA fill, and alpha blending.
 - SIMD acceleration on amd64 and arm64, with pure-Go fallbacks. SVE is
-  opt-in through Go's SIMD experiment; amd64 also has AVX2 cell-style fills.
+  opt-in through Go's SIMD experiment; cell fill/erase uses AVX2 on amd64 and
+  NEON on arm64.
 - Fixed-capacity scrollback ring: row eviction is O(1) and allocation-free.
 - Compact 40-byte cells with a fixed-size immutable `Grapheme` payload.
 - Linux PTY support in pty/unix and Windows ConPTY in pty/windows.
@@ -164,9 +165,9 @@ assemble these packages themselves.
 
 | Architecture | Implementation |
 | --- | --- |
-| amd64 | AVX2, then SSE2, then pure Go |
-| arm64 | NEON by default; SVE with GOEXPERIMENT=simd, then NEON |
-| riscv64 | 8-byte SWAR ASCII scan and word-at-a-time fill |
+| amd64 | AVX2 (ASCII, RGBA, 40-byte cell fill), then SSE2, then pure Go |
+| arm64 | NEON (ASCII, RGBA, 40-byte cell fill); SVE with GOEXPERIMENT=simd |
+| riscv64 | 8-byte SWAR ASCII scan, word-at-a-time RGBA and cell fill |
 | other | pure Go |
 
 Build tags:

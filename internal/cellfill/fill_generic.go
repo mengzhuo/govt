@@ -1,13 +1,13 @@
-//go:build !amd64 || purego
+//go:build (!amd64 && !arm64) || purego
 
 package cellfill
 
 import "unsafe"
 
-const haveAVX2 = false
+const haveSIMD = false
 
-func fillCellsAVX2(dst unsafe.Pointer, n int, tmpl unsafe.Pointer) {}
+func cpuOK() bool { return true }
 
-func fillASCIIAVX2(dst unsafe.Pointer, n int, tmpl unsafe.Pointer, src *byte) {}
-
-func zeroCellsAVX2(dst unsafe.Pointer, n int) {}
+func fillCells(dst unsafe.Pointer, n int, tmpl unsafe.Pointer)            {}
+func fillASCII(dst unsafe.Pointer, n int, tmpl unsafe.Pointer, src *byte) {}
+func zeroCells(dst unsafe.Pointer, n int)                                 {}

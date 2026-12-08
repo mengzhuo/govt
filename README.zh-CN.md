@@ -153,7 +153,7 @@ ConPTY；其他 Unix 目标在宿主实现前返回 `pty.ErrUnsupported`。
 | --- | --- |
 | amd64 | AVX2 → SSE2 → 纯 Go |
 | arm64 | 默认 NEON；GOEXPERIMENT=simd 时 SVE → NEON |
-| riscv64 | 8 字节 SWAR ASCII 扫描、字级填充 |
+| riscv64 | 8 字节 SWAR ASCII 扫描、字级 RGBA/40 字节 cell 填充 |
 | 其他 | 纯 Go |
 
 构建方式：
