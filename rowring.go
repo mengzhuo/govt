@@ -153,10 +153,11 @@ func (r *rowRing) SetRows(rows []Row, limit int) {
 	if cap(r.buf) < limit {
 		r.buf = make([]Row, limit)
 	} else {
-		r.buf = r.buf[:limit]
-		for i := len(rows); i < limit; i++ {
-			r.buf[i] = Row{}
+		oldN, oldHead := r.n, r.head
+		for i := 0; i < oldN; i++ {
+			r.buf[(oldHead+i)%len(r.buf)] = Row{}
 		}
+		r.buf = r.buf[:limit]
 	}
 	copy(r.buf, rows)
 	r.head = 0

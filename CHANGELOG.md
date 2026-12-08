@@ -2,6 +2,15 @@
 
 All notable changes to this project are documented here.
 
+## [Unreleased]
+
+### Performance
+
+- `rowRing.SetRows` clears only the old live rows instead of the full configured
+  capacity, and reflow reuses the active-row slice.
+- `SetScrollbackMaxRows` skips the byte-cache rebuild when no byte budget is
+  active.
+
 ## [0.6.3] - 2026-12-08
 
 ### Performance

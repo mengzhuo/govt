@@ -265,7 +265,9 @@ func (t *Terminal) SetScrollbackMaxRows(n int) {
 	} else if t.primary.scrollback.Len() > n {
 		t.primary.scrollback.KeepLast(n, t.primary.dropRow)
 	}
-	t.primary.rebuildScrollbackBytes()
+	if t.primary.maxScrollbackBytesSet {
+		t.primary.rebuildScrollbackBytes()
+	}
 }
 
 // Write feeds terminal output into the emulator.
