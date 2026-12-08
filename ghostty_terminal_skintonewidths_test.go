@@ -66,7 +66,7 @@ func TestGhosttyTerminalSkinToneNoWrap(t *testing.T) {
 				t.Fatalf("base=%U second=%U cursor=%+v", base, second, c)
 			}
 			c := term.Cell(2, 0)
-			if c.Rune != base || c.Wide || len(c.Combining) != 0 {
+			if c.Rune != base || c.Wide || c.CombiningLen() != 0 {
 				t.Fatalf("base=%U second=%U cell=%+v", base, second, c)
 			}
 		}

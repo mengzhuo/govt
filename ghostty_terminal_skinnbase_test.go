@@ -8,7 +8,7 @@ func TestGhosttyTerminalSkinToneNonBase(t *testing.T) {
 	if c := term.Cursor(); c.X != 4 {
 		t.Fatalf("cursor = %+v", c)
 	}
-	if c := term.Cell(0, 0); c.Rune != '"' || c.Wide || len(c.Combining) != 0 {
+	if c := term.Cell(0, 0); c.Rune != '"' || c.Wide || c.CombiningLen() != 0 {
 		t.Fatalf("quote = %+v", c)
 	}
 	if c := term.Cell(1, 0); c.Rune != '\U0001F3FF' || !c.Wide {

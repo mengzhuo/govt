@@ -5,11 +5,11 @@ import "testing"
 func TestGhosttyTerminalCapsGrapheme(t *testing.T) {
 	term := New(Options{Cols: 2, Rows: 2})
 	term.WriteString("\x1b[?2027lA")
-	for i := 0; i < maxGraphemeLen*4; i++ {
+	for i := 0; i < MaxGraphemeLen*4; i++ {
 		term.WriteString("\u0301")
 	}
 	c := term.Cell(0, 0)
-	if c.Rune != 'A' || len(c.Combining) != maxGraphemeLen {
+	if c.Rune != 'A' || c.CombiningLen() != MaxGraphemeLen {
 		t.Fatalf("cell = %+v", c)
 	}
 	if cur := term.Cursor(); cur.X != 1 {
