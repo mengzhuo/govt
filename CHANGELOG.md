@@ -15,6 +15,8 @@ All notable changes to this project are documented here.
 
 ### Performance
 
+- ANSI modes (KAM/IRM/SRM/LNM) use switch-backed bool fields instead of a
+  `map[int]bool`; unsupported modes are rejected by the same switch.
 - Preallocate known-cap slice builders in reflow, selection, keybind and input
   paths; rune encoding uses `utf8.AppendRune` instead of a string copy.
 - `rowRing.SetRows` clears only the old live rows instead of the full configured

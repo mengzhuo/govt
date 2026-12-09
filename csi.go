@@ -386,8 +386,8 @@ func (t *Terminal) reportMode(priv byte, mode int) {
 		t.respond(fmt.Sprintf("\x1b[?%d;%d$y", mode, state))
 		return
 	}
-	if _, ok := t.ansiModes[mode]; ok {
-		if t.ansiModes[mode] {
+	if t.ansiModeSupported(mode) {
+		if t.ansiMode(mode) {
 			state = 1
 		} else {
 			state = 2

@@ -69,7 +69,6 @@ type Terminal struct {
 	alt               *Screen
 	links             map[uint32]hyperlink
 	decModes          map[int]bool
-	ansiModes         map[int]bool
 	tabs              *Tabstops
 	parser            *Parser
 	primary           *Screen
@@ -95,6 +94,10 @@ type Terminal struct {
 	suppressXTVERSION bool
 	promptMark        byte
 	visible           bool
+	ansiKAM           bool
+	ansiIRM           bool
+	ansiSRM           bool
+	ansiLNM           bool
 	modifyOtherKeys   uint8
 	kittyKeyboard     uint8
 }
@@ -555,11 +558,17 @@ func (t *Terminal) softReset() {
 	t.alt.scrollRect = false
 	t.screen.left, t.screen.right = 0, t.cols-1
 	t.alt.left, t.alt.right = 0, t.cols-1
-	t.ansiModes[4] = false
-	t.ansiModes[20] = false
+	t.ansiKAM = false
+	t.ansiIRM = false
+	t.ansiSRM = false
+	t.ansiLNM = false
 }
 
 func (t *Terminal) initModes() {
+	t.ansiKAM = false
+	t.ansiIRM = false
+	t.ansiSRM = false
+	t.ansiLNM = false
 	t.decModes = map[int]bool{
 		1: false, 2: true, 3: false, 4: false, 5: false, 6: false,
 		7: true, 8: false, 9: false, 12: true, 25: true, 40: false,
@@ -568,12 +577,6 @@ func (t *Terminal) initModes() {
 		1006: false, 1007: false, 1008: false, 1015: false, 1016: false,
 		1034: false, 1036: false, 1039: false, 1047: false, 1048: false,
 		1045: false, 1049: false, 2004: false, 2026: false, 2027: true,
-	}
-	t.ansiModes = map[int]bool{
-		2:  false, // KAM
-		4:  false, // IRM
-		12: false, // SRM
-		20: false, // LNM
 	}
 }
 
@@ -590,7 +593,17 @@ func (t *Terminal) decMode(mode int) bool {
 }
 
 func (t *Terminal) ansiMode(mode int) bool {
-	return t.ansiModes[mode]
+	switch mode {
+	case 2:
+		return t.ansiKAM
+	case 4:
+		return t.ansiIRM
+	case 12:
+		return t.ansiSRM
+	case 20:
+		return t.ansiLNM
+	}
+	return false
 }
 
 // DECMode reports whether DEC private mode mode is set.
@@ -670,12 +683,26 @@ func (t *Terminal) MouseTracking() MouseTracking {
 	}
 }
 
+func (t *Terminal) ansiModeSupported(mode int) bool {
+	switch mode {
+	case 2, 4, 12, 20:
+		return true
+	}
+	return false
+}
+
 // setANSIMode implements SM/RM.
 func (t *Terminal) setANSIMode(mode int, on bool) {
-	if _, ok := t.ansiModes[mode]; !ok {
-		return
+	switch mode {
+	case 2: // KAM
+		t.ansiKAM = on
+	case 4: // IRM
+		t.ansiIRM = on
+	case 12: // SRM
+		t.ansiSRM = on
+	case 20: // LNM
+		t.ansiLNM = on
 	}
-	t.ansiModes[mode] = on
 }
 
 // setDECMode implements DECSET/DECRST.
