@@ -127,6 +127,11 @@ func Diff(prev *Frame, next Frame) Frame {
 		}
 		return next
 	}
+	if prev.Revision != 0 && prev.Revision == next.Revision &&
+		prev.Cols == next.Cols && prev.Height == next.Height && len(prev.Rows) == len(next.Rows) {
+		next.Dirty = make([]bool, len(next.Rows))
+		return next
+	}
 	next.Dirty = make([]bool, len(next.Rows))
 	if prev.Cols != next.Cols || prev.Height != next.Height || len(prev.Rows) != len(next.Rows) || !sameTheme(*prev, next) {
 		for i := range next.Dirty {

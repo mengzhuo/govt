@@ -36,6 +36,8 @@ All notable changes to this project are documented here.
   instead of `[]string` + `strings.Join`; `Mods.String` does the same.
 - Preallocate known-cap slice builders in reflow, selection, keybind and input
   paths; rune encoding uses `utf8.AppendRune` instead of a string copy.
+- `render.Diff` fast-paths unchanged frame revisions, and
+  `SetPaletteColor` now touches the terminal revision.
 - Added `Row.Gen` generation stamps. `render.Row` carries them and
   `sameRow` fast-paths equal generations; row mutations via `markDirty` and
   reflow/blank constructors refresh the stamp.

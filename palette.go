@@ -26,6 +26,7 @@ func (t *Terminal) SetPaletteColor(i int, c Color) {
 		return
 	}
 	t.palette[i] = c
+	t.touch()
 }
 
 // DefaultForeground returns the default foreground color.
