@@ -242,10 +242,10 @@ func (s *Selection) TopLeft(term govt.HistoryReader) Point {
 	case OrderReverse:
 		return c
 	case OrderMirroredForward:
-		a.Col = minInt(c.Col, s.colsFor(term))
+		a.Col = min(c.Col, s.colsFor(term))
 		return a
 	case OrderMirroredReverse:
-		c.Col = minInt(a.Col, s.colsFor(term))
+		c.Col = min(a.Col, s.colsFor(term))
 		return c
 	default:
 		return a
@@ -262,10 +262,10 @@ func (s *Selection) BottomRight(term govt.HistoryReader) Point {
 	case OrderReverse:
 		return a
 	case OrderMirroredForward:
-		c.Col = minInt(a.Col, s.colsFor(term))
+		c.Col = min(a.Col, s.colsFor(term))
 		return c
 	case OrderMirroredReverse:
-		a.Col = minInt(c.Col, s.colsFor(term))
+		a.Col = min(c.Col, s.colsFor(term))
 		return a
 	default:
 		return c
@@ -290,8 +290,8 @@ func (s *Selection) Contains(term govt.HistoryReader, p Point) bool {
 		return false
 	}
 	if s.rectangle {
-		minX, maxX := minInt(a.Col, c.Col), maxInt(a.Col, c.Col)
-		minY, maxY := minInt(a.Row, c.Row), maxInt(a.Row, c.Row)
+		minX, maxX := min(a.Col, c.Col), max(a.Col, c.Col)
+		minY, maxY := min(a.Row, c.Row), max(a.Row, c.Row)
 		return p.Col >= minX && p.Col <= maxX && p.Row >= minY && p.Row <= maxY
 	}
 	if a.Row > c.Row || (a.Row == c.Row && a.Col > c.Col) {
@@ -323,8 +323,8 @@ func (s *Selection) ContainedRow(term govt.HistoryReader, p Point) *Selection {
 	}
 	cols := s.colsFor(term)
 	if s.rectangle {
-		minX, maxX := minInt(a.Col, c.Col), maxInt(a.Col, c.Col)
-		minY, maxY := minInt(a.Row, c.Row), maxInt(a.Row, c.Row)
+		minX, maxX := min(a.Col, c.Col), max(a.Col, c.Col)
+		minY, maxY := min(a.Row, c.Row), max(a.Row, c.Row)
 		if p.Row < minY || p.Row > maxY {
 			return nil
 		}
@@ -371,19 +371,6 @@ func lastContentRow(term govt.HistoryReader) int {
 		}
 	}
 	return 0
-}
-
-func minInt(a, b int) int {
-	if a < b {
-		return a
-	}
-	return b
-}
-func maxInt(a, b int) int {
-	if a > b {
-		return a
-	}
-	return b
 }
 
 // New starts an unbound cell selection at anchor.
@@ -734,7 +721,7 @@ func SelectLineWithWhitespace(term govt.HistoryReader, p Point, trim bool) *Sele
 	for endRow+1 < term.HistoryLen() && rowWrapped(term, endRow) {
 		endRow++
 	}
-	start, end := Point{Row: startRow, Col: 0}, Point{Row: endRow, Col: maxInt(0, s.colsFor(term))}
+	start, end := Point{Row: startRow, Col: 0}, Point{Row: endRow, Col: max(0, s.colsFor(term))}
 	if trim {
 		first, last := Point{}, Point{}
 		found := false

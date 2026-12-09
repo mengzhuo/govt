@@ -6,6 +6,8 @@ All notable changes to this project are documented here.
 
 ### Changed (breaking)
 
+- Removed local `maxInt`/`minInt` helpers in favor of Go's built-in
+  `max`/`min`.
 - Struct fields were reordered for alignment and lower GC pointer prefixes.
   Positional composite literals of public structs must move to keyed fields.
   `Cell` is now `Combining, Style, Rune, Link, Semantic, Protected, Wide, Cont`;

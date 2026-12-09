@@ -215,10 +215,10 @@ func rewrapLogicalLine(cells []Cell, cols int, hasCursor bool, cursorOff int, ha
 		c := cells[idx]
 		if c.Cont {
 			if hasCursor && idx == cursorOff {
-				cp = reflowPos{row: len(rows), col: maxInt(col-1, 0), ok: true}
+				cp = reflowPos{row: len(rows), col: max(col-1, 0), ok: true}
 			}
 			if hasTop && idx == topOff {
-				tp = reflowPos{row: len(rows), col: maxInt(col-1, 0), ok: true}
+				tp = reflowPos{row: len(rows), col: max(col-1, 0), ok: true}
 			}
 			continue
 		}
@@ -282,11 +282,4 @@ func endReflowPos(rows []Row, col, cols int) reflowPos {
 		return reflowPos{row: len(rows), col: min(col, cols-1), ok: true}
 	}
 	return reflowPos{row: len(rows) - 1, col: cols - 1, ok: true}
-}
-
-func maxInt(a, b int) int {
-	if a > b {
-		return a
-	}
-	return b
 }
