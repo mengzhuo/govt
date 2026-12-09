@@ -65,7 +65,7 @@ type Frame struct {
 	Cols        int
 	Height      int
 	Revision    uint64
-	Palette     govt.Palette
+	Palette     *govt.Palette
 	CursorColor govt.Color
 	DefaultBG   govt.Color
 	DefaultFG   govt.Color
@@ -92,7 +92,7 @@ func Capture(t govt.SnapshotSource) Frame {
 		Cursor:   t.Cursor(),
 		Title:    t.Title(),
 
-		Palette:     t.PaletteSnapshot(),
+		Palette:     paletteRef(t),
 		DefaultFG:   t.DefaultForeground(),
 		DefaultBG:   t.DefaultBackground(),
 		CursorColor: t.CursorColor(),
@@ -160,12 +160,26 @@ func (tr *Tracker) Capture(t govt.SnapshotSource) Frame {
 	return f
 }
 
+type paletteSource interface {
+	PaletteRef() *govt.Palette
+}
+
+func paletteRef(t govt.SnapshotSource) *govt.Palette {
+	if p, ok := t.(paletteSource); ok {
+		return p.PaletteRef()
+	}
+	p := t.PaletteSnapshot()
+	return &p
+}
+
 func sameTheme(a, b Frame) bool {
 	if a.DefaultFG != b.DefaultFG || a.DefaultBG != b.DefaultBG || a.CursorColor != b.CursorColor {
 		return false
 	}
 	if a.Palette != b.Palette {
-		return false
+		if a.Palette == nil || b.Palette == nil || *a.Palette != *b.Palette {
+			return false
+		}
 	}
 	if len(a.Hyperlinks) != len(b.Hyperlinks) {
 		return false

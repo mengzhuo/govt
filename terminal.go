@@ -82,7 +82,7 @@ type Terminal struct {
 	revision          uint64
 	cols, rows        int
 	viewportOffset    int
-	palette           Palette
+	palette           *Palette
 	defaultBG         Color
 	nextLink          uint32
 	activeLink        uint32
@@ -413,7 +413,7 @@ func (t *Terminal) ScrollbackLen() int { return t.screen.ScrollbackLen() }
 
 // SetPalette replaces the 256-color palette.
 func (t *Terminal) SetPalette(p Palette) {
-	t.palette = p
+	t.palette = &p
 	t.touch()
 }
 

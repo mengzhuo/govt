@@ -95,6 +95,10 @@ func TestDiffAndRowBranches(t *testing.T) {
 }
 
 func cloneFrame(f Frame) Frame {
+	if f.Palette != nil {
+		p := *f.Palette
+		f.Palette = &p
+	}
 	f.Rows = append([]Row(nil), f.Rows...)
 	for i := range f.Rows {
 		f.Rows[i].Cells = append([]govt.Cell(nil), f.Rows[i].Cells...)
@@ -135,6 +139,8 @@ func TestFrameThemeAndHyperlinks(t *testing.T) {
 		t.Fatalf("links = %v id %d", f.Hyperlinks, link)
 	}
 	f.Hyperlinks[link] = "changed"
+	p := *f.Palette
+	f.Palette = &p
 	f.Palette[1] = govt.RGBColor(0, 0, 0)
 	if got := Capture(term).Hyperlinks[link]; got != "https://example.com" {
 		t.Fatal("frame links are not isolated")

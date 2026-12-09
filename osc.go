@@ -194,6 +194,8 @@ func (t *Terminal) ActiveHyperlink() (uint32, string) {
 }
 
 func (t *Terminal) oscSetPalette(payload string) {
+	p := *t.palette
+	t.palette = &p
 	parts := strings.Split(payload, ";")
 	for i := 0; i+1 < len(parts); i += 2 {
 		idx, err := strconv.Atoi(parts[i])
@@ -214,9 +216,11 @@ func (t *Terminal) oscSetPalette(payload string) {
 func (t *Terminal) oscResetPalette(payload string) {
 	def := DefaultPalette()
 	if payload == "" {
-		t.palette = def
+		t.palette = &defaultPaletteValue
 		return
 	}
+	p := *t.palette
+	t.palette = &p
 	for _, s := range strings.Split(payload, ";") {
 		idx, err := strconv.Atoi(s)
 		if err == nil && idx >= 0 && idx <= 255 {
