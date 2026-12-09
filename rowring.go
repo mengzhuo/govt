@@ -11,18 +11,26 @@ type rowRing struct {
 
 func (r *rowRing) Len() int { return r.n }
 
+func (r *rowRing) index(i int) int {
+	pos := r.head + i
+	if pos >= len(r.buf) {
+		pos -= len(r.buf)
+	}
+	return pos
+}
+
 func (r *rowRing) At(i int) Row {
 	if i < 0 || i >= r.n {
 		return Row{}
 	}
-	return r.buf[(r.head+i)%len(r.buf)]
+	return r.buf[r.index(i)]
 }
 
 func (r *rowRing) Set(i int, row Row) {
 	if i < 0 || i >= r.n {
 		return
 	}
-	r.buf[(r.head+i)%len(r.buf)] = row
+	r.buf[r.index(i)] = row
 }
 
 func (r *rowRing) Clear() {
@@ -34,7 +42,7 @@ func (r *rowRing) Clear() {
 // refill does not allocate the ring again.
 func (r *rowRing) Reset() {
 	for i := 0; i < r.n; i++ {
-		r.buf[(r.head+i)%len(r.buf)] = Row{}
+		r.buf[r.index(i)] = Row{}
 	}
 	r.head, r.n = 0, 0
 }
@@ -74,10 +82,13 @@ func (r *rowRing) Push(row Row, limit int) (Row, bool) {
 	if r.n == limit {
 		ev := r.buf[r.head]
 		r.buf[r.head] = row
-		r.head = (r.head + 1) % len(r.buf)
+		r.head++
+		if r.head == len(r.buf) {
+			r.head = 0
+		}
 		return ev, true
 	}
-	r.buf[(r.head+r.n)%len(r.buf)] = row
+	r.buf[r.index(r.n)] = row
 	r.n++
 	return Row{}, false
 }
@@ -88,7 +99,10 @@ func (r *rowRing) PopFront() (Row, bool) {
 	}
 	row := r.buf[r.head]
 	r.buf[r.head] = Row{}
-	r.head = (r.head + 1) % len(r.buf)
+	r.head++
+	if r.head == len(r.buf) {
+		r.head = 0
+	}
 	r.n--
 	if r.n == 0 {
 		r.head = 0
@@ -104,8 +118,8 @@ func (r *rowRing) Truncate(n int, drop func(Row)) {
 		return
 	}
 	for i := n; i < r.n; i++ {
-		row := r.buf[(r.head+i)%len(r.buf)]
-		r.buf[(r.head+i)%len(r.buf)] = Row{}
+		row := r.buf[r.index(i)]
+		r.buf[r.index(i)] = Row{}
 		if drop != nil {
 			drop(row)
 		}
@@ -126,13 +140,13 @@ func (r *rowRing) KeepLast(n int, drop func(Row)) {
 	}
 	start := r.n - n
 	for i := 0; i < start; i++ {
-		row := r.buf[(r.head+i)%len(r.buf)]
-		r.buf[(r.head+i)%len(r.buf)] = Row{}
+		row := r.buf[r.index(i)]
+		r.buf[r.index(i)] = Row{}
 		if drop != nil {
 			drop(row)
 		}
 	}
-	r.head = (r.head + start) % len(r.buf)
+	r.head = r.index(start)
 	r.n = n
 	if r.n == 0 {
 		r.head = 0
@@ -155,7 +169,11 @@ func (r *rowRing) SetRows(rows []Row, limit int) {
 	} else {
 		oldN, oldHead := r.n, r.head
 		for i := 0; i < oldN; i++ {
-			r.buf[(oldHead+i)%len(r.buf)] = Row{}
+			p := oldHead + i
+			if p >= len(r.buf) {
+				p -= len(r.buf)
+			}
+			r.buf[p] = Row{}
 		}
 		r.buf = r.buf[:limit]
 	}

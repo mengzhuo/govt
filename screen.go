@@ -1781,8 +1781,12 @@ func (s *Screen) syncBlank(y int) {
 }
 
 func rowBlank(r Row) bool {
-	for _, c := range r.Cells {
-		if c.Rune != 0 || c.Wide || c.Cont || c.Style != (Style{}) || c.Protected || c.Link != 0 || c.Semantic != SemanticNone {
+	// Combining pointers are deliberately ignored, matching the field checks
+	// this replaced. The other fields occupy words 1-4; word 4's high half is
+	// Cell padding.
+	for i := range r.Cells {
+		w := (*[5]uint64)(unsafe.Pointer(&r.Cells[i]))
+		if w[1]|w[2]|w[3]|(w[4]&0xffffffff) != 0 {
 			return false
 		}
 	}

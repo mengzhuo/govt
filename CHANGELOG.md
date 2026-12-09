@@ -36,6 +36,9 @@ All notable changes to this project are documented here.
   instead of `[]string` + `strings.Join`; `Mods.String` does the same.
 - Preallocate known-cap slice builders in reflow, selection, keybind and input
   paths; rune encoding uses `utf8.AppendRune` instead of a string copy.
+- `rowRing` index wrap uses conditional add/sub instead of `%`, and
+  `rowBlank` checks 64-bit words (masking Cell padding) instead of seven field
+  comparisons per cell.
 - `rowRing.SetRows` clears only the old live rows instead of the full configured
   capacity, and reflow reuses the active-row slice.
 - `SetScrollbackMaxRows` skips the byte-cache rebuild when no byte budget is
