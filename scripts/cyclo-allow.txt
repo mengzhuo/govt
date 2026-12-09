@@ -1,6 +1,6 @@
 # Baseline debt: functions above complexity 25 when the gate was introduced.
 # Remove entries as they are refactored; new functions must stay <= 25.
-(KeyEncoder).Encode
+encodeSpecialKey
 (*Terminal).CSI
 (*Parser).transition
 modeFromTag

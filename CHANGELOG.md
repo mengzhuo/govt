@@ -9,6 +9,8 @@ All notable changes to this project are documented here.
 - CI now runs `gocyclo -over 25` on production files via `scripts/cyclo.sh`.
   Existing high-complexity functions are baselined in
   `scripts/cyclo-allow.txt`; remove entries when refactoring.
+- Split `KeyEncoder.Encode` into composing, KeyNone, modifier, alt and
+  ctrl helpers; `encodeSpecialKey` remains baselined for the next pass.
 - Split SGR attribute/color handling so `Terminal.sgr` and `sgrAttr` stay at or
   below the complexity gate.
 

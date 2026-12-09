@@ -138,100 +138,126 @@ type KeyEncoder struct{}
 // Encode returns the bytes for one key event under modes.
 func (KeyEncoder) Encode(ev KeyEvent, modes ModeState) []byte {
 	if ev.Composing {
-		if modes.KittyKeyboard != 0 && (ev.Key == KeyShiftLeft || ev.Key == KeyControlLeft || ev.Key == KeyAltLeft || ev.Key == KeySuperLeft) {
-			return kittySpecial(ev, KittyFlags(modes.KittyKeyboard))
-		}
-		return nil
+		return encodeComposing(ev, modes)
 	}
 	if ev.Key == KeyNone {
-		if ev.Action == KeyRelease && ev.Text != "" && ev.Unshifted == 0 {
-			return nil
-		}
-		if modes.KittyKeyboard != 0 {
-			flags := KittyFlags(modes.KittyKeyboard)
-			if modes.MacosOptionAsAlt && ev.Mods&ModAlt != 0 {
-				flags |= KittySuppressAssociated
-			}
-			if out, ok := kittyRune(ev, flags); ok {
-				return out
-			}
-		}
-		if !modes.MacosOptionAsAlt && ev.Mods&ModAlt != 0 && ev.Physical >= '0' && ev.Physical <= '9' && printableText(ev.Text) {
-			return []byte(ev.Text)
-		}
-		if modes.ModifyOtherKeys != 0 {
-			if out, ok := modifyOtherKeys(ev, modes.ModifyOtherKeys); ok {
-				return out
-			}
-		}
-		if ev.Action == KeyRelease {
-			return nil
-		}
-		if ev.Mods&ModSuper != 0 {
-			return nil
-		}
-		if !modes.MacosOptionAsAlt && ev.Mods&ModAlt != 0 && ev.Physical >= '0' && ev.Physical <= '9' && printableText(ev.Text) {
-			return []byte(ev.Text)
-		}
+		return encodeKeyNone(ev, modes)
+	}
+	return encodeSpecialKey(ev, modes)
+}
+
+func encodeComposing(ev KeyEvent, modes ModeState) []byte {
+	if modes.KittyKeyboard != 0 && (ev.Key == KeyShiftLeft || ev.Key == KeyControlLeft || ev.Key == KeyAltLeft || ev.Key == KeySuperLeft) {
+		return kittySpecial(ev, KittyFlags(modes.KittyKeyboard))
+	}
+	return nil
+}
+
+func encodeKeyNone(ev KeyEvent, modes ModeState) []byte {
+	if ev.Action == KeyRelease && ev.Text != "" && ev.Unshifted == 0 {
+		return nil
+	}
+	if modes.KittyKeyboard != 0 {
+		flags := KittyFlags(modes.KittyKeyboard)
 		if modes.MacosOptionAsAlt && ev.Mods&ModAlt != 0 {
-			if ev.Mods&ModShift != 0 && printableText(ev.Text) {
-				return append([]byte{0x1b}, ev.Text...)
-			}
-			if ev.Physical >= 0x20 && ev.Physical < 0x7f {
-				return []byte{0x1b, byte(ev.Physical)}
-			}
+			flags |= KittySuppressAssociated
 		}
-		if ev.Mods == ModAlt && ev.Rune == 0 && printableText(ev.Text) {
+		if out, ok := kittyRune(ev, flags); ok {
+			return out
+		}
+	}
+	if !modes.MacosOptionAsAlt && ev.Mods&ModAlt != 0 && ev.Physical >= '0' && ev.Physical <= '9' && printableText(ev.Text) {
+		return []byte(ev.Text)
+	}
+	if modes.ModifyOtherKeys != 0 {
+		if out, ok := modifyOtherKeys(ev, modes.ModifyOtherKeys); ok {
+			return out
+		}
+	}
+	if ev.Action == KeyRelease {
+		return nil
+	}
+	if ev.Mods&ModSuper != 0 {
+		return nil
+	}
+	return encodeAltKey(ev, modes)
+}
+
+func encodeAltKey(ev KeyEvent, modes ModeState) []byte {
+	if modes.MacosOptionAsAlt && ev.Mods&ModAlt != 0 {
+		if ev.Mods&ModShift != 0 && printableText(ev.Text) {
 			return append([]byte{0x1b}, ev.Text...)
 		}
-		if ev.Mods&ModCtrl != 0 && ev.Mods&ModAlt == 0 {
-			code := ev.Rune
-			if ev.Text != "" {
-				if rs := []rune(ev.Text); len(rs) > 0 {
-					code = rs[0]
-				}
-			}
-			if ev.Mods&ModShift != 0 && (code == 'I' || code == 'M') {
-				code = ev.Rune
-			}
-			if code >= 0x80 && ev.Physical == 0 {
-				return []byte(fmt.Sprintf("\x1b[%d;%du", code, xtermModifier(ev.Mods)))
-			}
-			switch code {
-			case 'i', 'I', 'm', 'M', '[', '@':
-				mod := xtermModifier(ev.Mods)
-				if code == '@' {
-					mod = 5
-				}
-				return []byte(fmt.Sprintf("\x1b[%d;%du", code, mod))
-			}
+		if ev.Physical >= 0x20 && ev.Physical < 0x7f {
+			return []byte{0x1b, byte(ev.Physical)}
 		}
-		if ev.Mods&ModCtrl != 0 && ev.Mods&ModShift != 0 && ev.Mods&ModAlt == 0 {
-			r := ev.Rune
-			if r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z' {
-				return nil
-			}
-		}
-		if ev.Mods&ModCtrl != 0 && ev.Mods&ModAlt == 0 && ev.Physical >= 'a' && ev.Physical <= 'z' {
-			if ev.Mods&ModShift != 0 {
-				return nil
-			}
-			return []byte{byte(ev.Physical) & 0x1f}
-		}
-		if ev.Mods&ModCtrl != 0 && ev.Mods&ModAlt != 0 && ev.Physical >= 'a' && ev.Physical <= 'z' {
-			if ev.Mods&ModShift != 0 {
-				return nil
-			}
-			return []byte{0x1b, byte(ev.Physical) & 0x1f}
-		}
-		if ev.Text != "" && ev.Text != string(ev.Rune) && ev.Mods&(ModCtrl|ModAlt) == 0 {
-			return []byte(ev.Text)
-		}
-		if ev.Rune == 0 && ev.Text != "" && ev.Mods&(ModCtrl|ModAlt) == 0 {
-			return []byte(ev.Text)
-		}
-		return encodeRune(effectiveRune(ev), ev.Mods)
 	}
+	if ev.Mods == ModAlt && ev.Rune == 0 && printableText(ev.Text) {
+		return append([]byte{0x1b}, ev.Text...)
+	}
+	return encodeKeyNoneModifiers(ev, modes)
+}
+
+func ctrlShiftBlocked(ev KeyEvent) bool {
+	r := ev.Rune
+	return r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z'
+}
+
+func encodeCtrlKey(ev KeyEvent, modes ModeState) ([]byte, bool) {
+	code := ev.Rune
+	if ev.Text != "" {
+		if rs := []rune(ev.Text); len(rs) > 0 {
+			code = rs[0]
+		}
+	}
+	if ev.Mods&ModShift != 0 && (code == 'I' || code == 'M') {
+		code = ev.Rune
+	}
+	if code >= 0x80 && ev.Physical == 0 {
+		return []byte(fmt.Sprintf("\x1b[%d;%du", code, xtermModifier(ev.Mods))), true
+	}
+	switch code {
+	case 'i', 'I', 'm', 'M', '[', '@':
+		mod := xtermModifier(ev.Mods)
+		if code == '@' {
+			mod = 5
+		}
+		return []byte(fmt.Sprintf("\x1b[%d;%du", code, mod)), true
+	}
+	return nil, false
+}
+
+func encodeKeyNoneModifiers(ev KeyEvent, modes ModeState) []byte {
+	if ev.Mods&ModCtrl != 0 && ev.Mods&ModAlt == 0 {
+		if out, ok := encodeCtrlKey(ev, modes); ok {
+			return out
+		}
+	}
+	if ev.Mods&ModCtrl != 0 && ev.Mods&ModShift != 0 && ev.Mods&ModAlt == 0 && ctrlShiftBlocked(ev) {
+		return nil
+	}
+	if ev.Mods&ModCtrl != 0 && ev.Mods&ModAlt == 0 && ev.Physical >= 'a' && ev.Physical <= 'z' {
+		if ev.Mods&ModShift != 0 {
+			return nil
+		}
+		return []byte{byte(ev.Physical) & 0x1f}
+	}
+	if ev.Mods&ModCtrl != 0 && ev.Mods&ModAlt != 0 && ev.Physical >= 'a' && ev.Physical <= 'z' {
+		if ev.Mods&ModShift != 0 {
+			return nil
+		}
+		return []byte{0x1b, byte(ev.Physical) & 0x1f}
+	}
+	if ev.Text != "" && ev.Text != string(ev.Rune) && ev.Mods&(ModCtrl|ModAlt) == 0 {
+		return []byte(ev.Text)
+	}
+	if ev.Rune == 0 && ev.Text != "" && ev.Mods&(ModCtrl|ModAlt) == 0 {
+		return []byte(ev.Text)
+	}
+	return encodeRune(effectiveRune(ev), ev.Mods)
+}
+
+func encodeSpecialKey(ev KeyEvent, modes ModeState) []byte {
 	if modes.KittyKeyboard != 0 {
 		flags := KittyFlags(modes.KittyKeyboard)
 		if modes.MacosOptionAsAlt && ev.Mods&ModAlt != 0 {
