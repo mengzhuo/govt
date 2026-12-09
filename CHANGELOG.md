@@ -15,6 +15,8 @@ All notable changes to this project are documented here.
 
 ### Performance
 
+- DEC private modes use a fixed `[decModeCount]bool` indexed by a generated
+  switch instead of `map[int]bool`, removing the per-terminal map allocation.
 - ANSI modes (KAM/IRM/SRM/LNM) use switch-backed bool fields instead of a
   `map[int]bool`; unsupported modes are rejected by the same switch.
 - Preallocate known-cap slice builders in reflow, selection, keybind and input

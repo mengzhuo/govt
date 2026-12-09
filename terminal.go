@@ -68,7 +68,6 @@ type Terminal struct {
 	screen            *Screen
 	alt               *Screen
 	links             map[uint32]hyperlink
-	decModes          map[int]bool
 	tabs              *Tabstops
 	parser            *Parser
 	primary           *Screen
@@ -100,6 +99,7 @@ type Terminal struct {
 	ansiLNM           bool
 	modifyOtherKeys   uint8
 	kittyKeyboard     uint8
+	decModes          [decModeCount]bool
 }
 
 type hyperlink struct {
@@ -187,12 +187,12 @@ func (t *Terminal) CloneRows(top, bottom int) *Terminal {
 // DECCOLM switches between 80 and 132 columns when DEC mode 40 is enabled.
 func (t *Terminal) DECCOLM(cols int) {
 	if !t.decMode(40) {
-		t.decModes[3] = false
+		t.setDECModeState(3, false)
 		return
 	}
 	t.Resize(cols, t.rows)
 	t.screen.cursor.PendingWrap = false
-	t.decModes[3] = cols == 132
+	t.setDECModeState(3, cols == 132)
 }
 
 // ClearHistory drops primary scrollback without changing active rows. The
@@ -549,11 +549,11 @@ func (t *Terminal) softReset() {
 	t.screen.cursor.Visible = true
 	t.screen.cursor.Blink = t.screen.defaultCursorBlink
 	t.screen.cursor.Style = t.screen.defaultCursorStyle
-	t.decModes[6] = false
-	t.decModes[7] = true
-	t.decModes[12] = true
-	t.decModes[25] = true
-	t.decModes[69] = false
+	t.setDECModeState(6, false)
+	t.setDECModeState(7, true)
+	t.setDECModeState(12, true)
+	t.setDECModeState(25, true)
+	t.setDECModeState(69, false)
 	t.screen.scrollRect = false
 	t.alt.scrollRect = false
 	t.screen.left, t.screen.right = 0, t.cols-1
@@ -565,19 +565,16 @@ func (t *Terminal) softReset() {
 }
 
 func (t *Terminal) initModes() {
+	t.decModes = [decModeCount]bool{}
+	t.setDECModeState(2, true)
+	t.setDECModeState(7, true)
+	t.setDECModeState(12, true)
+	t.setDECModeState(25, true)
+	t.setDECModeState(2027, true)
 	t.ansiKAM = false
 	t.ansiIRM = false
 	t.ansiSRM = false
 	t.ansiLNM = false
-	t.decModes = map[int]bool{
-		1: false, 2: true, 3: false, 4: false, 5: false, 6: false,
-		7: true, 8: false, 9: false, 12: true, 25: true, 40: false,
-		45: false, 47: false, 66: false, 69: false,
-		1000: false, 1002: false, 1003: false, 1004: false, 1005: false,
-		1006: false, 1007: false, 1008: false, 1015: false, 1016: false,
-		1034: false, 1036: false, 1039: false, 1047: false, 1048: false,
-		1045: false, 1049: false, 2004: false, 2026: false, 2027: true,
-	}
 }
 
 func (t *Terminal) initTabs() {
@@ -589,7 +586,7 @@ func (t *Terminal) resizeTabs() {
 }
 
 func (t *Terminal) decMode(mode int) bool {
-	return t.decModes[mode]
+	return t.decModeState(mode)
 }
 
 func (t *Terminal) ansiMode(mode int) bool {
@@ -707,11 +704,12 @@ func (t *Terminal) setANSIMode(mode int, on bool) {
 
 // setDECMode implements DECSET/DECRST.
 func (t *Terminal) setDECMode(mode int, on bool) {
-	if _, ok := t.decModes[mode]; !ok {
+	id, ok := decModeIndex(mode)
+	if !ok {
 		return
 	}
-	was := t.decModes[mode]
-	t.decModes[mode] = on
+	was := t.decModes[id]
+	t.decModes[id] = on
 
 	switch mode {
 	case 3: // DECCOLM
@@ -747,7 +745,7 @@ func (t *Terminal) setDECMode(mode int, on bool) {
 			t.screen.saveCursor(t.decMode(6))
 		} else {
 			if origin, ok := t.screen.restoreCursor(); ok {
-				t.decModes[6] = origin
+				t.setDECModeState(6, origin)
 			}
 		}
 	case 1049:
@@ -803,7 +801,7 @@ func (t *Terminal) useAltScreen(on, clear, saveCursor bool) {
 	t.screen = t.primary
 	if saveCursor {
 		if origin, ok := t.primary.restoreCursor(); ok {
-			t.decModes[6] = origin
+			t.setDECModeState(6, origin)
 		}
 	}
 	t.primary.cursor.PendingWrap = false
@@ -960,12 +958,12 @@ func (t *Terminal) ESC(intermediates []byte, final byte) {
 		s.saveCursor(t.decMode(6))
 	case '8':
 		if origin, ok := s.restoreCursor(); ok {
-			t.decModes[6] = origin
+			t.setDECModeState(6, origin)
 		}
 	case '=':
-		t.decModes[66] = true
+		t.setDECModeState(66, true)
 	case '>':
-		t.decModes[66] = false
+		t.setDECModeState(66, false)
 	case '6':
 		s.BackIndex()
 	case '9':
@@ -1003,7 +1001,7 @@ func (t *Terminal) decAlign() {
 	s := t.screen
 	s.setMargins(0, s.rows-1)
 	s.setLeftRightMargins(0, s.cols-1)
-	t.decModes[6] = false
+	t.setDECModeState(6, false)
 	for y := 0; y < s.rows; y++ {
 		for x := 0; x < s.cols; x++ {
 			s.lines[y].Cells[x] = Cell{Rune: 'E', Style: s.pen}

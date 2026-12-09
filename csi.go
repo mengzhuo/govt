@@ -159,7 +159,7 @@ func (t *Terminal) CSI(p *CSIParams, intermediates []byte, final byte) {
 			return
 		}
 		if origin, ok := s.restoreCursor(); ok {
-			t.decModes[6] = origin
+			t.setDECModeState(6, origin)
 		}
 		return
 	case 't':
@@ -376,8 +376,8 @@ func (t *Terminal) reportMode(priv byte, mode int) {
 		return
 	}
 	if priv == '?' {
-		if _, ok := t.decModes[mode]; ok {
-			if t.decModes[mode] {
+		if decModeSupported(mode) {
+			if t.decModeState(mode) {
 				state = 1
 			} else {
 				state = 2
