@@ -43,8 +43,8 @@ func (v Visibility) Report() string { return encodeVisibilityReport(v) }
 
 // DAPrimary encodes a primary device attributes response.
 type DAPrimary struct {
-	Conformance int
 	Features    []int
+	Conformance int
 }
 
 func (p DAPrimary) Encode() string {

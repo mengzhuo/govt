@@ -55,6 +55,15 @@ second parsing path.
 
 TestTerminalWriteStringNoAlloc pins WriteString at 0 allocs/call.
 
+## Struct layout pass (2026-12-09)
+
+- Reordered exported/internal struct fields by size/alignment using
+  `fieldalignment`, preserving field comments.
+- `Cell` remains 40 bytes; pointer first reduces leading pointer data, and the
+  amd64/arm64/word ASCII-fill kernels now write the rune at offset 24.
+- Windows `startupInfoEx` was intentionally left unchanged because its layout
+  is part of the Win32 ABI.
+
 ## Scrollback lifecycle (2026-12-08)
 
 - `ClearHistory` retains the row-ring buffer and recycles row cells into the

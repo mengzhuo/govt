@@ -27,7 +27,7 @@ fill_ascii_loop:
 	VMOVDQU Y0, (DI)
 	MOVQ R8, 32(DI)
 	MOVBLZX (DX), R9
-	MOVL R9, (DI)
+	MOVL R9, 24(DI)
 	INCQ DX
 	ADDQ $40, DI
 	DECQ CX

@@ -17,13 +17,13 @@ const (
 )
 
 type KittySequence struct {
+	Text        string
 	Key         int
+	ShiftedRune rune
+	BaseRune    rune
 	Final       byte
 	Mods        Modifiers
 	Event       KittyEvent
-	Text        string
-	ShiftedRune rune
-	BaseRune    rune
 }
 
 // Encode returns the bytes for the sequence.

@@ -18,7 +18,7 @@ func fillASCIIWords(dst unsafe.Pointer, n int, tmpl unsafe.Pointer, src *byte) {
 	for i := 0; i < n; i++ {
 		p := unsafe.Add(dst, uintptr(i)*40)
 		*(*[5]uint64)(p) = t
-		*(*uint32)(p) = uint32(sp[i])
+		*(*uint32)(unsafe.Add(p, 24)) = uint32(sp[i])
 	}
 }
 

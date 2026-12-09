@@ -27,10 +27,9 @@ type Config struct {
 
 // PTY is a Linux pseudo-terminal transport.
 type PTY struct {
-	mu     sync.Mutex
-	master *os.File
-	cmd    *exec.Cmd
-
+	mu       sync.Mutex
+	master   *os.File
+	cmd      *exec.Cmd
 	done     chan struct{}
 	exitCode int
 	waitErr  error

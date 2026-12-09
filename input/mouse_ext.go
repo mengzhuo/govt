@@ -25,10 +25,10 @@ type MouseCell struct {
 
 // MouseOptions carries renderer and state information beyond the terminal modes.
 type MouseOptions struct {
-	Format           MouseFormat
-	Geometry         MouseGeometry
-	AnyButtonPressed bool
 	LastCell         *MouseCell
+	Geometry         MouseGeometry
+	Format           MouseFormat
+	AnyButtonPressed bool
 }
 
 func (g MouseGeometry) cell(ev MouseEvent) (int, int, bool) {

@@ -17,9 +17,9 @@ const (
 )
 
 type Cell struct {
-	Rune      rune
 	Combining *Grapheme
 	Style     Style
+	Rune      rune
 	// Link is the active OSC 8 hyperlink id, or zero.
 	Link     uint32
 	Semantic SemanticContent

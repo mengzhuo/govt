@@ -25,8 +25,8 @@ func TestFillASCIICells(t *testing.T) {
 	}
 	for i := range dst {
 		want := tmpl
-		want[0] = src[i]
-		want[1], want[2], want[3] = 0, 0, 0
+		want[24] = src[i]
+		want[25], want[26], want[27] = 0, 0, 0
 		if !bytes.Equal(dst[i][:], want[:]) {
 			t.Fatalf("cell %d = %x, want %x", i, dst[i], want)
 		}

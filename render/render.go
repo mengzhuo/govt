@@ -10,9 +10,9 @@ import (
 
 // Row is one immutable row in a frame.
 type Row struct {
+	Cells   []govt.Cell
 	ID      uint64
 	Wrapped bool
-	Cells   []govt.Cell
 }
 
 // Text returns the row text with trailing blanks removed.
@@ -55,21 +55,19 @@ func (r Row) Cell(x int) govt.Cell {
 
 // Frame is a stable snapshot of the visible terminal viewport.
 type Frame struct {
-	Revision uint64
-	Cols     int
-	Height   int
-	Viewport govt.Viewport
-	Cursor   govt.Cursor
-	Title    string
-
-	Palette     govt.Palette
-	DefaultFG   govt.Color
-	DefaultBG   govt.Color
-	CursorColor govt.Color
 	Hyperlinks  map[uint32]string
-
-	Rows  []Row
-	Dirty []bool
+	Title       string
+	Dirty       []bool
+	Rows        []Row
+	Cursor      govt.Cursor
+	Viewport    govt.Viewport
+	Cols        int
+	Height      int
+	Revision    uint64
+	Palette     govt.Palette
+	CursorColor govt.Color
+	DefaultBG   govt.Color
+	DefaultFG   govt.Color
 }
 
 // Capture returns a new frame. Every row is marked dirty because Capture has

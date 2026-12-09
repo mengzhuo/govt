@@ -35,7 +35,7 @@ fill_ascii_neon_loop:
 	VST1 [V1.B16], (R7)
 	MOVD R3, 32(R0)
 	MOVBU (R4), R5
-	MOVW R5, (R0)
+	MOVW R5, 24(R0)
 	ADD $1, R4
 	ADD $40, R0
 	SUB $1, R1

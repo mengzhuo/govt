@@ -11,12 +11,12 @@ import (
 // Row is one line of the screen grid.
 type Row struct {
 	Cells []Cell
-	// Wrapped is true when this row continues on the next row because the
-	// text was wrapped by the terminal.
-	Wrapped bool
 	// ID identifies the logical line this row belongs to. It survives
 	// scrolling and reflow; wrapped physical rows share the same ID.
 	ID uint64
+	// Wrapped is true when this row continues on the next row because the
+	// text was wrapped by the terminal.
+	Wrapped bool
 	// Styled reports that at least one cell was written with a non-default
 	// pen style.
 	Styled bool
@@ -48,9 +48,9 @@ const (
 )
 
 type printOptions struct {
+	link     uint32
 	autowrap bool
 	insert   bool
-	link     uint32
 	grapheme bool
 }
 
@@ -59,47 +59,39 @@ type printOptions struct {
 //
 // Screen is not safe for concurrent use.
 type Screen struct {
-	cols, rows int
-	pageSerial uint64
-
-	lines      []Row
-	scrollback rowRing
-	sbBytes    int
-
-	maxScrollback         int
-	maxScrollbackBytes    int
-	maxScrollbackBytesSet bool
+	styleAllocFail        func() bool
 	spare                 [][]Cell
-	// reflow enables text re-wrapping when the column count changes.
-	reflow bool
-
-	cursor Cursor
-	pen    Style
-	saved  savedCursor
-
-	top, bottom int
-	left, right int
-
-	charsets   [4]Charset
-	gl         int
-	scrollRect bool // DECLRMM: scrolling is limited to the left/right margins
-	ss         int  // pending single shift: 0, 2 or 3
-
+	lines                 []Row
+	scrollback            rowRing
+	saved                 savedCursor
+	cursor                Cursor
+	sbBytes               int
+	cols, rows            int
+	maxScrollback         int
+	ss                    int // pending single shift: 0, 2 or 3
+	pageSerial            uint64
+	gl                    int
+	maxScrollbackBytes    int
+	top, bottom           int
+	left, right           int
+	pen                   Style
+	lastRune              rune
+	charsets              [4]Charset
+	maxScrollbackBytesSet bool
 	// protectedMode is ProtectedOff, ProtectedISO or ProtectedDEC.
 	protectedMode ProtectedMode
 	// promptClick is true when semantic prompt click-to-move is enabled.
 	promptClick bool
 	// semanticClick is the OSC 133 click mode.
-	semanticClick SemanticClickMode
-
-	lastRune   rune
-	extendNext bool // the cluster ends with ZWJ; join the next rune
-	lastRI     bool // the previous base rune was a regional indicator
-
+	semanticClick      SemanticClickMode
+	scrollRect         bool // DECLRMM: scrolling is limited to the left/right margins
+	extendNext         bool // the cluster ends with ZWJ; join the next rune
+	lastRI             bool // the previous base rune was a regional indicator
 	defaultCursorStyle CursorStyle
 	defaultCursorBlink bool
 	cursorDefault      bool
-	styleAllocFail     func() bool
+	// reflow enables text re-wrapping when the column count changes.
+	reflow bool
 }
 
 func newScreen(cols, rows, maxScrollback int) *Screen {

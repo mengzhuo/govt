@@ -36,6 +36,11 @@ type Callbacks struct {
 
 // Options configures a Terminal.
 type Options struct {
+	// Callbacks receives optional notifications.
+	Callbacks Callbacks
+	// ResponseWriter receives terminal responses (DA, DSR, DECRQSS, ...).
+	// If nil, responses are buffered and can be read with TakeResponses.
+	ResponseWriter io.Writer
 	// Cols and Rows are the initial screen size. Defaults are 80x24.
 	Cols, Rows int
 	// MaxScrollback is the number of primary-screen rows kept above the
@@ -45,11 +50,6 @@ type Options struct {
 	// DisableReflow turns off re-wrapping of the primary screen when the
 	// column count changes.
 	DisableReflow bool
-	// Callbacks receives optional notifications.
-	Callbacks Callbacks
-	// ResponseWriter receives terminal responses (DA, DSR, DECRQSS, ...).
-	// If nil, responses are buffered and can be read with TakeResponses.
-	ResponseWriter io.Writer
 	// SuppressXTVERSION drops the DCS >|govt reply. Useful for hosts whose
 	// shell does not consume DCS replies.
 	SuppressXTVERSION bool
@@ -62,54 +62,41 @@ const defaultScrollback = 1000
 //
 // A Terminal is not safe for concurrent use.
 type Terminal struct {
-	parser *Parser
-
-	primary *Screen
-	alt     *Screen
-	screen  *Screen
-
-	cols, rows int
-
-	decModes  map[int]bool
-	ansiModes map[int]bool
-	tabs      *Tabstops
-
-	title     string
-	iconTitle string
-	pwd       string
-
-	palette     Palette
-	defaultFG   Color
-	defaultBG   Color
-	cursorColor Color
-
-	kittyKeyboard   uint8
-	modifyOtherKeys uint8
-	colorScheme     ColorScheme
-	visible         bool
-
-	links      map[uint32]hyperlink
-	linkKeys   map[string]uint32
-	nextLink   uint32
-	activeLink uint32
-
-	resp bytes.Buffer
-	out  io.Writer
-
-	cb Callbacks
-
+	cb                Callbacks
+	out               io.Writer
+	linkKeys          map[string]uint32
+	screen            *Screen
+	alt               *Screen
+	links             map[uint32]hyperlink
+	decModes          map[int]bool
+	ansiModes         map[int]bool
+	tabs              *Tabstops
+	parser            *Parser
+	primary           *Screen
+	title             string
+	pwd               string
+	iconTitle         string
+	titleStack        []string
+	dcsBuf            []byte
+	dcsInterm         []byte
+	resp              bytes.Buffer
+	dcsParams         CSIParams
+	revision          uint64
+	cols, rows        int
+	viewportOffset    int
+	palette           Palette
+	defaultBG         Color
+	nextLink          uint32
+	activeLink        uint32
+	cursorColor       Color
+	defaultFG         Color
+	colorScheme       ColorScheme
+	dcsFinal          byte
 	suppressXTVERSION bool
-
-	dcsBuf    []byte
-	dcsFinal  byte
-	dcsInterm []byte
-	dcsParams CSIParams
-
-	promptMark byte
-	titleStack []string
-
-	revision       uint64
-	viewportOffset int
+	promptMark        byte
+	visible           bool
+	modifyOtherKeys   uint8
+	kittyKeyboard     uint8
 }
 
 type hyperlink struct {

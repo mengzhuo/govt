@@ -11,15 +11,14 @@ import (
 )
 
 type fakeTransport struct {
-	r *io.PipeReader
-	w *io.PipeWriter
-
-	mu      sync.Mutex
-	sent    bytes.Buffer
-	resizes [][2]int
-	closed  bool
-	code    int
+	r       *io.PipeReader
+	w       *io.PipeWriter
 	waitCh  chan struct{}
+	resizes [][2]int
+	sent    bytes.Buffer
+	code    int
+	mu      sync.Mutex
+	closed  bool
 }
 
 func newFakeTransport(code int) *fakeTransport {

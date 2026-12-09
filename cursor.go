@@ -14,16 +14,13 @@ const (
 // Cursor is the screen cursor state.
 type Cursor struct {
 	// X and Y are zero-based cell coordinates.
-	X, Y int
-
+	X, Y    int
 	Style   CursorStyle
 	Blink   bool
 	Visible bool
-
 	// PendingWrap is set after a character was written in the last column.
 	// The next printable character wraps to the following line first.
 	PendingWrap bool
-
 	// Semantic is the current semantic prompt content state.
 	Semantic SemanticContent
 	// Protected is the DECSCA protection state for newly printed cells.

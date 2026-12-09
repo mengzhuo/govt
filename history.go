@@ -9,8 +9,8 @@ func newRowID() uint64 { return rowIDCounter.Add(1) }
 // RowView is an immutable copy of one history row.
 type RowView struct {
 	Cells   []Cell
-	Wrapped bool
 	ID      uint64
+	Wrapped bool
 	Styled  bool
 	Prompt  SemanticPromptKind
 }

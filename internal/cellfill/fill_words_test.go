@@ -22,7 +22,7 @@ func TestWordFill(t *testing.T) {
 	fillASCIIWords(unsafe.Pointer(&dst[0][0]), len(dst), unsafe.Pointer(&tmpl[0]), &src[0])
 	for i := range dst {
 		want := tmpl
-		want[0], want[1], want[2], want[3] = src[i], 0, 0, 0
+		want[24], want[25], want[26], want[27] = src[i], 0, 0, 0
 		if !bytes.Equal(dst[i][:], want[:]) {
 			t.Fatalf("ascii cell %d = %x", i, dst[i])
 		}

@@ -4,6 +4,13 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+### Changed (breaking)
+
+- Struct fields were reordered for alignment and lower GC pointer prefixes.
+  Positional composite literals of public structs must move to keyed fields.
+  `Cell` is now `Combining, Style, Rune, Link, Semantic, Protected, Wide, Cont`;
+  SIMD cellfill writes the rune at offset 24.
+
 ### Performance
 
 - `rowRing.SetRows` clears only the old live rows instead of the full configured

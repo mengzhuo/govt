@@ -22,15 +22,15 @@ const (
 
 // Key identifies the trigger key.
 type Key struct {
-	Unicode  rune
 	Physical string
+	Unicode  rune
 	CatchAll bool
 }
 
 // Trigger is one parsed key trigger.
 type Trigger struct {
-	Mods Mods
 	Key  Key
+	Mods Mods
 }
 
 // Equal reports whether two triggers are identical.
@@ -65,10 +65,10 @@ var ErrInvalidAction = errors.New("invalid action")
 
 // Binding is one parsed keybinding.
 type Binding struct {
-	Trigger Trigger
-	Action  Action
-	Flags   Flags
 	Chain   []Action
+	Action  Action
+	Trigger Trigger
+	Flags   Flags
 }
 
 var legacyKeyNames = map[string]string{

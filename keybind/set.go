@@ -78,8 +78,8 @@ func (s *Set) Clone() *Set {
 // Event is a key event to match against bindings.
 type Event struct {
 	Physical string
-	Unicode  rune
 	UTF8     string
+	Unicode  rune
 	Mods     Mods
 }
 

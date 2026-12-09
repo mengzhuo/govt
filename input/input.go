@@ -116,16 +116,16 @@ const (
 // special keys. ShiftedRune and BaseRune are optional Kitty alternate keys;
 // Text is the associated text reported when KittyReportText is enabled.
 type KeyEvent struct {
-	Key          Key
+	Text         string
 	Rune         rune
 	ShiftedRune  rune
 	BaseRune     rune
 	Unshifted    rune
-	Text         string
+	Physical     rune
+	Key          Key
 	Composing    bool
 	Mods         Modifiers
 	ConsumedMods Modifiers
-	Physical     rune
 	Action       KeyAction
 }
 

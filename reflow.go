@@ -2,13 +2,13 @@ package govt
 
 // reflowLine is one logical line (a run of wrapped rows) during resize.
 type reflowLine struct {
-	id        uint64
 	cells     []Cell
+	id        uint64
+	cursorOff int
+	topOff    int
 	prompt    SemanticPromptKind
 	hasCursor bool
-	cursorOff int
 	hasTop    bool
-	topOff    int
 }
 
 type reflowPos struct {

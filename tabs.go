@@ -2,9 +2,9 @@ package govt
 
 // Tabstops stores tab stops for a fixed number of columns.
 type Tabstops struct {
-	cols       int
-	stops      []bool
 	allocFails func() bool
+	stops      []bool
+	cols       int
 }
 
 // NewTabstops creates a tabstop set and resets it to interval columns.

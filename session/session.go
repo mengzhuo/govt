@@ -33,39 +33,35 @@ type Transport interface {
 
 // Exit describes a finished attached process.
 type Exit struct {
-	Code   int
 	Err    error
+	Code   int
 	Exited bool
 }
 
 // Session makes a terminal safe for a UI and an input producer to share.
 // Call Close when done to stop the redraw dispatcher and attached transport.
 type Session struct {
-	mu   sync.Mutex
-	term *govt.Terminal
-
-	tr       Transport
-	sendCh   chan []byte
-	ioWG     sync.WaitGroup
-	stateMu  sync.Mutex
-	closed   bool
-	closeOne sync.Once
-
-	subMu sync.Mutex
-	subs  map[int]func(render.Frame)
-	next  int
-
-	notify chan render.Frame
-	done   chan struct{}
-	wg     sync.WaitGroup
-	once   sync.Once
-
-	exitMu    sync.Mutex
-	exit      Exit
-	exitCh    chan struct{}
+	tr        Transport
+	done      chan struct{}
 	onExit    func(Exit)
+	sendCh    chan []byte
+	exitCh    chan struct{}
+	subs      map[int]func(render.Frame)
+	notify    chan render.Frame
+	term      *govt.Terminal
+	exit      Exit
+	wg        sync.WaitGroup
+	ioWG      sync.WaitGroup
+	next      int
 	exitOne   sync.Once
+	closeOne  sync.Once
 	onExitOne sync.Once
+	once      sync.Once
+	stateMu   sync.Mutex
+	exitMu    sync.Mutex
+	subMu     sync.Mutex
+	mu        sync.Mutex
+	closed    bool
 }
 
 // New wraps term. A nil term creates a default 80x24 terminal.

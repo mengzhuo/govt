@@ -23,8 +23,8 @@ type capture struct {
 	osc      []string
 	dcs      []recordedCSI
 	dcsData  []byte
-	dcsEnded int
 	apc      []string
+	dcsEnded int
 }
 
 func (h *capture) Print(rune)   {}

@@ -13,18 +13,18 @@ const (
 
 // Elem is one parsed parser element.
 type Elem struct {
-	Kind    ElemKind
-	Leader  Trigger
 	Binding Binding
 	Chain   Action
+	Leader  Trigger
+	Kind    ElemKind
 }
 
 // Parser parses a keybinding sequence.
 type Parser struct {
+	err   error
 	elems []Elem
 	pos   int
 	errAt int
-	err   error
 }
 
 // NewParser parses one binding/sequence string.

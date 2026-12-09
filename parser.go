@@ -143,23 +143,19 @@ type ASCIIHandler interface {
 //
 // Feed it with Write and receive callbacks through a Handler.
 type Parser struct {
-	h     Handler
-	state State
-
-	interm  [maxIntermediates]byte
-	intermN int
-
-	params   CSIParams
-	acc      uint16
-	accN     int
-	overflow bool
-
+	h           Handler
 	oscBuf      []byte
+	params      CSIParams
+	accN        int
+	intermN     int
 	maxOSC      int
+	utf8N       int
+	acc         uint16
+	interm      [maxIntermediates]byte
+	utf8Buf     [4]byte
+	overflow    bool
+	state       State
 	oscOverflow bool
-
-	utf8Buf [4]byte
-	utf8N   int
 }
 
 // NewParser returns a parser in the ground state delivering to h.

@@ -34,12 +34,12 @@ type Range struct {
 // retarget the selection.
 type Selection struct {
 	anchor, cursor Point
-	kind           Kind
 	revision       uint64
 	anchorID       uint64
 	cursorID       uint64
 	anchorOff      int
 	cursorOff      int
+	kind           Kind
 	rectangle      bool
 }
 
