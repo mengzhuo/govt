@@ -45,7 +45,7 @@ the row-storage hot path flat while exposing the page model at the API level.
 
 ## Parser notes
 
-- Tests live in ghostty_parser_test.go.
+- Tests live in tests/parser_test.go.
 - Ghostty's parsed OSC command assertions are expressed through the Terminal
   API because govt's Parser deliberately emits raw OSC payloads.
 - Parser parameter overflow now drops the whole CSI/DCS command, matching
