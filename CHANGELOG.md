@@ -2,7 +2,7 @@
 
 All notable changes to this project are documented here.
 
-## [Unreleased]
+## [0.7.0] - 2026-12-09
 
 ### Tooling
 
@@ -20,6 +20,8 @@ All notable changes to this project are documented here.
   `max`/`min`.
 - Struct fields were reordered for alignment and lower GC pointer prefixes.
   Positional composite literals of public structs must move to keyed fields.
+- `render.Frame.Palette` is now `*govt.Palette`; `Row`/`RowView`/`render.Row`
+  carry `Gen`; existing unkeyed Frame literals must be updated.
   `Cell` is now `Combining, Style, Rune, Link, Semantic, Protected, Wide, Cont`;
   SIMD cellfill writes the rune at offset 24.
 
