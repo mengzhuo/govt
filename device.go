@@ -2,6 +2,7 @@ package govt
 
 import (
 	"fmt"
+	"strconv"
 	"strings"
 )
 
@@ -59,11 +60,15 @@ func (p DAPrimary) Encode() string {
 	if len(features) == 0 {
 		return fmt.Sprintf("\x1b[?%dc", level)
 	}
-	parts := []string{fmt.Sprintf("%d", level)}
+	var b strings.Builder
+	b.WriteString("\x1b[?")
+	b.WriteString(strconv.Itoa(level))
 	for _, f := range features {
-		parts = append(parts, fmt.Sprintf("%d", f))
+		b.WriteByte(';')
+		b.WriteString(strconv.Itoa(f))
 	}
-	return "\x1b[?" + strings.Join(parts, ";") + "c"
+	b.WriteByte('c')
+	return b.String()
 }
 
 // DASecondary encodes a secondary device attributes response.

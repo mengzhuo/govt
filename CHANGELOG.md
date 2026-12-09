@@ -22,6 +22,8 @@ All notable changes to this project are documented here.
   switch instead of `map[int]bool`, removing the per-terminal map allocation.
 - ANSI modes (KAM/IRM/SRM/LNM) use switch-backed bool fields instead of a
   `map[int]bool`; unsupported modes are rejected by the same switch.
+- SGR/DECRQSS and DA1 responses build directly with `strings.Builder`
+  instead of `[]string` + `strings.Join`; `Mods.String` does the same.
 - Preallocate known-cap slice builders in reflow, selection, keybind and input
   paths; rune encoding uses `utf8.AppendRune` instead of a string copy.
 - `rowRing.SetRows` clears only the old live rows instead of the full configured

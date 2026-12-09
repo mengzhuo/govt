@@ -343,6 +343,15 @@ func TestSGRMalformedExtended(t *testing.T) {
 	}
 }
 
+func colorSGR(c Color, base, bright, ext int) []string {
+	var b strings.Builder
+	appendColorSGR(&b, c, base, bright, ext)
+	if b.Len() == 0 {
+		return nil
+	}
+	return strings.Split(strings.TrimPrefix(b.String(), ";"), ";")
+}
+
 func TestSGRStringAndColorSGR(t *testing.T) {
 	st := Style{
 		FG:             PaletteColor(196),

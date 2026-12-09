@@ -235,20 +235,26 @@ prefixesDone:
 }
 
 func (m Mods) String() string {
-	parts := make([]string, 0, 4)
+	var b strings.Builder
+	add := func(s string) {
+		if b.Len() > 0 {
+			b.WriteByte('+')
+		}
+		b.WriteString(s)
+	}
 	if m&ModShift != 0 {
-		parts = append(parts, "shift")
+		add("shift")
 	}
 	if m&ModCtrl != 0 {
-		parts = append(parts, "ctrl")
+		add("ctrl")
 	}
 	if m&ModAlt != 0 {
-		parts = append(parts, "alt")
+		add("alt")
 	}
 	if m&ModSuper != 0 {
-		parts = append(parts, "super")
+		add("super")
 	}
-	return strings.Join(parts, "+")
+	return b.String()
 }
 
 func parseAction(b *Binding, s string) error {

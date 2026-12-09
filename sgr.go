@@ -196,65 +196,76 @@ func clampChannel(v uint16) uint8 {
 // sgrString renders a style as an SGR sequence body ending in 'm'. It is used
 // to answer DECRQSS "m" queries.
 func sgrString(st Style) string {
-	parts := []string{"0"}
+	var b strings.Builder
+	b.Grow(16)
+	b.WriteByte('0')
+	add := func(s string) {
+		b.WriteByte(';')
+		b.WriteString(s)
+	}
 	if st.Attrs&AttrBold != 0 {
-		parts = append(parts, "1")
+		add("1")
 	}
 	if st.Attrs&AttrFaint != 0 {
-		parts = append(parts, "2")
+		add("2")
 	}
 	if st.Attrs&AttrItalic != 0 {
-		parts = append(parts, "3")
+		add("3")
 	}
 	switch st.Underline() {
 	case UnderlineSingle:
-		parts = append(parts, "4")
+		add("4")
 	case UnderlineDouble:
-		parts = append(parts, "4:2")
+		add("4:2")
 	case UnderlineCurly:
-		parts = append(parts, "4:3")
+		add("4:3")
 	case UnderlineDotted:
-		parts = append(parts, "4:4")
+		add("4:4")
 	case UnderlineDashed:
-		parts = append(parts, "4:5")
+		add("4:5")
 	}
 	if st.Attrs&AttrOverline != 0 {
-		parts = append(parts, "53")
+		add("53")
 	}
 	if st.Attrs&AttrBlink != 0 {
-		parts = append(parts, "5")
+		add("5")
 	}
 	if st.Attrs&AttrReverse != 0 {
-		parts = append(parts, "7")
+		add("7")
 	}
 	if st.Attrs&AttrConceal != 0 {
-		parts = append(parts, "8")
+		add("8")
 	}
 	if st.Attrs&AttrStrike != 0 {
-		parts = append(parts, "9")
+		add("9")
 	}
-	parts = append(parts, colorSGR(st.FG, 30, 90, 38)...)
-	parts = append(parts, colorSGR(st.BG, 40, 100, 48)...)
+	appendColorSGR(&b, st.FG, 30, 90, 38)
+	appendColorSGR(&b, st.BG, 40, 100, 48)
 	if !st.UnderlineColor.IsDefault() {
-		parts = append(parts, colorSGR(st.UnderlineColor, 0, 0, 58)...)
+		appendColorSGR(&b, st.UnderlineColor, 0, 0, 58)
 	}
-	return strings.Join(parts, ";") + "m"
+	b.WriteByte('m')
+	return b.String()
 }
 
-func colorSGR(c Color, base, bright, ext int) []string {
+func appendColorSGR(b *strings.Builder, c Color, base, bright, ext int) {
 	if c.IsDefault() {
-		return nil
+		return
 	}
+	b.WriteByte(';')
 	if c.IsPalette() {
 		idx := c.PaletteIndex()
 		if idx < 8 && base != 0 {
-			return []string{strconv.Itoa(base + int(idx))}
+			b.WriteString(strconv.Itoa(base + int(idx)))
+			return
 		}
 		if idx >= 8 && idx < 16 && bright != 0 {
-			return []string{strconv.Itoa(bright + int(idx) - 8)}
+			b.WriteString(strconv.Itoa(bright + int(idx) - 8))
+			return
 		}
-		return []string{fmt.Sprintf("%d:5:%d", ext, idx)}
+		fmt.Fprintf(b, "%d:5:%d", ext, idx)
+		return
 	}
-	r, g, b := c.RGB()
-	return []string{fmt.Sprintf("%d:2::%d:%d:%d", ext, r, g, b)}
+	r, g, bl := c.RGB()
+	fmt.Fprintf(b, "%d:2::%d:%d:%d", ext, r, g, bl)
 }
