@@ -61,6 +61,7 @@ type printOptions struct {
 //
 // Screen is not safe for concurrent use.
 type Screen struct {
+	gen                   uint64
 	styleAllocFail        func() bool
 	spare                 [][]Cell
 	lines                 []Row
@@ -104,6 +105,7 @@ func newScreen(cols, rows, maxScrollback int) *Screen {
 		rows = 1
 	}
 	s := &Screen{
+		gen:                newRowGen() << 32,
 		cols:               cols,
 		rows:               rows,
 		maxScrollback:      maxScrollback,
@@ -257,7 +259,12 @@ func (s *Screen) blankRow(style Style) Row {
 		cells = make([]Cell, s.cols)
 	}
 	fillCellStyle(cells, style)
-	return Row{Cells: cells, ID: newRowID(), Gen: newRowGen(), Blank: true}
+	return Row{Cells: cells, ID: newRowID(), Gen: s.nextGen(), Blank: true}
+}
+
+func (s *Screen) nextGen() uint64 {
+	s.gen++
+	return s.gen
 }
 
 // clearRow reuses r's storage for a blank row.
@@ -271,7 +278,7 @@ func (s *Screen) clearRow(r Row, style Style) Row {
 	r.Styled = false
 	r.Blank = true
 	r.ID = newRowID()
-	r.Gen = newRowGen()
+	r.Gen = s.nextGen()
 	return r
 }
 
@@ -1754,7 +1761,7 @@ func (s *Screen) resize(cols, rows int) {
 func (s *Screen) markDirty(y int) {
 	if y >= 0 && y < len(s.lines) {
 		s.lines[y].Dirty = true
-		s.lines[y].Gen = newRowGen()
+		s.lines[y].Gen = s.nextGen()
 	}
 }
 
