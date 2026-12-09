@@ -59,8 +59,8 @@ type Session struct {
 	once      sync.Once
 	stateMu   sync.Mutex
 	exitMu    sync.Mutex
-	subMu     sync.Mutex
-	mu        sync.Mutex
+	subMu     sync.RWMutex
+	mu        sync.RWMutex
 	closed    bool
 }
 
@@ -271,8 +271,8 @@ func (s *Session) Resize(cols, rows int) error {
 
 // Snapshot returns a frame captured under the session lock.
 func (s *Session) Snapshot() render.Frame {
-	s.mu.Lock()
-	defer s.mu.Unlock()
+	s.mu.RLock()
+	defer s.mu.RUnlock()
 	return render.Capture(s.term)
 }
 
@@ -398,8 +398,8 @@ func (s *Session) fireExit(e Exit) {
 }
 
 func (s *Session) hasSubscribers() bool {
-	s.subMu.Lock()
-	defer s.subMu.Unlock()
+	s.subMu.RLock()
+	defer s.subMu.RUnlock()
 	return len(s.subs) > 0
 }
 
@@ -433,12 +433,12 @@ func (s *Session) loop() {
 }
 
 func (s *Session) dispatch(f render.Frame) {
-	s.subMu.Lock()
+	s.subMu.RLock()
 	callbacks := make([]func(render.Frame), 0, len(s.subs))
 	for _, fn := range s.subs {
 		callbacks = append(callbacks, fn)
 	}
-	s.subMu.Unlock()
+	s.subMu.RUnlock()
 	for _, fn := range callbacks {
 		fn(f)
 	}

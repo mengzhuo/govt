@@ -36,6 +36,9 @@ All notable changes to this project are documented here.
   instead of `[]string` + `strings.Join`; `Mods.String` does the same.
 - Preallocate known-cap slice builders in reflow, selection, keybind and input
   paths; rune encoding uses `utf8.AppendRune` instead of a string copy.
+- `Session` uses RWMutex for terminal snapshots and subscriber reads;
+  write paths keep exclusive locks. PTY and small state mutexes stay Mutex
+  because their critical sections are pointer swaps.
 - The default 256-color palette is now a shared immutable singleton;
   palette mutation is copy-on-write and `PaletteRef`/`render.Frame.Palette`
   share the snapshot without a 1 KiB copy.
