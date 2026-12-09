@@ -43,8 +43,11 @@ func TestGhosttyLegacyAltDigitMacFalse(t *testing.T) {
 }
 
 func TestGhosttyKittyEntries(t *testing.T) {
-	if len(kittyCodes) == 0 {
-		t.Fatal("kitty entries empty")
+	if code, ok := kittyCode(KeyEscape); !ok || code != 27 {
+		t.Fatalf("escape code = %d, ok=%v", code, ok)
+	}
+	if _, ok := kittyCode(Key(0)); ok {
+		t.Fatal("unknown key has kitty code")
 	}
 }
 

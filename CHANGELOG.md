@@ -15,6 +15,9 @@ All notable changes to this project are documented here.
 
 ### Performance
 
+- Replaced fixed lookup maps in input encoding, DCS capabilities, charset
+  translation, keybinding legacy names and mode tags with switch helpers;
+  input no longer allocates inline maps per key event.
 - DEC private modes use a fixed `[decModeCount]bool` indexed by a generated
   switch instead of `map[int]bool`, removing the per-terminal map allocation.
 - ANSI modes (KAM/IRM/SRM/LNM) use switch-backed bool fields instead of a

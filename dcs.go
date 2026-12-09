@@ -82,18 +82,29 @@ func (t *Terminal) decrqss(request string) {
 	t.respond("\x1bP1$r" + reply + "\x1b\\")
 }
 
+func xtgettcapValue(name string) (string, bool) {
+	switch name {
+	case "TN":
+		return "govt", true
+	case "Co":
+		return "256", true
+	case "RGB":
+		return "8/8/8", true
+	case "Smulx":
+		return "1", true
+	case "Setulc":
+		return "1", true
+	case "Su":
+		return "1", true
+	case "Tc":
+		return "1", true
+	}
+	return "", false
+}
+
 func (t *Terminal) xtgettcap(payload string) {
 	if payload == "" {
 		return
-	}
-	caps := map[string]string{
-		"TN":     "govt",
-		"Co":     "256",
-		"RGB":    "8/8/8",
-		"Smulx":  "1",
-		"Setulc": "1",
-		"Su":     "1",
-		"Tc":     "1",
 	}
 	for _, nameHex := range strings.Split(payload, ";") {
 		nameHex = strings.ToUpper(nameHex)
@@ -103,7 +114,7 @@ func (t *Terminal) xtgettcap(payload string) {
 			continue
 		}
 		name := string(raw)
-		if val, ok := caps[name]; ok {
+		if val, ok := xtgettcapValue(name); ok {
 			t.respond("\x1bP1+r" + nameHex + "=" + strings.ToUpper(hex.EncodeToString([]byte(val))) + "\x1b\\")
 		} else {
 			t.respond("\x1bP0+r" + nameHex + "\x1b\\")

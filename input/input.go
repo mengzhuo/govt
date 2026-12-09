@@ -258,7 +258,7 @@ func (KeyEncoder) Encode(ev KeyEvent, modes ModeState) []byte {
 	}
 	switch ev.Key {
 	case KeyUp, KeyDown, KeyRight, KeyLeft:
-		final := map[Key]byte{KeyUp: 'A', KeyDown: 'B', KeyRight: 'C', KeyLeft: 'D'}[ev.Key]
+		final := arrowFinal(ev.Key)
 		if modes.ApplicationCursor && mod == 1 {
 			return []byte{0x1b, 'O', final}
 		}
@@ -300,12 +300,10 @@ func (KeyEncoder) Encode(ev KeyEvent, modes ModeState) []byte {
 			return []byte{0x1b, 'O', 'S'}
 		}
 		return csiKey('S', mod)
-	case KeyF5, KeyF6, KeyF7, KeyF8, KeyF9, KeyF10, KeyF11, KeyF12:
-		codes := map[Key]int{KeyF5: 15, KeyF6: 17, KeyF7: 18, KeyF8: 19, KeyF9: 20, KeyF10: 21, KeyF11: 23, KeyF12: 24}
-		return tildeKey(codes[ev.Key], mod)
-	case KeyF13, KeyF14, KeyF15, KeyF16, KeyF17, KeyF18, KeyF19, KeyF20, KeyF21, KeyF22, KeyF23, KeyF24, KeyF25:
-		codes := map[Key]int{KeyF13: 25, KeyF14: 26, KeyF15: 28, KeyF16: 29, KeyF17: 31, KeyF18: 32, KeyF19: 33, KeyF20: 34, KeyF21: 42, KeyF22: 43, KeyF23: 44, KeyF24: 45, KeyF25: 46}
-		return tildeKey(codes[ev.Key], mod)
+	case KeyF5, KeyF6, KeyF7, KeyF8, KeyF9, KeyF10, KeyF11, KeyF12,
+		KeyF13, KeyF14, KeyF15, KeyF16, KeyF17, KeyF18, KeyF19,
+		KeyF20, KeyF21, KeyF22, KeyF23, KeyF24, KeyF25:
+		return tildeKey(functionCode(ev.Key), mod)
 	case KeyBackspace:
 		b := byte(0x7f)
 		if modes.BackarrowKey {
@@ -358,56 +356,217 @@ func (KeyEncoder) Encode(ev KeyEvent, modes ModeState) []byte {
 	return nil
 }
 
-var kittyCodes = map[Key]int{
-	KeyEscape:      27,
-	KeyEnter:       13,
-	KeyTab:         9,
-	KeyBackspace:   127,
-	KeyInsert:      57348,
-	KeyDelete:      57349,
-	KeyLeft:        57350,
-	KeyRight:       57351,
-	KeyUp:          57352,
-	KeyDown:        57353,
-	KeyPageUp:      57354,
-	KeyPageDown:    57355,
-	KeyHome:        57356,
-	KeyEnd:         57357,
-	KeyCapsLock:    57358,
-	KeyNumpad1:     57400,
-	KeyShiftLeft:   57441,
-	KeyControlLeft: 57442,
-	KeyAltLeft:     57443,
-	KeySuperLeft:   57444,
-	KeyScrollLock:  57359,
-	KeyNumLock:     57360,
-	KeyPrintScreen: 57361,
-	KeyPause:       57362,
-	KeyMenu:        57363,
-	KeyF1:          57364,
-	KeyF2:          57365,
-	KeyF3:          57366,
-	KeyF4:          57367,
-	KeyF5:          57368,
-	KeyF6:          57369,
-	KeyF7:          57370,
-	KeyF8:          57371,
-	KeyF9:          57372,
-	KeyF10:         57373,
-	KeyF11:         57374,
-	KeyF12:         57375,
-	KeyF13:         57376,
-	KeyF14:         57377,
-	KeyF15:         57378,
-	KeyF16:         57379,
-	KeyF17:         57380,
-	KeyF18:         57381,
-	KeyF19:         57382,
-	KeyF20:         57383,
-	KeyF21:         57384,
-	KeyF22:         57385,
-	KeyF23:         57386,
-	KeyF24:         57387,
+func arrowFinal(k Key) byte {
+	switch k {
+	case KeyUp:
+		return 'A'
+	case KeyDown:
+		return 'B'
+	case KeyRight:
+		return 'C'
+	default:
+		return 'D'
+	}
+}
+
+func cursorFinal(k Key) (byte, bool) {
+	switch k {
+	case KeyUp:
+		return 'A', true
+	case KeyDown:
+		return 'B', true
+	case KeyRight:
+		return 'C', true
+	case KeyLeft:
+		return 'D', true
+	case KeyHome:
+		return 'H', true
+	case KeyEnd:
+		return 'F', true
+	}
+	return 0, false
+}
+
+func functionSequence(k Key) (string, bool) {
+	switch k {
+	case KeyF1:
+		return "\x1b[P", true
+	case KeyF2:
+		return "\x1b[Q", true
+	case KeyF3:
+		return "\x1b[R", true
+	case KeyF4:
+		return "\x1b[S", true
+	case KeyF5:
+		return "\x1b[15~", true
+	case KeyF6:
+		return "\x1b[17~", true
+	case KeyF7:
+		return "\x1b[18~", true
+	case KeyF8:
+		return "\x1b[19~", true
+	case KeyF9:
+		return "\x1b[20~", true
+	case KeyF10:
+		return "\x1b[21~", true
+	case KeyF11:
+		return "\x1b[23~", true
+	case KeyF12:
+		return "\x1b[24~", true
+	}
+	return "", false
+}
+
+func functionCode(k Key) int {
+	switch k {
+	case KeyF5:
+		return 15
+	case KeyF6:
+		return 17
+	case KeyF7:
+		return 18
+	case KeyF8:
+		return 19
+	case KeyF9:
+		return 20
+	case KeyF10:
+		return 21
+	case KeyF11:
+		return 23
+	case KeyF12:
+		return 24
+	case KeyF13:
+		return 25
+	case KeyF14:
+		return 26
+	case KeyF15:
+		return 28
+	case KeyF16:
+		return 29
+	case KeyF17:
+		return 31
+	case KeyF18:
+		return 32
+	case KeyF19:
+		return 33
+	case KeyF20:
+		return 34
+	case KeyF21:
+		return 42
+	case KeyF22:
+		return 43
+	case KeyF23:
+		return 44
+	case KeyF24:
+		return 45
+	case KeyF25:
+		return 46
+	}
+	return 0
+}
+
+func kittyCode(k Key) (int, bool) {
+	switch k {
+	case KeyEscape:
+		return 27, true
+	case KeyEnter:
+		return 13, true
+	case KeyTab:
+		return 9, true
+	case KeyBackspace:
+		return 127, true
+	case KeyInsert:
+		return 57348, true
+	case KeyDelete:
+		return 57349, true
+	case KeyLeft:
+		return 57350, true
+	case KeyRight:
+		return 57351, true
+	case KeyUp:
+		return 57352, true
+	case KeyDown:
+		return 57353, true
+	case KeyPageUp:
+		return 57354, true
+	case KeyPageDown:
+		return 57355, true
+	case KeyHome:
+		return 57356, true
+	case KeyEnd:
+		return 57357, true
+	case KeyCapsLock:
+		return 57358, true
+	case KeyScrollLock:
+		return 57359, true
+	case KeyNumLock:
+		return 57360, true
+	case KeyPrintScreen:
+		return 57361, true
+	case KeyPause:
+		return 57362, true
+	case KeyMenu:
+		return 57363, true
+	case KeyF1:
+		return 57364, true
+	case KeyF2:
+		return 57365, true
+	case KeyF3:
+		return 57366, true
+	case KeyF4:
+		return 57367, true
+	case KeyF5:
+		return 57368, true
+	case KeyF6:
+		return 57369, true
+	case KeyF7:
+		return 57370, true
+	case KeyF8:
+		return 57371, true
+	case KeyF9:
+		return 57372, true
+	case KeyF10:
+		return 57373, true
+	case KeyF11:
+		return 57374, true
+	case KeyF12:
+		return 57375, true
+	case KeyF13:
+		return 57376, true
+	case KeyF14:
+		return 57377, true
+	case KeyF15:
+		return 57378, true
+	case KeyF16:
+		return 57379, true
+	case KeyF17:
+		return 57380, true
+	case KeyF18:
+		return 57381, true
+	case KeyF19:
+		return 57382, true
+	case KeyF20:
+		return 57383, true
+	case KeyF21:
+		return 57384, true
+	case KeyF22:
+		return 57385, true
+	case KeyF23:
+		return 57386, true
+	case KeyF24:
+		return 57387, true
+	case KeyNumpad1:
+		return 57400, true
+	case KeyShiftLeft:
+		return 57441, true
+	case KeyControlLeft:
+		return 57442, true
+	case KeyAltLeft:
+		return 57443, true
+	case KeySuperLeft:
+		return 57444, true
+	}
+	return 0, false
 }
 
 func printableText(s string) bool {
@@ -459,12 +618,10 @@ func kittySpecial(ev KeyEvent, flags KittyFlags) []byte {
 		}
 	}
 	if ev.Mods == 0 && ev.Action == KeyPress && flags&KittyReportAll == 0 {
-		fn := map[Key]string{KeyF1: "\x1b[P", KeyF2: "\x1b[Q", KeyF3: "\x1b[R", KeyF4: "\x1b[S", KeyF5: "\x1b[15~", KeyF6: "\x1b[17~", KeyF7: "\x1b[18~", KeyF8: "\x1b[19~", KeyF9: "\x1b[20~", KeyF10: "\x1b[21~", KeyF11: "\x1b[23~", KeyF12: "\x1b[24~"}
-		if s, ok := fn[ev.Key]; ok {
+		if s, ok := functionSequence(ev.Key); ok {
 			return []byte(s)
 		}
-		finals := map[Key]byte{KeyUp: 'A', KeyDown: 'B', KeyRight: 'C', KeyLeft: 'D', KeyHome: 'H', KeyEnd: 'F'}
-		if f, ok := finals[ev.Key]; ok {
+		if f, ok := cursorFinal(ev.Key); ok {
 			return []byte{'\x1b', '[', f}
 		}
 	}
@@ -491,7 +648,7 @@ func kittySpecial(ev KeyEvent, flags KittyFlags) []byte {
 			return []byte("\t")
 		}
 	}
-	code, ok := kittyCodes[ev.Key]
+	code, ok := kittyCode(ev.Key)
 	if !ok {
 		return nil
 	}

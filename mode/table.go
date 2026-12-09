@@ -109,14 +109,6 @@ var entries = []entry{
 	{"kitty_paste_events", 5522, false, false, true},
 }
 
-var byTag = func() map[Tag]Mode {
-	m := make(map[Tag]Mode, len(entries))
-	for _, e := range entries {
-		m[Tag{Value: e.value, ANSI: e.ansi}] = modeFor(e.value, e.ansi)
-	}
-	return m
-}()
-
 func modeFor(value uint16, ansi bool) Mode {
 	m := Mode(value)
 	if ansi {
@@ -125,13 +117,104 @@ func modeFor(value uint16, ansi bool) Mode {
 	return m
 }
 
+func modeFromTag(value uint16, ansi bool) (Mode, bool) {
+	switch {
+	case value == 2 && ansi == true:
+		return modeFor(2, true), true
+	case value == 4 && ansi == true:
+		return modeFor(4, true), true
+	case value == 12 && ansi == true:
+		return modeFor(12, true), true
+	case value == 20 && ansi == true:
+		return modeFor(20, true), true
+	case value == 1 && ansi == false:
+		return modeFor(1, false), true
+	case value == 3 && ansi == false:
+		return modeFor(3, false), true
+	case value == 4 && ansi == false:
+		return modeFor(4, false), true
+	case value == 5 && ansi == false:
+		return modeFor(5, false), true
+	case value == 6 && ansi == false:
+		return modeFor(6, false), true
+	case value == 7 && ansi == false:
+		return modeFor(7, false), true
+	case value == 8 && ansi == false:
+		return modeFor(8, false), true
+	case value == 9 && ansi == false:
+		return modeFor(9, false), true
+	case value == 12 && ansi == false:
+		return modeFor(12, false), true
+	case value == 25 && ansi == false:
+		return modeFor(25, false), true
+	case value == 40 && ansi == false:
+		return modeFor(40, false), true
+	case value == 45 && ansi == false:
+		return modeFor(45, false), true
+	case value == 47 && ansi == false:
+		return modeFor(47, false), true
+	case value == 66 && ansi == false:
+		return modeFor(66, false), true
+	case value == 67 && ansi == false:
+		return modeFor(67, false), true
+	case value == 69 && ansi == false:
+		return modeFor(69, false), true
+	case value == 1000 && ansi == false:
+		return modeFor(1000, false), true
+	case value == 1002 && ansi == false:
+		return modeFor(1002, false), true
+	case value == 1003 && ansi == false:
+		return modeFor(1003, false), true
+	case value == 1004 && ansi == false:
+		return modeFor(1004, false), true
+	case value == 1005 && ansi == false:
+		return modeFor(1005, false), true
+	case value == 1006 && ansi == false:
+		return modeFor(1006, false), true
+	case value == 1007 && ansi == false:
+		return modeFor(1007, false), true
+	case value == 1015 && ansi == false:
+		return modeFor(1015, false), true
+	case value == 1016 && ansi == false:
+		return modeFor(1016, false), true
+	case value == 1035 && ansi == false:
+		return modeFor(1035, false), true
+	case value == 1036 && ansi == false:
+		return modeFor(1036, false), true
+	case value == 1039 && ansi == false:
+		return modeFor(1039, false), true
+	case value == 1045 && ansi == false:
+		return modeFor(1045, false), true
+	case value == 1047 && ansi == false:
+		return modeFor(1047, false), true
+	case value == 1048 && ansi == false:
+		return modeFor(1048, false), true
+	case value == 1049 && ansi == false:
+		return modeFor(1049, false), true
+	case value == 2004 && ansi == false:
+		return modeFor(2004, false), true
+	case value == 2026 && ansi == false:
+		return modeFor(2026, false), true
+	case value == 2027 && ansi == false:
+		return modeFor(2027, false), true
+	case value == 2031 && ansi == false:
+		return modeFor(2031, false), true
+	case value == 2033 && ansi == false:
+		return modeFor(2033, false), true
+	case value == 2048 && ansi == false:
+		return modeFor(2048, false), true
+	case value == 5522 && ansi == false:
+		return modeFor(5522, false), true
+	}
+	return 0, false
+}
+
 // ModeFromInt returns the supported mode for a numeric value and namespace.
 func ModeFromInt(value uint16, ansi bool) (Mode, bool) {
 	if value > uint16(modeMask) {
 		return 0, false
 	}
-	m, ok := byTag[Tag{Value: value, ANSI: ansi}]
-	return m, ok
+	return modeFromTag(value, ansi)
 }
 
 // DefaultConfigurable reports whether an embedder may safely use mode as a
