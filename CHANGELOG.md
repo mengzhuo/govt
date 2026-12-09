@@ -36,6 +36,9 @@ All notable changes to this project are documented here.
   instead of `[]string` + `strings.Join`; `Mods.String` does the same.
 - Preallocate known-cap slice builders in reflow, selection, keybind and input
   paths; rune encoding uses `utf8.AppendRune` instead of a string copy.
+- Added `Row.Gen` generation stamps. `render.Row` carries them and
+  `sameRow` fast-paths equal generations; row mutations via `markDirty` and
+  reflow/blank constructors refresh the stamp.
 - `rowRing` index wrap uses conditional add/sub instead of `%`, and
   `rowBlank` checks 64-bit words (masking Cell padding) instead of seven field
   comparisons per cell.

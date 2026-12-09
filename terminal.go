@@ -1007,6 +1007,7 @@ func (t *Terminal) decAlign() {
 			s.lines[y].Cells[x] = Cell{Rune: 'E', Style: s.pen}
 		}
 		s.lines[y].Wrapped = false
+		s.markDirty(y)
 	}
 	s.setCursor(0, 0)
 }

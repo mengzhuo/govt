@@ -12,6 +12,7 @@ import (
 type Row struct {
 	Cells   []govt.Cell
 	ID      uint64
+	Gen     uint64
 	Wrapped bool
 }
 
@@ -102,7 +103,7 @@ func Capture(t govt.SnapshotSource) Frame {
 	}
 	for y := 0; y < rows; y++ {
 		rv := t.HistoryRow(top + y)
-		f.Rows[y] = Row{ID: rv.ID, Wrapped: rv.Wrapped, Cells: rv.Cells}
+		f.Rows[y] = Row{ID: rv.ID, Gen: rv.Gen, Wrapped: rv.Wrapped, Cells: rv.Cells}
 		f.Dirty[y] = true
 	}
 	return f
@@ -175,6 +176,9 @@ func sameTheme(a, b Frame) bool {
 func sameRow(a, b Row) bool {
 	if a.ID != b.ID || a.Wrapped != b.Wrapped || len(a.Cells) != len(b.Cells) {
 		return false
+	}
+	if a.Gen != 0 && a.Gen == b.Gen {
+		return true
 	}
 	for i := range a.Cells {
 		x, y := a.Cells[i], b.Cells[i]

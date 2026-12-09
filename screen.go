@@ -14,6 +14,8 @@ type Row struct {
 	// ID identifies the logical line this row belongs to. It survives
 	// scrolling and reflow; wrapped physical rows share the same ID.
 	ID uint64
+	// Gen changes whenever the row content changes.
+	Gen uint64
 	// Wrapped is true when this row continues on the next row because the
 	// text was wrapped by the terminal.
 	Wrapped bool
@@ -255,7 +257,7 @@ func (s *Screen) blankRow(style Style) Row {
 		cells = make([]Cell, s.cols)
 	}
 	fillCellStyle(cells, style)
-	return Row{Cells: cells, ID: newRowID(), Blank: true}
+	return Row{Cells: cells, ID: newRowID(), Gen: newRowGen(), Blank: true}
 }
 
 // clearRow reuses r's storage for a blank row.
@@ -269,6 +271,7 @@ func (s *Screen) clearRow(r Row, style Style) Row {
 	r.Styled = false
 	r.Blank = true
 	r.ID = newRowID()
+	r.Gen = newRowGen()
 	return r
 }
 
@@ -1751,6 +1754,7 @@ func (s *Screen) resize(cols, rows int) {
 func (s *Screen) markDirty(y int) {
 	if y >= 0 && y < len(s.lines) {
 		s.lines[y].Dirty = true
+		s.lines[y].Gen = newRowGen()
 	}
 }
 
@@ -1841,11 +1845,11 @@ func resizeRow(r Row, cols int) Row {
 	if n == cols && n > 0 && cells[n-1].Wide {
 		cells[n-1] = Cell{Style: cells[n-1].Style}
 	}
-	return Row{Cells: cells, Wrapped: r.Wrapped, ID: r.ID, Blank: rowBlank(Row{Cells: cells}), HasWide: r.HasWide}
+	return Row{Cells: cells, Wrapped: r.Wrapped, ID: r.ID, Gen: newRowGen(), Blank: rowBlank(Row{Cells: cells}), HasWide: r.HasWide}
 }
 
 func blankRowOf(cols int, style Style) Row {
 	cells := make([]Cell, cols)
 	fillCellStyle(cells, style)
-	return Row{Cells: cells, ID: newRowID(), Blank: true}
+	return Row{Cells: cells, ID: newRowID(), Gen: newRowGen(), Blank: true}
 }

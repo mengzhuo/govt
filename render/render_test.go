@@ -70,16 +70,19 @@ func TestDiffAndRowBranches(t *testing.T) {
 	}
 	f2 = cloneFrame(f)
 	f2.Rows[0].Cells[0].Style.Attrs |= govt.AttrBold
+	f2.Rows[0].Gen++
 	if got := Diff(&prev, f2); !got.Dirty[0] {
 		t.Fatalf("style diff = %v", got.Dirty)
 	}
 	f2 = cloneFrame(f)
 	f2.Rows[0].Cells[0].Combining = govt.NewGrapheme(0x301)
+	f2.Rows[0].Gen++
 	if got := Diff(&prev, f2); !got.Dirty[0] {
 		t.Fatalf("combining diff = %v", got.Dirty)
 	}
 	f2 = cloneFrame(f)
 	f2.Rows[0].Cells[0].Link = 2
+	f2.Rows[0].Gen++
 	if got := Diff(&prev, f2); !got.Dirty[0] {
 		t.Fatalf("link diff = %v", got.Dirty)
 	}

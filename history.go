@@ -3,13 +3,16 @@ package govt
 import "sync/atomic"
 
 var rowIDCounter atomic.Uint64
+var rowGenCounter atomic.Uint64
 
-func newRowID() uint64 { return rowIDCounter.Add(1) }
+func newRowID() uint64  { return rowIDCounter.Add(1) }
+func newRowGen() uint64 { return rowGenCounter.Add(1) }
 
 // RowView is an immutable copy of one history row.
 type RowView struct {
 	Cells   []Cell
 	ID      uint64
+	Gen     uint64
 	Wrapped bool
 	Styled  bool
 	Prompt  SemanticPromptKind
@@ -80,7 +83,7 @@ func (s *Screen) HistoryRow(row int) RowView {
 	for i := range cells {
 		cells[i].Combining = cells[i].Combining.Clone()
 	}
-	return RowView{Cells: cells, Wrapped: r.Wrapped, ID: r.ID, Styled: r.Styled, Prompt: r.Prompt}
+	return RowView{Cells: cells, Wrapped: r.Wrapped, ID: r.ID, Gen: r.Gen, Styled: r.Styled, Prompt: r.Prompt}
 }
 
 // RowID returns the logical-line ID for a history row.
