@@ -212,7 +212,7 @@ func cellCSS(term *govt.Terminal, st govt.Style) string {
 	if st.Attrs&govt.AttrItalic != 0 {
 		b.WriteString(";font-style:italic")
 	}
-	var deco []string
+	deco := make([]string, 0, 3)
 	if st.Underline() != govt.UnderlineNone {
 		deco = append(deco, "underline")
 	}

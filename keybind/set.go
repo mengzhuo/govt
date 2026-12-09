@@ -213,7 +213,7 @@ func (s *Set) ParseAndPut(str string) error {
 		return err
 	}
 	cur := s
-	var leaderPath []Trigger
+	leaderPath := make([]Trigger, 0, 8)
 	for {
 		e, err := p.Next()
 		if err != nil {

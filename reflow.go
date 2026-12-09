@@ -69,7 +69,7 @@ func (s *Screen) resizeReflow(cols, rows int) {
 	cursorAbs := s.scrollback.Len() + s.cursor.Y
 	topAbs := s.scrollback.Len()
 
-	var lines []reflowLine
+	lines := make([]reflowLine, 0, len(all))
 	cur := newReflowLine()
 	for i, r := range all {
 		if cur.id == 0 {

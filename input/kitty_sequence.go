@@ -90,7 +90,7 @@ func (s KittySequence) encodeFull() []byte {
 		params += fmt.Sprintf(";%d", mods)
 		emit = true
 	}
-	var cps []string
+	cps := make([]string, 0, len(s.Text))
 	for _, r := range s.Text {
 		if r < 0x20 || r == 0x7f {
 			continue

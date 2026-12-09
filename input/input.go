@@ -531,7 +531,7 @@ func kittySequence(code int, ev KeyEvent, flags KittyFlags) []byte {
 		if text == "" && ev.Rune != 0 {
 			text = string(effectiveRune(ev))
 		}
-		var cps []string
+		cps := make([]string, 0, len(text))
 		for _, r := range text {
 			if r < 0x20 || r == 0x7f {
 				continue
@@ -660,11 +660,11 @@ func encodeRune(r rune, mods Modifiers) []byte {
 			r &= 0x1f
 		}
 	}
-	var out []byte
+	out := make([]byte, 0, 1+utf8.UTFMax)
 	if mods&ModAlt != 0 {
 		out = append(out, 0x1b)
 	}
-	return append(out, string(r)...)
+	return utf8.AppendRune(out, r)
 }
 
 func xtermModifier(m Modifiers) int {

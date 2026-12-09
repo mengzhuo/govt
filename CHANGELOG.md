@@ -15,6 +15,8 @@ All notable changes to this project are documented here.
 
 ### Performance
 
+- Preallocate known-cap slice builders in reflow, selection, keybind and input
+  paths; rune encoding uses `utf8.AppendRune` instead of a string copy.
 - `rowRing.SetRows` clears only the old live rows instead of the full configured
   capacity, and reflow reuses the active-row slice.
 - `SetScrollbackMaxRows` skips the byte-cache rebuild when no byte budget is

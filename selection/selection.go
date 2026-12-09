@@ -542,7 +542,11 @@ func SelectWordWithBoundary(term govt.HistoryReader, p Point, boundary []rune) *
 	for endRow+1 < term.HistoryLen() && rowWrapped(term, endRow) {
 		endRow++
 	}
-	var tokens []wordToken
+	capHint := (endRow - startRow + 1) * s.colsFor(term)
+	if capHint < 0 {
+		capHint = 0
+	}
+	tokens := make([]wordToken, 0, capHint)
 	for row := startRow; row <= endRow; row++ {
 		r := term.HistoryRow(row)
 		for col := 0; col < len(r.Cells); col++ {
@@ -805,7 +809,7 @@ func (s *Selection) TextTrim(term govt.HistoryReader, trim bool) string {
 		text string
 		wrap bool
 	}
-	var lines []textLine
+	lines := make([]textLine, 0, endRow-r.Start.Row+1)
 	for row := r.Start.Row; row <= endRow; row++ {
 		rv := term.HistoryRow(row)
 		start, end := 0, len(rv.Cells)-1
@@ -871,7 +875,7 @@ func (s *Selection) TextTrim(term govt.HistoryReader, trim bool) string {
 }
 
 func (s *Selection) rectangleText(term govt.HistoryReader, trim bool, r Range) string {
-	var lines []string
+	lines := make([]string, 0, r.End.Row-r.Start.Row+1)
 	for row := r.Start.Row; row <= r.End.Row; row++ {
 		if row < 0 || row >= term.HistoryLen() {
 			lines = append(lines, "")

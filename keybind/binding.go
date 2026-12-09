@@ -219,7 +219,7 @@ prefixesDone:
 }
 
 func (m Mods) String() string {
-	var parts []string
+	parts := make([]string, 0, 4)
 	if m&ModShift != 0 {
 		parts = append(parts, "shift")
 	}
