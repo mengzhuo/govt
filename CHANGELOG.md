@@ -4,6 +4,14 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+### Tooling
+
+- CI now runs `gocyclo -over 25` on production files via `scripts/cyclo.sh`.
+  Existing high-complexity functions are baselined in
+  `scripts/cyclo-allow.txt`; remove entries when refactoring.
+- Split SGR attribute/color handling so `Terminal.sgr` and `sgrAttr` stay at or
+  below the complexity gate.
+
 ### Changed (breaking)
 
 - Removed local `maxInt`/`minInt` helpers in favor of Go's built-in

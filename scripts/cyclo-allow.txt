@@ -1,0 +1,23 @@
+# Baseline debt: functions above complexity 25 when the gate was introduced.
+# Remove entries as they are refactored; new functions must stay <= 25.
+(KeyEncoder).Encode
+(*Terminal).CSI
+(*Parser).transition
+modeFromTag
+(*Terminal).PromptClickMove
+(*Selection).TextTrim
+kittyCode
+(*Screen).print
+(*Screen).resizeReflow
+parseAction
+ParseSingle
+decModeIndex
+(*Terminal).OSC
+decSpecial
+SelectWordWithBoundary
+(*Screen).resize
+(*Terminal).ESC
+kittySpecial
+rewrapLogicalLine
+(MouseEncoder).EncodeWith
+shiftRune

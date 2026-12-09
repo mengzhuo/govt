@@ -35,6 +35,10 @@ jobs:
           fi
       - name: go vet
         run: go vet ./...
+      - name: Cyclomatic complexity
+        run: |
+          GOBIN="$RUNNER_TEMP/bin" go install github.com/fzipp/gocyclo/cmd/gocyclo@v0.6.0
+          PATH="$RUNNER_TEMP/bin:$PATH" scripts/cyclo.sh
 
   test:
     name: Test ${{ matrix.os }}

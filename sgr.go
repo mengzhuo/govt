@@ -28,93 +28,115 @@ func (t *Terminal) sgr(p *CSIParams) {
 			i = colonEnd(p, i)
 			continue
 		}
-		switch {
-		case v == 0:
-			*st = Style{}
-		case v == 1:
-			st.Attrs |= AttrBold
-		case v == 2:
-			st.Attrs |= AttrFaint
-		case v == 3:
-			st.Attrs |= AttrItalic
-		case v == 4:
-			if colon {
-				if i+1 >= p.N || p.ColonAfter(i+1) {
-					i = colonEnd(p, i)
-					continue
-				}
-				u := UnderlineStyle(p.V[i+1])
-				if u > UnderlineDashed {
-					u = UnderlineSingle
-				}
-				st.SetUnderline(u)
-				i++
-			} else {
-				st.SetUnderline(UnderlineSingle)
-			}
-		case v == 5:
-			st.Attrs |= AttrBlink
-		case v == 6:
-			st.Attrs |= AttrBlink
-		case v == 7:
-			st.Attrs |= AttrReverse
-		case v == 8:
-			st.Attrs |= AttrConceal
-		case v == 9:
-			st.Attrs |= AttrStrike
-		case v >= 10 && v <= 19:
-			// font selection: ignored
-		case v == 21:
-			st.SetUnderline(UnderlineDouble)
-		case v == 22:
-			st.Attrs &^= AttrBold | AttrFaint
-		case v == 23:
-			st.Attrs &^= AttrItalic
-		case v == 24:
-			st.ResetUnderline()
-		case v == 25:
-			st.Attrs &^= AttrBlink | AttrRapidBlink
-		case v == 27:
-			st.Attrs &^= AttrReverse
-		case v == 28:
-			st.Attrs &^= AttrConceal
-		case v == 29:
-			st.Attrs &^= AttrStrike
-		case v >= 30 && v <= 37:
-			st.FG = PaletteColor(uint8(v - 30))
-		case v == 38, v == 48, v == 58:
-			c, next, ok := parseExtendedColor(p, i)
-			if !ok {
-				i = next - 1
-				continue
-			}
-			switch v {
-			case 38:
-				st.FG = c
-			case 48:
-				st.BG = c
-			case 58:
-				st.UnderlineColor = c
-			}
-			i = next - 1
-		case v == 39:
-			st.FG = ColorDefault
-		case v >= 40 && v <= 47:
-			st.BG = PaletteColor(uint8(v - 40))
-		case v == 49:
-			st.BG = ColorDefault
-		case v == 53:
-			st.Attrs |= AttrOverline
-		case v == 55:
-			st.Attrs &^= AttrOverline
-		case v == 59:
-			st.UnderlineColor = ColorDefault
-		case v >= 90 && v <= 97:
-			st.FG = PaletteColor(uint8(v - 90 + 8))
-		case v >= 100 && v <= 107:
-			st.BG = PaletteColor(uint8(v - 100 + 8))
+		if sgrAttr(st, p, &i, v, colon) {
+			continue
 		}
+		sgrColor(st, p, &i, v)
 	}
+}
+
+// sgrAttr applies attribute-only SGR parameters.
+func sgrAttr(st *Style, p *CSIParams, i *int, v int, colon bool) bool {
+	switch {
+	case v == 0:
+		*st = Style{}
+	case v == 1:
+		st.Attrs |= AttrBold
+	case v == 2:
+		st.Attrs |= AttrFaint
+	case v == 3:
+		st.Attrs |= AttrItalic
+	case v == 4:
+		sgrUnderline(st, p, i, colon)
+	case v == 5, v == 6:
+		st.Attrs |= AttrBlink
+	case v == 7:
+		st.Attrs |= AttrReverse
+	case v == 8:
+		st.Attrs |= AttrConceal
+	case v == 9:
+		st.Attrs |= AttrStrike
+	case v >= 10 && v <= 19:
+		// font selection: ignored
+	case v == 21:
+		st.SetUnderline(UnderlineDouble)
+	case v == 22:
+		st.Attrs &^= AttrBold | AttrFaint
+	case v == 23:
+		st.Attrs &^= AttrItalic
+	case v == 24:
+		st.ResetUnderline()
+	case v == 25:
+		st.Attrs &^= AttrBlink | AttrRapidBlink
+	case v == 27:
+		st.Attrs &^= AttrReverse
+	case v == 28:
+		st.Attrs &^= AttrConceal
+	case v == 29:
+		st.Attrs &^= AttrStrike
+	case v == 39:
+		st.FG = ColorDefault
+	case v == 49:
+		st.BG = ColorDefault
+	case v == 53:
+		st.Attrs |= AttrOverline
+	case v == 55:
+		st.Attrs &^= AttrOverline
+	case v == 59:
+		st.UnderlineColor = ColorDefault
+	default:
+		return false
+	}
+	return true
+}
+
+func sgrUnderline(st *Style, p *CSIParams, i *int, colon bool) {
+	if !colon {
+		st.SetUnderline(UnderlineSingle)
+		return
+	}
+	if *i+1 >= p.N || p.ColonAfter(*i+1) {
+		*i = colonEnd(p, *i)
+		return
+	}
+	u := UnderlineStyle(p.V[*i+1])
+	if u > UnderlineDashed {
+		u = UnderlineSingle
+	}
+	st.SetUnderline(u)
+	*i++
+}
+
+// sgrColor applies color SGR parameters, including extended colors.
+func sgrColor(st *Style, p *CSIParams, i *int, v int) bool {
+	switch {
+	case v >= 30 && v <= 37:
+		st.FG = PaletteColor(uint8(v - 30))
+	case v == 38, v == 48, v == 58:
+		c, next, ok := parseExtendedColor(p, *i)
+		if !ok {
+			*i = next - 1
+			return true
+		}
+		switch v {
+		case 38:
+			st.FG = c
+		case 48:
+			st.BG = c
+		case 58:
+			st.UnderlineColor = c
+		}
+		*i = next - 1
+	case v >= 40 && v <= 47:
+		st.BG = PaletteColor(uint8(v - 40))
+	case v >= 90 && v <= 97:
+		st.FG = PaletteColor(uint8(v - 90 + 8))
+	case v >= 100 && v <= 107:
+		st.BG = PaletteColor(uint8(v - 100 + 8))
+	default:
+		return false
+	}
+	return true
 }
 
 // colonEnd returns the last parameter connected to i by colon separators.
