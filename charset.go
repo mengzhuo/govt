@@ -27,74 +27,18 @@ func DesignateCharset(final byte) (Charset, bool) {
 	}
 }
 
+var decSpecialTable = [...]rune{
+	' ', '◆', '▒', '␉', '␌', '␍', '␊', '°',
+	'±', '␤', '␋', '┘', '┐', '┌', '└', '┼',
+	'⎺', '⎻', '⎼', '⎽', '├', '┤', '┴', '┬',
+	'│', '≤', '≥', 'π', '≠', '£', '·', '▒',
+}
+
 func decSpecial(r rune) (rune, bool) {
-	switch r {
-	case 0x5f:
-		return ' ', true
-	case 0x60:
-		return '◆', true
-	case 0x61:
-		return '▒', true
-	case 0x62:
-		return '␉', true
-	case 0x63:
-		return '␌', true
-	case 0x64:
-		return '␍', true
-	case 0x65:
-		return '␊', true
-	case 0x66:
-		return '°', true
-	case 0x67:
-		return '±', true
-	case 0x68:
-		return '␤', true
-	case 0x69:
-		return '␋', true
-	case 0x6a:
-		return '┘', true
-	case 0x6b:
-		return '┐', true
-	case 0x6c:
-		return '┌', true
-	case 0x6d:
-		return '└', true
-	case 0x6e:
-		return '┼', true
-	case 0x6f:
-		return '⎺', true
-	case 0x70:
-		return '⎻', true
-	case 0x71:
-		return '⎼', true
-	case 0x72:
-		return '⎽', true
-	case 0x73:
-		return '├', true
-	case 0x74:
-		return '┤', true
-	case 0x75:
-		return '┴', true
-	case 0x76:
-		return '┬', true
-	case 0x77:
-		return '│', true
-	case 0x78:
-		return '≤', true
-	case 0x79:
-		return '≥', true
-	case 0x7a:
-		return 'π', true
-	case 0x7b:
-		return '≠', true
-	case 0x7c:
-		return '£', true
-	case 0x7d:
-		return '·', true
-	case 0x7e:
-		return '▒', true
+	if r < 0x5f || r > 0x7e {
+		return 0, false
 	}
-	return 0, false
+	return decSpecialTable[r-0x5f], true
 }
 
 // Map translates rune r through the charset. Only ASCII is translated.

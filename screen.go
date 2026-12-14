@@ -470,82 +470,21 @@ func (s *Screen) print(r rune, opt printOptions) {
 	if r < 0x20 || (r >= 0x7f && r < 0xa0) {
 		return
 	}
-	if s.ss != 0 {
-		r = s.charsets[s.ss].Map(r)
-		s.ss = 0
-	} else if r < 0x80 {
-		r = s.charsets[s.gl].Map(r)
-	}
-
+	r = s.mapPrintCharset(r)
 	// Grapheme clustering: ZWJ joins the next rune into the current cell,
 	// regional indicators pair into flags, and emoji modifiers extend the
 	// preceding emoji.
-	if s.extendNext && opt.grapheme {
-		if r == 0x200d {
-			s.combine(r)
-			return
-		}
-		if r >= 0x20 {
-			if c := s.lastCellPtr(); c != nil {
-				c.AppendCombining(r)
-				if !c.Wide && isDevanagariConsonant(r) && hasViramaZWJ(c) {
-					s.widenLastBare()
-				}
-				s.extendNext = false
-				s.lastRI = false
-				return
-			}
-		}
-		s.extendNext = false
-	}
-	if isEmojiModifier(r) {
-		if c := s.lastCellPtr(); c != nil && isEmojiModifierBase(c.Rune) {
-			if !opt.autowrap && s.cursor.X == s.cols-1 {
-				s.cursor.PendingWrap = true
-				s.lastRI = false
-				return
-			}
-			if !c.Wide {
-				if s.widenLastWith(r) {
-					s.lastRI = false
-					return
-				}
-				s.lastRI = false
-				return
-			}
-			c.AppendCombining(r)
-			s.lastRI = false
-			return
-		}
-	}
-	if isRegionalIndicator(r) {
-		if s.lastRI {
-			if c := s.lastCellPtr(); c != nil {
-				c.AppendCombining(r)
-				s.lastRI = false
-				return
-			}
-		}
-		s.lastRI = true
-	} else {
-		s.lastRI = false
-	}
-
-	w := runeWidth(r)
-	if r == 0xFE0E && opt.grapheme {
-		if s.narrowLast() {
-			return
-		}
+	if s.printExtendNext(r, opt) {
 		return
 	}
-	if r == 0xFE0F && opt.grapheme {
-		if !opt.autowrap && s.cursor.X == s.cols-1 {
-			s.cursor.PendingWrap = true
-			return
-		}
-		if s.widenLast() || s.appendVS16Wide() {
-			return
-		}
+	if s.printEmojiModifier(r, opt) {
+		return
+	}
+	if s.printRegionalIndicator(r) {
+		return
+	}
+	w := runeWidth(r)
+	if s.printVariation(r, opt) {
 		return
 	}
 	if w == 0 {
@@ -555,47 +494,19 @@ func (s *Screen) print(r rune, opt printOptions) {
 		}
 		return
 	}
-
-	if s.cursor.PendingWrap && !opt.autowrap {
-		s.cursor.PendingWrap = false
-	}
-	if s.cursor.PendingWrap && opt.autowrap {
-		s.lines[s.cursor.Y].Wrapped = true
-		s.cursor.X = 0
-		s.cursor.PendingWrap = false
-		s.lineFeed()
-	}
-
+	s.resolvePendingWrap(opt)
 	if opt.insert {
 		s.insertChars(w)
 	}
-
 	if w == 2 && s.cursor.X >= s.cols-1 {
-		if opt.autowrap && s.cols >= 2 {
-			// The wide character does not fit on this row. Leave a spacer
-			// head in the final cell, then wrap to the next row.
-			s.lines[s.cursor.Y].Cells[s.cols-1] = Cell{Style: s.pen, Link: opt.link, Cont: true}
-			s.lines[s.cursor.Y].Blank = false
-			s.lines[s.cursor.Y].HasWide = true
-			s.cursor.X = 0
-			s.cursor.PendingWrap = false
-			s.lines[s.cursor.Y].Wrapped = true
-			s.lineFeed()
-		} else {
-			if s.cols < 2 {
-				s.cursor.X = 0
-				s.cursor.PendingWrap = opt.autowrap
-				return
-			}
-			s.cursor.X = s.cols - 2
+		if s.fitWide(opt) {
+			return
 		}
 	}
-
 	s.clearWideAt(s.cursor.X, s.cursor.Y)
 	if w == 2 {
 		s.clearWideAt(s.cursor.X+1, s.cursor.Y)
 	}
-
 	cell := Cell{Rune: r, Style: s.pen, Link: opt.link, Wide: w == 2, Semantic: s.cursor.Semantic, Protected: s.cursor.Protected}
 	s.lines[s.cursor.Y].Blank = false
 	s.markDirty(s.cursor.Y)
@@ -608,12 +519,140 @@ func (s *Screen) print(r rune, opt printOptions) {
 		s.lines[s.cursor.Y].HasWide = true
 	}
 	s.lastRune = r
-
 	s.cursor.X += w
 	if s.cursor.X >= s.cols {
 		s.cursor.X = s.cols - 1
 		s.cursor.PendingWrap = true
 	}
+}
+
+func (s *Screen) mapPrintCharset(r rune) rune {
+	if s.ss != 0 {
+		r = s.charsets[s.ss].Map(r)
+		s.ss = 0
+		return r
+	}
+	if r < 0x80 {
+		return s.charsets[s.gl].Map(r)
+	}
+	return r
+}
+
+func (s *Screen) printExtendNext(r rune, opt printOptions) bool {
+	if !s.extendNext || !opt.grapheme {
+		return false
+	}
+	if r == 0x200d {
+		s.combine(r)
+		return true
+	}
+	if r >= 0x20 {
+		if c := s.lastCellPtr(); c != nil {
+			c.AppendCombining(r)
+			if !c.Wide && isDevanagariConsonant(r) && hasViramaZWJ(c) {
+				s.widenLastBare()
+			}
+			s.extendNext = false
+			s.lastRI = false
+			return true
+		}
+	}
+	s.extendNext = false
+	return false
+}
+
+func (s *Screen) printEmojiModifier(r rune, opt printOptions) bool {
+	if !isEmojiModifier(r) {
+		return false
+	}
+	c := s.lastCellPtr()
+	if c == nil || !isEmojiModifierBase(c.Rune) {
+		return false
+	}
+	if !opt.autowrap && s.cursor.X == s.cols-1 {
+		s.cursor.PendingWrap = true
+		s.lastRI = false
+		return true
+	}
+	if !c.Wide {
+		s.widenLastWith(r)
+		s.lastRI = false
+		return true
+	}
+	c.AppendCombining(r)
+	s.lastRI = false
+	return true
+}
+
+func (s *Screen) printRegionalIndicator(r rune) bool {
+	if !isRegionalIndicator(r) {
+		s.lastRI = false
+		return false
+	}
+	if s.lastRI {
+		if c := s.lastCellPtr(); c != nil {
+			c.AppendCombining(r)
+			s.lastRI = false
+			return true
+		}
+	}
+	s.lastRI = true
+	return false
+}
+
+func (s *Screen) printVariation(r rune, opt printOptions) bool {
+	if !opt.grapheme {
+		return false
+	}
+	switch r {
+	case 0xFE0E:
+		s.narrowLast()
+		return true
+	case 0xFE0F:
+		if !opt.autowrap && s.cursor.X == s.cols-1 {
+			s.cursor.PendingWrap = true
+			return true
+		}
+		if !s.widenLast() {
+			s.appendVS16Wide()
+		}
+		return true
+	}
+	return false
+}
+
+func (s *Screen) resolvePendingWrap(opt printOptions) {
+	if s.cursor.PendingWrap && !opt.autowrap {
+		s.cursor.PendingWrap = false
+	}
+	if s.cursor.PendingWrap && opt.autowrap {
+		s.lines[s.cursor.Y].Wrapped = true
+		s.cursor.X = 0
+		s.cursor.PendingWrap = false
+		s.lineFeed()
+	}
+}
+
+func (s *Screen) fitWide(opt printOptions) bool {
+	if opt.autowrap && s.cols >= 2 {
+		// The wide character does not fit on this row. Leave a spacer
+		// head in the final cell, then wrap to the next row.
+		s.lines[s.cursor.Y].Cells[s.cols-1] = Cell{Style: s.pen, Link: opt.link, Cont: true}
+		s.lines[s.cursor.Y].Blank = false
+		s.lines[s.cursor.Y].HasWide = true
+		s.cursor.X = 0
+		s.cursor.PendingWrap = false
+		s.lines[s.cursor.Y].Wrapped = true
+		s.lineFeed()
+		return false
+	}
+	if s.cols < 2 {
+		s.cursor.X = 0
+		s.cursor.PendingWrap = opt.autowrap
+		return true
+	}
+	s.cursor.X = s.cols - 2
+	return false
 }
 
 // lastCellPtr returns the cell a combining or joined rune belongs to.
@@ -1680,43 +1719,31 @@ func (s *Screen) resize(cols, rows int) {
 		return
 	}
 	if s.reflow && cols != s.cols {
-		pending := s.cursor.PendingWrap
-		s.resizeReflow(cols, rows)
-		if pending && s.cursor.X+1 < s.cols {
-			s.cursor.X++
-			s.cursor.PendingWrap = false
-		}
-		s.fixWideEdges()
-		s.fixSpacerHeads()
+		s.resizeReflowPending(cols, rows)
 		return
 	}
+	s.resizePlain(cols, rows, oldCols)
+}
 
-	pull := 0
-	if rows > s.rows && s.cursor.Y == s.rows-1 && s.maxScrollback > 0 {
-		pull = rows - s.rows
-		if pull > s.scrollback.Len() {
-			pull = s.scrollback.Len()
-		}
+func (s *Screen) resizeReflowPending(cols, rows int) {
+	pending := s.cursor.PendingWrap
+	s.resizeReflow(cols, rows)
+	if pending && s.cursor.X+1 < s.cols {
+		s.cursor.X++
+		s.cursor.PendingWrap = false
 	}
+	s.fixWideEdges()
+	s.fixSpacerHeads()
+}
 
-	dropTop := s.rows - rows
-	if dropTop < 0 {
-		dropTop = 0
-	}
-	if dropTop > len(s.lines) {
-		dropTop = len(s.lines)
-	}
-	dropBottom := 0
-	for dropBottom < dropTop && len(s.lines)-dropBottom-1 > s.cursor.Y && rowBlank(s.lines[len(s.lines)-1-dropBottom]) {
-		dropBottom++
-	}
-	dropTop -= dropBottom
+func (s *Screen) resizePlain(cols, rows, oldCols int) {
+	pull := s.resizePullRows(rows)
+	dropTop, dropBottom := s.resizeDrops(rows)
 	for i := 0; i < dropTop; i++ {
 		if s.maxScrollback > 0 {
 			s.pushScrollback(resizeRow(s.lines[i], cols))
 		}
 	}
-
 	keep := len(s.lines) - dropTop - dropBottom
 	if keep > rows-pull {
 		keep = rows - pull
@@ -1737,12 +1764,7 @@ func (s *Screen) resize(cols, rows int) {
 	}
 	s.spare = nil
 	s.lines = newLines
-
-	// Truncate or extend scrollback rows to the new width.
-	for i := 0; i < s.scrollback.Len(); i++ {
-		s.scrollback.Set(i, resizeRow(s.scrollback.At(i), cols))
-	}
-	s.rebuildScrollbackBytes()
+	s.resizeScrollbackWidth(cols)
 
 	s.cols, s.rows = cols, rows
 	if s.cursor.PendingWrap && cols > oldCols {
@@ -1758,6 +1780,38 @@ func (s *Screen) resize(cols, rows int) {
 	s.fixSpacerHeads()
 }
 
+func (s *Screen) resizePullRows(rows int) int {
+	if rows > s.rows && s.cursor.Y == s.rows-1 && s.maxScrollback > 0 {
+		pull := rows - s.rows
+		if pull > s.scrollback.Len() {
+			pull = s.scrollback.Len()
+		}
+		return pull
+	}
+	return 0
+}
+
+func (s *Screen) resizeDrops(rows int) (dropTop, dropBottom int) {
+	dropTop = s.rows - rows
+	if dropTop < 0 {
+		dropTop = 0
+	}
+	if dropTop > len(s.lines) {
+		dropTop = len(s.lines)
+	}
+	for dropBottom < dropTop && len(s.lines)-dropBottom-1 > s.cursor.Y && rowBlank(s.lines[len(s.lines)-1-dropBottom]) {
+		dropBottom++
+	}
+	dropTop -= dropBottom
+	return dropTop, dropBottom
+}
+
+func (s *Screen) resizeScrollbackWidth(cols int) {
+	for i := 0; i < s.scrollback.Len(); i++ {
+		s.scrollback.Set(i, resizeRow(s.scrollback.At(i), cols))
+	}
+	s.rebuildScrollbackBytes()
+}
 func (s *Screen) markDirty(y int) {
 	if y >= 0 && y < len(s.lines) {
 		s.lines[y].Dirty = true

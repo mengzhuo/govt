@@ -7,11 +7,15 @@ type rowMeta interface {
 	HistoryRowWrapped(int) bool
 }
 
+type rowRefReader interface {
+	HistoryRowRef(int) govt.RowView
+}
+
 func rowLen(term govt.HistoryReader, row int) int {
 	if m, ok := term.(rowMeta); ok {
 		return m.HistoryRowLen(row)
 	}
-	return len(term.HistoryRow(row).Cells)
+	return len(rowCells(term, row))
 }
 
 func rowWrapped(term govt.HistoryReader, row int) bool {
@@ -19,4 +23,14 @@ func rowWrapped(term govt.HistoryReader, row int) bool {
 		return m.HistoryRowWrapped(row)
 	}
 	return term.HistoryRow(row).Wrapped
+}
+
+// rowCells returns the cells of a history row for immediate read-only use.
+// When the reader supports HistoryRowRef the slice aliases its storage and
+// must not be retained or modified.
+func rowCells(term govt.HistoryReader, row int) []govt.Cell {
+	if r, ok := term.(rowRefReader); ok {
+		return r.HistoryRowRef(row).Cells
+	}
+	return term.HistoryRow(row).Cells
 }

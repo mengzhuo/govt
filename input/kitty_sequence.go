@@ -1,10 +1,6 @@
 package input
 
-import (
-	"fmt"
-	"strconv"
-	"strings"
-)
+import "strconv"
 
 // KittySequence is the low-level Kitty keyboard protocol sequence builder.
 type KittyEvent uint8
@@ -28,8 +24,14 @@ type KittySequence struct {
 
 // Encode returns the bytes for the sequence.
 func (s KittySequence) Encode() []byte {
+	return s.EncodeTo(nil)
+}
+
+// EncodeTo appends the bytes for the sequence to dst and returns the extended
+// slice. Reusing dst avoids a per-event allocation.
+func (s KittySequence) EncodeTo(dst []byte) []byte {
 	if s.Final == 'u' || s.Final == '~' {
-		return s.encodeFull()
+		return s.encodeFullTo(dst)
 	}
 	mods := 1
 	if s.Mods&ModShift != 0 {
@@ -48,23 +50,31 @@ func (s KittySequence) Encode() []byte {
 		mods += 64
 	}
 	if s.Event != KittyEventNone {
-		return []byte(fmt.Sprintf("\x1b[1;%d:%d%c", mods, int(s.Event), s.Final))
+		buf := append(seqStart(dst), 0x1b, '[', '1', ';')
+		buf = strconv.AppendInt(buf, int64(mods), 10)
+		buf = append(buf, ':')
+		buf = strconv.AppendInt(buf, int64(s.Event), 10)
+		return append(buf, s.Final)
 	}
 	if mods > 1 {
-		return []byte(fmt.Sprintf("\x1b[1;%d%c", mods, s.Final))
+		return csiSeq(dst, s.Final, 1, mods)
 	}
-	return []byte{0x1b, '[', s.Final}
+	return append(dst, 0x1b, '[', s.Final)
 }
 
-func (s KittySequence) encodeFull() []byte {
-	params := strconv.Itoa(s.Key)
+func (s KittySequence) encodeFullTo(dst []byte) []byte {
+	buf := append(seqStart(dst), 0x1b, '[')
+	buf = strconv.AppendInt(buf, int64(s.Key), 10)
 	if s.ShiftedRune != 0 {
-		params += ":" + strconv.Itoa(int(s.ShiftedRune))
+		buf = append(buf, ':')
+		buf = strconv.AppendInt(buf, int64(s.ShiftedRune), 10)
 		if s.BaseRune != 0 && s.BaseRune != s.ShiftedRune {
-			params += ":" + strconv.Itoa(int(s.BaseRune))
+			buf = append(buf, ':')
+			buf = strconv.AppendInt(buf, int64(s.BaseRune), 10)
 		}
 	} else if s.BaseRune != 0 {
-		params += "::" + strconv.Itoa(int(s.BaseRune))
+		buf = append(buf, ':', ':')
+		buf = strconv.AppendInt(buf, int64(s.BaseRune), 10)
 	}
 	mods := 1
 	if s.Mods&ModShift != 0 {
@@ -84,24 +94,32 @@ func (s KittySequence) encodeFull() []byte {
 	}
 	emit := false
 	if s.Event != KittyEventNone {
-		params += fmt.Sprintf(";%d:%d", mods, int(s.Event))
+		buf = append(buf, ';')
+		buf = strconv.AppendInt(buf, int64(mods), 10)
+		buf = append(buf, ':')
+		buf = strconv.AppendInt(buf, int64(s.Event), 10)
 		emit = true
 	} else if mods > 1 {
-		params += fmt.Sprintf(";%d", mods)
+		buf = append(buf, ';')
+		buf = strconv.AppendInt(buf, int64(mods), 10)
 		emit = true
 	}
-	cps := make([]string, 0, len(s.Text))
+	first := true
 	for _, r := range s.Text {
 		if r < 0x20 || r == 0x7f {
 			continue
 		}
-		cps = append(cps, strconv.Itoa(int(r)))
-	}
-	if len(cps) > 0 {
 		if !emit {
-			params += ";"
+			buf = append(buf, ';')
+			emit = true
 		}
-		params += ";" + strings.Join(cps, ":")
+		if first {
+			buf = append(buf, ';')
+			first = false
+		} else {
+			buf = append(buf, ':')
+		}
+		buf = strconv.AppendInt(buf, int64(r), 10)
 	}
-	return []byte("\x1b[" + params + string(s.Final))
+	return append(buf, s.Final)
 }

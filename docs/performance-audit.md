@@ -111,3 +111,75 @@ TestTerminalWriteStringNoAlloc pins WriteString at 0 allocs/call.
 - A combining rune append allocates one Grapheme when the payload changes.
   Combining runes are rare, but a grapheme-heavy workload should be re-profiled
   before release.
+
+## Render/search/selection fast paths (2026-12-14)
+
+Method: same Xeon Gold 6240 Windows amd64 machine, Go 1.27.4. Before numbers
+were taken first, then each path was changed and re-measured with
+`go test -run '^$' -bench . -benchmem -benchtime=200ms`; treat the figures as
+relative guidance rather than exact timings.
+
+| Benchmark | Before | After |
+|---|---:|---:|
+| `render.Capture` (120x40) | 83.2 us, 43 allocs | 58.8 us, 3 allocs |
+| `render.Tracker.Capture` (unchanged) | 80.7 us, 45 allocs | 58.8 us, 4 allocs |
+| `selection.Text` blank tail | 35.8 us, 97 KiB, 30 allocs | 4.5 us, 5 B, 1 alloc |
+| `selection.Text` 100-row range | 223 us, 394 KiB, 215 allocs | 41.4 us, 14 KiB, 3 allocs |
+| `selection.Adjust` | 10.3 us, 6 allocs | 4.2 us, 0 allocs |
+| `search.FindTerminal` miss, 500 rows | 2.14 ms, 3.59 MiB, 2505 allocs | 0.28 ms, 320 B, 7 allocs |
+| `search.FindTerminal` hit, 500 rows | 2.18 ms, 3.64 MiB, 3015 allocs | 0.54 ms, 33 KiB, 17 allocs |
+| `search.FindFrame` miss | 95 us, 160 allocs | 21.7 us, 7 allocs |
+| `search.FindFrame` hit | 103.7 us, 206 allocs | 43.6 us, 14 allocs |
+| `session.WriteString` with subscriber | 81.9 us, 43 allocs | 62.4 us, 3 allocs |
+| `session.Snapshot` | 75.1 us, 43 allocs | 55.9 us, 3 allocs |
+| `render.FrameBuffer.Capture` (reused storage) | n/a | 6.3 us, 0 allocs |
+| `input` `EncodeTo` with a reused buffer | n/a | 0 allocs |
+
+Changes:
+
+- `render.Capture` uses the optional `HistoryRowRef` view and copies each
+  row into one flat cell backing array; `Tracker.Capture` captures without a
+  dirty slice and lets `Diff` allocate it once.
+- `search` builds searchable text directly in folded or original form and
+  maps match offsets to columns by re-walking the row cells only for matches,
+  removing the per-row column slice. A per-call `rowSearcher` reuses one text
+  buffer across rows, so a history search no longer allocates per row, and
+  matches are appended directly into the caller's result slice.
+  `FindTerminal` uses `HistoryRowRef` for built-in terminals.
+- `selection` reads rows through `rowCells` (which uses `HistoryRowRef` when
+  available) instead of copying every row. Blank-tail scans and Adjust no
+  longer allocate row copies, and `TextTrim`/`rectangleText` build their
+  result in a single output buffer with a reusable line scratch buffer.
+- `Session.dispatch` reuses its callback slice on the dispatcher goroutine.
+- The terminal hyperlink table sweeps links not referenced by either screen
+  or scrollback every 1024 new links; empty tables return nil from
+  `Hyperlinks`.
+- `Terminal.Hyperlinks` now caches one immutable snapshot map and returns it
+  to every capture until links change; `render.Capture` no longer builds a
+  fresh hyperlink map per frame.
+- `render.FrameBuffer` reuses row, cell and dirty storage for synchronous
+  render loops; previous frames from the same buffer are invalidated by the
+  next capture.
+- `input` key and mouse sequence encoders build CSI sequences with
+  `append`/`strconv.AppendInt` instead of `fmt.Sprintf`; new benchmarks show
+  F5 and SGR mouse press at 1 alloc/op and arrow/repeat paths at 0-1 alloc/op.
+  The new `EncodeTo`/`EncodeWithTo`/`KittySequence.EncodeTo` APIs append into
+  a caller buffer and reach 0 allocs/op; `Encode` remains the one-slice
+  convenience path.
+
+Risks: `HistoryRowRef` slices are only valid until the next terminal mutation
+and must not be modified. The hyperlink sweep is amortized but scans all live
+cells on the interval. `Terminal.Hyperlinks` returns a shared immutable map;
+mutating it corrupts later frames. Frames from a `FrameBuffer` alias its
+storage and must not outlive the next capture.
+
+Open opportunities:
+
+- One-off `render.Capture` still copies every visible cell by design;
+  high-frame-rate hosts should use `FrameBuffer`.
+- CI now runs a benchmark smoke job and uploads its output as an artifact,
+  but automatic regression thresholds against a stored baseline are still
+  manual. staticcheck/govulncheck are not wired into CI yet.
+- arm64/riscv64 benchmark numbers were not re-measured in this pass.
+- `scripts/cyclo-allow.txt` is now empty: every production function is at or
+  below the complexity threshold.

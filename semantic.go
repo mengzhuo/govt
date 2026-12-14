@@ -134,154 +134,124 @@ func (t *Terminal) PromptClickMove(x, y int) PromptMove {
 		return PromptMove{}
 	}
 	if y < s.cursor.Y {
-		wrapped := true
-		for yy := y; yy < s.cursor.Y; yy++ {
-			if !s.lines[yy].Wrapped {
-				wrapped = false
-				break
-			}
-		}
-		if !wrapped {
-			n := 0
-			for cx := 0; cx < s.cursor.X; cx++ {
-				if s.lines[s.cursor.Y].Cells[cx].Semantic == SemanticInput {
-					n++
-				}
-			}
-			return PromptMove{Left: n}
-		}
-		n := 0
-		for cx := x; cx < s.cols; cx++ {
-			if s.lines[y].Cells[cx].Semantic == SemanticInput {
-				n++
-			}
-		}
-		for yy := y + 1; yy < s.cursor.Y; yy++ {
-			for cx := 0; cx < s.cols; cx++ {
-				if s.lines[yy].Cells[cx].Semantic == SemanticInput {
-					n++
-				}
-			}
-		}
-		for cx := 0; cx < s.cursor.X; cx++ {
-			if s.lines[s.cursor.Y].Cells[cx].Semantic == SemanticInput {
-				n++
-			}
-		}
-		return PromptMove{Left: n}
+		return s.promptMoveAbove(x, y)
 	}
 	if x < 0 || x >= s.cols {
 		return PromptMove{}
 	}
-	lastInput := func(yy int) int {
-		last := -1
-		for cx := 0; cx < s.cols; cx++ {
-			if s.lines[yy].Cells[cx].Semantic == SemanticInput {
-				last = cx
-			}
-		}
-		return last
-	}
 	if y > s.cursor.Y {
-		wrapped := true
-		for yy := s.cursor.Y; yy < y; yy++ {
-			if !s.lines[yy].Wrapped {
-				wrapped = false
-				break
-			}
+		var ok bool
+		x, y, ok = s.promptLowerTarget(x, y)
+		if !ok {
+			return PromptMove{}
 		}
-		if !wrapped {
-			if s.lines[y].Prompt != SemanticPromptStartKind {
-				for cx := 0; cx < s.cols; cx++ {
-					if s.lines[y].Cells[cx].Semantic == SemanticInput {
-						return PromptMove{}
-					}
-				}
-			}
-			if last := lastInput(s.cursor.Y); last >= 0 {
-				y = s.cursor.Y
-				x = last + 1
-			} else {
-				return PromptMove{}
-			}
-		}
-	}
-	if y == s.cursor.Y && x < s.cursor.X {
-		n := 0
-		for cx := x; cx < s.cursor.X; cx++ {
-			if s.lines[y].Cells[cx].Semantic == SemanticInput {
-				n++
-			}
-		}
-		return PromptMove{Left: n}
 	}
 	if y == s.cursor.Y {
-		last := lastInput(y)
-		if last < s.cursor.X {
-			return PromptMove{}
+		if x < s.cursor.X {
+			return s.promptLeftOnRow(x, y)
 		}
-		if x > last+1 {
-			x = last + 1
-		}
-		if x == s.cursor.X {
-			return PromptMove{}
-		}
-		n := 0
-		for cx := s.cursor.X + 1; cx <= x; cx++ {
-			if cx < s.cols && s.lines[y].Cells[cx].Semantic == SemanticInput {
-				n++
-			}
-			if cx == last+1 {
-				n++
-			}
-		}
-		return PromptMove{Right: n}
+		return s.promptRightOnRow(x, y)
 	}
-	if y > s.cursor.Y {
-		n := 0
-		for cx := s.cursor.X + 1; cx < s.cols; cx++ {
-			if s.lines[s.cursor.Y].Cells[cx].Semantic == SemanticInput {
-				n++
-			}
+	return s.promptMoveBelow(x, y)
+}
+
+func (s *Screen) rowsWrapped(start, end int) bool {
+	for yy := start; yy < end; yy++ {
+		if !s.lines[yy].Wrapped {
+			return false
 		}
-		for yy := s.cursor.Y; yy < y; yy++ {
-			if !s.lines[yy].Wrapped {
-				return PromptMove{}
-			}
-			if yy+1 < y {
-				for cx := 0; cx < s.cols; cx++ {
-					if s.lines[yy+1].Cells[cx].Semantic == SemanticInput {
-						n++
-					}
-				}
-			}
-		}
-		for cx := 0; cx <= x; cx++ {
-			if s.lines[y].Cells[cx].Semantic == SemanticInput {
-				n++
-			}
-		}
-		return PromptMove{Right: n}
 	}
-	if x == s.cursor.X {
-		return PromptMove{}
-	}
-	if x > s.cursor.X {
-		n := 0
-		for cx := s.cursor.X + 1; cx <= x; cx++ {
-			if s.lines[y].Cells[cx].Semantic == SemanticInput {
-				n++
-			}
-		}
-		return PromptMove{Right: n}
-	}
+	return true
+}
+
+func (s *Screen) countInput(y, from, to int) int {
 	n := 0
-	for cx := x; cx < s.cursor.X; cx++ {
+	for cx := from; cx < to; cx++ {
 		if s.lines[y].Cells[cx].Semantic == SemanticInput {
 			n++
 		}
 	}
+	return n
+}
+
+func (s *Screen) lastInputCell(yy int) int {
+	last := -1
+	for cx := 0; cx < s.cols; cx++ {
+		if s.lines[yy].Cells[cx].Semantic == SemanticInput {
+			last = cx
+		}
+	}
+	return last
+}
+
+func (s *Screen) promptMoveAbove(x, y int) PromptMove {
+	if !s.rowsWrapped(y, s.cursor.Y) {
+		return PromptMove{Left: s.countInput(s.cursor.Y, 0, s.cursor.X)}
+	}
+	n := s.countInput(y, x, s.cols)
+	for yy := y + 1; yy < s.cursor.Y; yy++ {
+		n += s.countInput(yy, 0, s.cols)
+	}
+	n += s.countInput(s.cursor.Y, 0, s.cursor.X)
 	return PromptMove{Left: n}
+}
+
+func (s *Screen) promptLowerTarget(x, y int) (int, int, bool) {
+	if s.rowsWrapped(s.cursor.Y, y) {
+		return x, y, true
+	}
+	if s.lines[y].Prompt != SemanticPromptStartKind {
+		for cx := 0; cx < s.cols; cx++ {
+			if s.lines[y].Cells[cx].Semantic == SemanticInput {
+				return 0, 0, false
+			}
+		}
+	}
+	if last := s.lastInputCell(s.cursor.Y); last >= 0 {
+		return last + 1, s.cursor.Y, true
+	}
+	return 0, 0, false
+}
+
+func (s *Screen) promptLeftOnRow(x, y int) PromptMove {
+	return PromptMove{Left: s.countInput(y, x, s.cursor.X)}
+}
+
+func (s *Screen) promptRightOnRow(x, y int) PromptMove {
+	last := s.lastInputCell(y)
+	if last < s.cursor.X {
+		return PromptMove{}
+	}
+	if x > last+1 {
+		x = last + 1
+	}
+	if x == s.cursor.X {
+		return PromptMove{}
+	}
+	n := 0
+	for cx := s.cursor.X + 1; cx <= x; cx++ {
+		if cx < s.cols && s.lines[y].Cells[cx].Semantic == SemanticInput {
+			n++
+		}
+		if cx == last+1 {
+			n++
+		}
+	}
+	return PromptMove{Right: n}
+}
+
+func (s *Screen) promptMoveBelow(x, y int) PromptMove {
+	n := s.countInput(s.cursor.Y, s.cursor.X+1, s.cols)
+	for yy := s.cursor.Y; yy < y; yy++ {
+		if !s.lines[yy].Wrapped {
+			return PromptMove{}
+		}
+		if yy+1 < y {
+			n += s.countInput(yy+1, 0, s.cols)
+		}
+	}
+	n += s.countInput(y, 0, x+1)
+	return PromptMove{Right: n}
 }
 
 // CursorIsAtPrompt reports whether the cursor row is a semantic prompt.

@@ -28,7 +28,7 @@ commit locally after each module, and do not push before full parity.
 | Input auxiliary | src/input | 6/6 | aligned (compile/default checks adapted) |
 
 
-## Known gaps (not full parity)
+## Parity test notes
 
 The counts above are logical test-case counts. Ghostty tests are ported and
 pass individually; none of the govt test files skip.

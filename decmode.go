@@ -43,82 +43,32 @@ const (
 	decModeCount
 )
 
-func decModeIndex(mode int) (decModeID, bool) {
-	switch mode {
-	case 1:
-		return dm1, true
-	case 2:
-		return dm2, true
-	case 3:
-		return dm3, true
-	case 4:
-		return dm4, true
-	case 5:
-		return dm5, true
-	case 6:
-		return dm6, true
-	case 7:
-		return dm7, true
-	case 8:
-		return dm8, true
-	case 9:
-		return dm9, true
-	case 12:
-		return dm12, true
-	case 25:
-		return dm25, true
-	case 40:
-		return dm40, true
-	case 45:
-		return dm45, true
-	case 47:
-		return dm47, true
-	case 66:
-		return dm66, true
-	case 69:
-		return dm69, true
-	case 1000:
-		return dm1000, true
-	case 1002:
-		return dm1002, true
-	case 1003:
-		return dm1003, true
-	case 1004:
-		return dm1004, true
-	case 1005:
-		return dm1005, true
-	case 1006:
-		return dm1006, true
-	case 1007:
-		return dm1007, true
-	case 1008:
-		return dm1008, true
-	case 1015:
-		return dm1015, true
-	case 1016:
-		return dm1016, true
-	case 1034:
-		return dm1034, true
-	case 1036:
-		return dm1036, true
-	case 1039:
-		return dm1039, true
-	case 1045:
-		return dm1045, true
-	case 1047:
-		return dm1047, true
-	case 1048:
-		return dm1048, true
-	case 1049:
-		return dm1049, true
-	case 2004:
-		return dm2004, true
-	case 2026:
-		return dm2026, true
-	case 2027:
-		return dm2027, true
+// decModeValues lists supported DEC modes in decModeID order.
+var decModeValues = [...]int{
+	1, 2, 3, 4, 5, 6, 7, 8, 9, 12, 25, 40, 45, 47, 66, 69,
+	1000, 1002, 1003, 1004, 1005, 1006, 1007, 1008, 1015, 1016,
+	1034, 1036, 1039, 1045, 1047, 1048, 1049, 2004, 2026, 2027,
+}
+
+// decModeLookup maps a mode number to its decModeID plus one, or zero when
+// unsupported.
+var decModeLookup = func() [2028]uint8 {
+	var table [2028]uint8
+	for i, mode := range decModeValues {
+		table[mode] = uint8(i) + 1
 	}
-	return 0, false
+	return table
+}()
+
+func decModeIndex(mode int) (decModeID, bool) {
+	if mode < 0 || mode >= len(decModeLookup) {
+		return 0, false
+	}
+	v := decModeLookup[mode]
+	if v == 0 {
+		return 0, false
+	}
+	return decModeID(v - 1), true
 }
 
 func (t *Terminal) decModeState(mode int) bool {

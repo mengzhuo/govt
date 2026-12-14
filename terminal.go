@@ -65,6 +65,7 @@ type Terminal struct {
 	cb                Callbacks
 	out               io.Writer
 	linkKeys          map[string]uint32
+	hyperlinks        map[uint32]string
 	screen            *Screen
 	alt               *Screen
 	links             map[uint32]hyperlink
@@ -325,7 +326,6 @@ func (t *Terminal) ModeState() ModeState {
 	}
 }
 
-// KittyKeyboard returns the active Kitty keyboard protocol flags.
 // ColorScheme returns the reported color scheme.
 func (t *Terminal) ColorScheme() ColorScheme { return t.colorScheme }
 
@@ -338,6 +338,7 @@ func (t *Terminal) Visible() bool { return t.visible }
 // SetVisible changes the reported visibility state.
 func (t *Terminal) SetVisible(v bool) { t.visible = v; t.touch() }
 
+// KittyKeyboard returns the active Kitty keyboard protocol flags.
 func (t *Terminal) KittyKeyboard() uint8 { return t.kittyKeyboard }
 
 // ModifyOtherKeys returns the active xterm modifyOtherKeys level (0-2).
@@ -392,6 +393,7 @@ func (t *Terminal) CopyCursorFromHyperlink(other *Terminal, copyHyperlink bool) 
 		link, ok := other.links[other.activeLink]
 		if ok {
 			t.links[other.activeLink] = link
+			t.hyperlinks = nil
 			t.activeLink = other.activeLink
 		} else {
 			t.activeLink = 0
@@ -479,7 +481,9 @@ func (t *Terminal) SetResponseWriter(w io.Writer) { t.out = w }
 // SetCallbacks replaces the callback set.
 func (t *Terminal) SetCallbacks(cb Callbacks) { t.cb = cb }
 
-// Resize changes the terminal size. Neither screen reflows text.
+// Resize changes the terminal size. The primary screen reflows wrapped text
+// when the column count changes unless Options.DisableReflow was set; the
+// alternate screen is only resized.
 func (t *Terminal) Resize(cols, rows int) {
 	if cols < 1 {
 		cols = 1
@@ -524,6 +528,7 @@ func (t *Terminal) Reset() {
 	t.activeLink = 0
 	t.links = make(map[uint32]hyperlink)
 	t.linkKeys = make(map[string]uint32)
+	t.hyperlinks = nil
 	t.nextLink = 0
 	t.promptMark = 0
 	t.titleStack = nil
@@ -935,22 +940,8 @@ func (t *Terminal) Execute(b byte) {
 // ESC dispatches an escape sequence.
 func (t *Terminal) ESC(intermediates []byte, final byte) {
 	s := t.screen
-	if len(intermediates) == 1 {
-		switch intermediates[0] {
-		case '(', ')', '*', '+':
-			slot := int(intermediates[0] - '(')
-			if cs, ok := DesignateCharset(final); ok {
-				s.setCharset(slot, cs)
-			}
-			return
-		case '#':
-			if final == '8' {
-				t.decAlign()
-			}
-			return
-		case '%', ' ', '"':
-			return
-		}
+	if t.escIntermediate(s, intermediates, final) {
+		return
 	}
 
 	switch final {
@@ -995,6 +986,28 @@ func (t *Terminal) ESC(intermediates []byte, final byte) {
 	case '~':
 		s.selectGL(1)
 	}
+}
+
+func (t *Terminal) escIntermediate(s *Screen, intermediates []byte, final byte) bool {
+	if len(intermediates) != 1 {
+		return false
+	}
+	switch intermediates[0] {
+	case '(', ')', '*', '+':
+		slot := int(intermediates[0] - '(')
+		if cs, ok := DesignateCharset(final); ok {
+			s.setCharset(slot, cs)
+		}
+		return true
+	case '#':
+		if final == '8' {
+			t.decAlign()
+		}
+		return true
+	case '%', ' ', '"':
+		return true
+	}
+	return false
 }
 
 func (t *Terminal) decAlign() {

@@ -3,8 +3,8 @@
 package selection
 
 import (
-	"strings"
 	"unicode"
+	"unicode/utf8"
 
 	"github.com/mengzhuo/govt"
 )
@@ -347,9 +347,9 @@ func (s *Selection) ContainedRow(term govt.HistoryReader, p Point) *Selection {
 }
 
 func lineEnd(term govt.HistoryReader, row int) int {
-	rv := term.HistoryRow(row)
-	for i := len(rv.Cells) - 1; i >= 0; i-- {
-		if !rv.Cells[i].IsBlank() {
+	cells := rowCells(term, row)
+	for i := len(cells) - 1; i >= 0; i-- {
+		if !cells[i].IsBlank() {
 			return i
 		}
 	}
@@ -357,17 +357,19 @@ func lineEnd(term govt.HistoryReader, row int) int {
 }
 
 func isBlankCell(term govt.HistoryReader, row, col int) bool {
-	rv := term.HistoryRow(row)
-	if col < 0 || col >= len(rv.Cells) {
+	cells := rowCells(term, row)
+	if col < 0 || col >= len(cells) {
 		return true
 	}
-	return rv.Cells[col].IsBlank()
+	return cells[col].IsBlank()
 }
 
 func lastContentRow(term govt.HistoryReader) int {
 	for row := term.HistoryLen() - 1; row >= 0; row-- {
-		if rv := term.HistoryRow(row); rv.Text() != "" {
-			return row
+		for _, c := range rowCells(term, row) {
+			if !c.Cont && c.Rune != 0 {
+				return row
+			}
 		}
 	}
 	return 0
@@ -546,34 +548,50 @@ func SelectWordWithBoundary(term govt.HistoryReader, p Point, boundary []rune) *
 	if capHint < 0 {
 		capHint = 0
 	}
+	tokens := buildWordTokens(term, startRow, endRow, boundary, capHint)
+	idx := wordTokenIndex(tokens, p.Row, p.Col)
+	if idx < 0 {
+		return s
+	}
+	first, last := extendWordTokens(tokens, idx)
+	s.anchor = Point{Row: tokens[first].row, Col: tokens[first].start}
+	s.cursor = Point{Row: tokens[last].row, Col: tokens[last].end}
+	s.bind(term)
+	return s
+}
+
+func buildWordTokens(term govt.HistoryReader, startRow, endRow int, boundary []rune, capHint int) []wordToken {
 	tokens := make([]wordToken, 0, capHint)
 	for row := startRow; row <= endRow; row++ {
-		r := term.HistoryRow(row)
-		for col := 0; col < len(r.Cells); col++ {
-			if r.Cells[col].Cont {
+		cells := rowCells(term, row)
+		for col := 0; col < len(cells); col++ {
+			if cells[col].Cont {
 				continue
 			}
 			width := 1
-			if r.Cells[col].Wide && col+1 < len(r.Cells) {
+			if cells[col].Wide && col+1 < len(cells) {
 				width = 2
 			}
-			run := cellRune(r.Cells[col])
+			run := cellRune(cells[col])
 			space := run == ' ' || run == '\t' || run == 0
 			word := !space && !wordBoundary(run, boundary)
 			tokens = append(tokens, wordToken{row: row, start: col, end: col + width - 1, word: word, space: space})
 		}
 	}
-	idx := -1
+	return tokens
+}
+
+func wordTokenIndex(tokens []wordToken, row, col int) int {
 	for i, tok := range tokens {
-		if tok.row == p.Row && p.Col >= tok.start && p.Col <= tok.end {
-			idx = i
-			break
+		if tok.row == row && col >= tok.start && col <= tok.end {
+			return i
 		}
 	}
-	if idx < 0 {
-		return s
-	}
-	first, last := idx, idx
+	return -1
+}
+
+func extendWordTokens(tokens []wordToken, idx int) (first, last int) {
+	first, last = idx, idx
 	switch {
 	case tokens[idx].space:
 		for first > 0 && tokens[first-1].space {
@@ -590,12 +608,8 @@ func SelectWordWithBoundary(term govt.HistoryReader, p Point, boundary []rune) *
 			last++
 		}
 	}
-	s.anchor = Point{Row: tokens[first].row, Col: tokens[first].start}
-	s.cursor = Point{Row: tokens[last].row, Col: tokens[last].end}
-	s.bind(term)
-	return s
+	return first, last
 }
-
 func wordBoundary(r rune, custom []rune) bool {
 	if custom != nil {
 		for _, b := range custom {
@@ -611,8 +625,8 @@ func wordBoundary(r rune, custom []rune) bool {
 // SelectLineBoundary selects the contiguous semantic run around p. It
 // returns nil for unwritten cells.
 func SelectLineBoundary(term govt.HistoryReader, p Point) *Selection {
-	row := term.HistoryRow(p.Row)
-	if p.Col < 0 || p.Col >= len(row.Cells) || row.Cells[p.Col].Rune == 0 {
+	row := rowCells(term, p.Row)
+	if p.Col < 0 || p.Col >= len(row) || row[p.Col].Rune == 0 {
 		return nil
 	}
 	startRow, endRow := p.Row, p.Row
@@ -622,7 +636,7 @@ func SelectLineBoundary(term govt.HistoryReader, p Point) *Selection {
 	for endRow+1 < term.HistoryLen() && rowWrapped(term, endRow) {
 		endRow++
 	}
-	sem := row.Cells[p.Col].Semantic
+	sem := row[p.Col].Semantic
 	start, end := p, p
 	for {
 		var prev Point
@@ -631,24 +645,24 @@ func SelectLineBoundary(term govt.HistoryReader, p Point) *Selection {
 			prev = Point{Row: start.Row, Col: start.Col - 1}
 			ok = true
 		} else if start.Row > startRow {
-			r := term.HistoryRow(start.Row - 1)
-			prev = Point{Row: start.Row - 1, Col: len(r.Cells) - 1}
+			prevCells := rowCells(term, start.Row-1)
+			prev = Point{Row: start.Row - 1, Col: len(prevCells) - 1}
 			ok = true
 		}
 		if !ok {
 			break
 		}
-		c := term.HistoryRow(prev.Row).Cells[prev.Col]
+		c := rowCells(term, prev.Row)[prev.Col]
 		if c.Rune == 0 || c.Semantic != sem {
 			break
 		}
 		start = prev
 	}
 	for {
-		r := term.HistoryRow(end.Row)
+		cells := rowCells(term, end.Row)
 		var next Point
 		ok := false
-		if end.Col+1 < len(r.Cells) {
+		if end.Col+1 < len(cells) {
 			next = Point{Row: end.Row, Col: end.Col + 1}
 			ok = true
 		} else if end.Row < endRow {
@@ -658,14 +672,14 @@ func SelectLineBoundary(term govt.HistoryReader, p Point) *Selection {
 		if !ok {
 			break
 		}
-		c := term.HistoryRow(next.Row).Cells[next.Col]
+		c := rowCells(term, next.Row)[next.Col]
 		if c.Rune == 0 || c.Semantic != sem {
 			break
 		}
 		end = next
 	}
 	for {
-		c := term.HistoryRow(end.Row).Cells[end.Col]
+		c := rowCells(term, end.Row)[end.Col]
 		if end == start || c.Rune != ' ' {
 			break
 		}
@@ -688,9 +702,9 @@ func SelectAll(term Screen) *Selection {
 	cols, rows := term.Size()
 	lastRow, lastCol := -1, 0
 	for y := 0; y < rows; y++ {
-		row := term.HistoryRow(y)
-		for x := 0; x < cols && x < len(row.Cells); x++ {
-			if !row.Cells[x].IsBlank() {
+		cells := rowCells(term, y)
+		for x := 0; x < cols && x < len(cells); x++ {
+			if !cells[x].IsBlank() {
 				lastRow, lastCol = y, x
 			}
 		}
@@ -730,9 +744,9 @@ func SelectLineWithWhitespace(term govt.HistoryReader, p Point, trim bool) *Sele
 		first, last := Point{}, Point{}
 		found := false
 		for row := startRow; row <= endRow; row++ {
-			r := term.HistoryRow(row)
-			for col := 0; col < len(r.Cells); col++ {
-				if !r.Cells[col].IsBlank() && cellRune(r.Cells[col]) != ' ' {
+			cells := rowCells(term, row)
+			for col := 0; col < len(cells); col++ {
+				if !cells[col].IsBlank() && cellRune(cells[col]) != ' ' {
 					if !found {
 						first, found = Point{Row: row, Col: col}, true
 					}
@@ -769,154 +783,171 @@ func (s *Selection) TextTrim(term govt.HistoryReader, trim bool) string {
 	if s.rectangle {
 		return s.rectangleText(term, trim, r)
 	}
-	lastWritten := -1
-	for row := term.HistoryLen() - 1; row >= 0; row-- {
-		rv := term.HistoryRow(row)
-		for _, c := range rv.Cells {
-			if !c.IsBlank() && cellRune(c) != ' ' {
-				lastWritten = row
-				break
-			}
-		}
-		if lastWritten >= 0 {
-			break
-		}
-	}
-	if lastWritten < 0 || r.Start.Row > lastWritten {
+	startCol, endRow, endCol, ok := selectionTextBounds(term, r)
+	if !ok {
 		return ""
 	}
-	endRow, endCol := r.End.Row, r.End.Col
-	if endRow+1 < term.HistoryLen() {
-		row := term.HistoryRow(endRow)
-		next := term.HistoryRow(endRow + 1)
-		if endCol == len(row.Cells)-1 && row.Cells[endCol].Cont && len(next.Cells) > 1 && next.Cells[0].Wide {
-			endRow++
-			endCol = 1
-		}
-	}
-	if endRow > lastWritten {
-		endRow = lastWritten
-		endCol = rowLen(term, endRow) - 1
-	}
-	startCol := r.Start.Col
-	if startCol < 0 {
-		startCol = 0
-	}
-	if startCol < rowLen(term, r.Start.Row) && term.HistoryRow(r.Start.Row).Cells[startCol].Cont && startCol > 0 {
-		startCol--
-	}
-	type textLine struct {
-		text string
-		wrap bool
-	}
-	lines := make([]textLine, 0, endRow-r.Start.Row+1)
+	rows := endRow - r.Start.Row + 1
+	est := rows * (max(endCol-startCol, 0) + 2)
+	out := make([]byte, 0, est)
+	scratch := make([]byte, 0, max(endCol-startCol, 0)+16)
+	haveLine := false
+	prevWrap := false
+	lastNonEmptyEnd := 0
 	for row := r.Start.Row; row <= endRow; row++ {
-		rv := term.HistoryRow(row)
-		start, end := 0, len(rv.Cells)-1
+		cells := rowCells(term, row)
+		start, end := 0, len(cells)-1
 		if row == r.Start.Row {
 			start = startCol
 		}
 		if row == endRow {
 			end = endCol
 		}
-		if end >= len(rv.Cells) {
-			end = len(rv.Cells) - 1
+		scratch = rowLineScratch(scratch, cells, start, end, trim)
+		if haveLine && !prevWrap {
+			out = append(out, '\n')
 		}
-		for end >= start && rv.Cells[end].Rune == 0 && !rv.Cells[end].Cont && !rv.Cells[end].Wide && rv.Cells[end].CombiningLen() == 0 {
-			end--
+		out = append(out, scratch...)
+		haveLine = true
+		prevWrap = rowWrapped(term, row)
+		if trim && len(scratch) > 0 {
+			lastNonEmptyEnd = len(out)
 		}
-		var b strings.Builder
-		if end >= start {
-			b.Grow(end - start + 1)
-		}
-		for col := start; col <= end; col++ {
-			c := rv.Cells[col]
-			if c.Cont {
-				continue
+	}
+	if trim && lastNonEmptyEnd < len(out) {
+		out = out[:lastNonEmptyEnd]
+	}
+	return string(out)
+}
+
+func selectionTextBounds(term govt.HistoryReader, r Range) (startCol, endRow, endCol int, ok bool) {
+	lastWritten := lastWrittenRow(term)
+	if lastWritten < 0 || r.Start.Row > lastWritten {
+		return 0, 0, 0, false
+	}
+	endRow, endCol = r.End.Row, r.End.Col
+	if endRow+1 < term.HistoryLen() {
+		cells := rowCells(term, endRow)
+		if endCol >= 0 && endCol == len(cells)-1 && cells[endCol].Cont {
+			next := rowCells(term, endRow+1)
+			if len(next) > 1 && next[0].Wide {
+				endRow++
+				endCol = 1
 			}
-			if c.Rune == 0 {
-				b.WriteByte(' ')
-				continue
-			}
-			b.WriteRune(c.Rune)
-			for _, cw := range c.CombiningRunes() {
-				b.WriteRune(cw)
-			}
 		}
-		line := b.String()
-		hasContent := false
-		for _, c := range rv.Cells {
-			if c.Rune != 0 || c.Wide || c.CombiningLen() > 0 {
-				hasContent = true
-				break
-			}
+	}
+	if endRow > lastWritten {
+		endRow = lastWritten
+		endCol = rowLen(term, endRow) - 1
+	}
+	startCol = r.Start.Col
+	if startCol < 0 {
+		startCol = 0
+	}
+	if startCol > 0 && startCol < rowLen(term, r.Start.Row) {
+		if cells := rowCells(term, r.Start.Row); cells[startCol].Cont {
+			startCol--
 		}
-		if trim {
-			line = strings.TrimRight(line, " ")
-		} else if !hasContent {
-			line = ""
+	}
+	return startCol, endRow, endCol, true
+}
+
+func rowLineScratch(scratch []byte, cells []govt.Cell, start, end int, trim bool) []byte {
+	if end >= len(cells) {
+		end = len(cells) - 1
+	}
+	for end >= start && cells[end].Rune == 0 && !cells[end].Cont && !cells[end].Wide && cells[end].CombiningLen() == 0 {
+		end--
+	}
+	scratch = scratch[:0]
+	for col := start; col <= end; col++ {
+		c := cells[col]
+		if c.Cont {
+			continue
 		}
-		lines = append(lines, textLine{text: line, wrap: rv.Wrapped})
+		if c.Rune == 0 {
+			scratch = append(scratch, ' ')
+			continue
+		}
+		scratch = utf8.AppendRune(scratch, c.Rune)
+		for _, cw := range c.CombiningRunes() {
+			scratch = utf8.AppendRune(scratch, cw)
+		}
 	}
 	if trim {
-		for len(lines) > 0 && lines[len(lines)-1].text == "" {
-			lines = lines[:len(lines)-1]
+		return trimSpacesRight(scratch)
+	}
+	for _, c := range cells {
+		if c.Rune != 0 || c.Wide || c.CombiningLen() > 0 {
+			return scratch
 		}
 	}
-	var b strings.Builder
-	for i, line := range lines {
-		b.Grow(len(line.text) + 1)
-		if i > 0 && !lines[i-1].wrap {
-			b.WriteByte('\n')
+	return scratch[:0]
+}
+
+// lastWrittenRow returns the last history row with a non-space cell, or -1.
+func lastWrittenRow(term govt.HistoryReader) int {
+	for row := term.HistoryLen() - 1; row >= 0; row-- {
+		for _, c := range rowCells(term, row) {
+			if !c.IsBlank() && cellRune(c) != ' ' {
+				return row
+			}
 		}
-		b.WriteString(line.text)
 	}
-	return b.String()
+	return -1
 }
 
 func (s *Selection) rectangleText(term govt.HistoryReader, trim bool, r Range) string {
-	lines := make([]string, 0, r.End.Row-r.Start.Row+1)
+	rows := r.End.Row - r.Start.Row + 1
+	cols := max(r.End.Col-r.Start.Col, 0) + 1
+	out := make([]byte, 0, rows*(cols+1))
+	scratch := make([]byte, 0, cols+8)
 	for row := r.Start.Row; row <= r.End.Row; row++ {
+		if row > r.Start.Row {
+			out = append(out, '\n')
+		}
 		if row < 0 || row >= term.HistoryLen() {
-			lines = append(lines, "")
 			continue
 		}
-		rv := term.HistoryRow(row)
+		cells := rowCells(term, row)
 		start, end := r.Start.Col, r.End.Col
 		if start < 0 {
 			start = 0
 		}
-		if end >= len(rv.Cells) {
-			end = len(rv.Cells) - 1
+		if end >= len(cells) {
+			end = len(cells) - 1
 		}
-		for end >= start && rv.Cells[end].Rune == 0 && !rv.Cells[end].Cont && !rv.Cells[end].Wide && rv.Cells[end].CombiningLen() == 0 {
+		for end >= start && cells[end].Rune == 0 && !cells[end].Cont && !cells[end].Wide && cells[end].CombiningLen() == 0 {
 			end--
 		}
-		var b strings.Builder
-		if end >= start {
-			b.Grow(end - start + 1)
-		}
+		scratch = scratch[:0]
 		for col := start; col <= end; col++ {
-			c := rv.Cells[col]
+			c := cells[col]
 			if c.Cont {
 				continue
 			}
 			if c.Rune == 0 {
-				b.WriteByte(' ')
+				scratch = append(scratch, ' ')
 				continue
 			}
-			b.WriteRune(c.Rune)
+			scratch = utf8.AppendRune(scratch, c.Rune)
 			for _, cw := range c.CombiningRunes() {
-				b.WriteRune(cw)
+				scratch = utf8.AppendRune(scratch, cw)
 			}
 		}
-		line := b.String()
 		if trim {
-			line = strings.TrimRight(line, " ")
+			scratch = trimSpacesRight(scratch)
 		}
-		lines = append(lines, line)
+		out = append(out, scratch...)
 	}
-	return strings.Join(lines, "\n")
+	return string(out)
+}
+
+func trimSpacesRight(b []byte) []byte {
+	for len(b) > 0 && b[len(b)-1] == ' ' {
+		b = b[:len(b)-1]
+	}
+	return b
 }
 
 func normalize(a, b Point) Range {

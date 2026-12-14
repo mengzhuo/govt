@@ -2,7 +2,10 @@ package govt_test
 
 import . "github.com/mengzhuo/govt"
 
-import "testing"
+import (
+	"fmt"
+	"testing"
+)
 
 // Ghostty: "Parser end with CAN or SUB cancels the command"
 func TestOSCCancel(t *testing.T) {
@@ -95,5 +98,57 @@ func TestOSCLimitIncludesPrefix(t *testing.T) {
 	p.WriteString("\x1b]52;abcd\x07")
 	if len(h.osc) != 0 {
 		t.Fatalf("limit OSC = %v", h.osc)
+	}
+}
+
+// Parser Reset keeps a configured OSC limit.
+func TestOSCLimitSurvivesReset(t *testing.T) {
+	h := &capture{}
+	p := NewParser(h)
+	p.SetMaxOSC(8)
+	p.Reset()
+	p.WriteString("\x1b]52;abcdefghij\x07")
+	if len(h.osc) != 0 {
+		t.Fatalf("overflow after reset = %v", h.osc)
+	}
+	p.WriteString("\x1b]2;ok\x07")
+	if len(h.osc) != 1 || h.osc[0] != "2;ok" {
+		t.Fatalf("recovery after reset = %v", h.osc)
+	}
+}
+
+// Unreferenced OSC 8 links are swept once the table grows past an interval.
+func TestHyperlinkTablePrunesUnreferenced(t *testing.T) {
+	term := New(Options{Cols: 20, Rows: 2})
+	var lastURI string
+	for i := 0; i < 2048; i++ {
+		lastURI = fmt.Sprintf("https://example.com/%d", i)
+		term.WriteString("\x1b]8;;" + lastURI + "\x1b\\x\x1b]8;;\x1b\\\r")
+	}
+	if n := len(term.Hyperlinks()); n > 2 {
+		t.Fatalf("hyperlink table retained %d entries", n)
+	}
+	link := term.Cell(0, 0).Link
+	if link == 0 || term.HyperlinkURI(link) != lastURI {
+		t.Fatalf("visible link = %d %q, want %q", link, term.HyperlinkURI(link), lastURI)
+	}
+}
+
+// Hyperlink snapshots are shared until the link table changes.
+func TestHyperlinkSnapshotInvalidates(t *testing.T) {
+	term := New(Options{Cols: 20, Rows: 2})
+	term.WriteString("\x1b]8;;https://a.example\x1b\\x\x1b]8;;\x1b\\")
+	first := term.Hyperlinks()
+	if len(first) != 1 {
+		t.Fatalf("first snapshot = %v", first)
+	}
+	term.WriteString("\x1b]8;;https://b.example\x1b\\y\x1b]8;;\x1b\\")
+	second := term.Hyperlinks()
+	if len(second) != 2 || len(first) != 1 {
+		t.Fatalf("snapshots: first=%v second=%v", first, second)
+	}
+	term.Reset()
+	if got := term.Hyperlinks(); got != nil {
+		t.Fatalf("reset links = %v", got)
 	}
 }

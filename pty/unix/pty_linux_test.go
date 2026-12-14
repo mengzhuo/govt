@@ -117,3 +117,43 @@ func TestExecReplace(t *testing.T) {
 	}
 	_ = tr.Close()
 }
+
+func TestSlaveKeepsDefaultLineDiscipline(t *testing.T) {
+	tr, err := Start(Config{
+		Command: "/bin/sh",
+		Args:    []string{"-c", "printf 'a\\nb\\n'"},
+		Cols:    80,
+		Rows:    24,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer tr.Close()
+	got := make(chan []byte, 1)
+	go func() {
+		var out []byte
+		buf := make([]byte, 4096)
+		for {
+			n, err := tr.Read(buf)
+			if n > 0 {
+				out = append(out, buf[:n]...)
+				if bytes.Contains(out, []byte("a\r\nb\r\n")) {
+					got <- out
+					return
+				}
+			}
+			if err != nil {
+				got <- out
+				return
+			}
+		}
+	}()
+	select {
+	case out := <-got:
+		if !bytes.Contains(out, []byte("a\r\nb\r\n")) {
+			t.Fatalf("output = %q; expected ONLCR translation", out)
+		}
+	case <-time.After(10 * time.Second):
+		t.Fatal("timeout waiting for PTY output")
+	}
+}

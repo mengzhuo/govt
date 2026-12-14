@@ -185,7 +185,6 @@ func (p *Parser) Reset() {
 	p.overflow = false
 	p.oscBuf = p.oscBuf[:0]
 	p.oscOverflow = false
-	p.maxOSC = maxStringLength
 	p.utf8N = 0
 }
 
@@ -427,250 +426,301 @@ func (p *Parser) finalizeParams() {
 
 // transition returns the next state and transition action for byte c.
 func (p *Parser) transition(c byte) (State, parserAction) {
-	// String states treat most bytes as payload, overriding the generic C1
-	// rules below.
 	switch p.state {
 	case StateOSCString:
-		switch c {
-		case 0x07:
-			return StateGround, actNone
-		case 0x18, 0x1a:
-			return StateGround, actExecute
-		case 0x1b:
-			return StateEscape, actNone
-		}
-		if c < 0x20 {
-			return p.state, actIgnore
-		}
-		return p.state, actOSCPut
-
+		return transitionOSC(c)
 	case StateDCSPassthrough:
-		switch c {
-		case 0x18, 0x1a:
-			return StateGround, actExecute
-		case 0x1b:
-			return StateEscape, actNone
-		}
-		if c == 0x7f {
-			return p.state, actIgnore
-		}
-		return p.state, actPut
-
+		return transitionDCSPassthrough(c)
 	case StateDCSIgnore:
-		switch c {
-		case 0x18, 0x1a:
-			return StateGround, actExecute
-		case 0x1b:
-			return StateEscape, actNone
-		}
-		if c < 0x20 || c >= 0x80 {
-			return p.state, actIgnore
-		}
-		return p.state, actNone
-
+		return transitionDCSIgnore(c)
 	case StateSOSPMAPCString:
-		switch c {
-		case 0x18, 0x1a:
-			return StateGround, actExecute
-		case 0x1b:
-			return StateEscape, actNone
+		if st, act, ok := transitionAPC(c); ok {
+			return st, act
 		}
-		if c <= 0x7f {
-			return p.state, actAPCPut
-		}
-		// High bytes fall through to the C1 rules.
 	}
+	if st, act, ok := transitionC1(c); ok {
+		return st, act
+	}
+	return transitionState(p.state, c)
+}
 
-	// Transitions that apply in every state, unless overridden above.
+func transitionOSC(c byte) (State, parserAction) {
+	switch c {
+	case 0x07:
+		return StateGround, actNone
+	case 0x18, 0x1a:
+		return StateGround, actExecute
+	case 0x1b:
+		return StateEscape, actNone
+	}
+	if c < 0x20 {
+		return StateOSCString, actIgnore
+	}
+	return StateOSCString, actOSCPut
+}
+
+func transitionDCSPassthrough(c byte) (State, parserAction) {
 	switch c {
 	case 0x18, 0x1a:
 		return StateGround, actExecute
 	case 0x1b:
 		return StateEscape, actNone
+	}
+	if c == 0x7f {
+		return StateDCSPassthrough, actIgnore
+	}
+	return StateDCSPassthrough, actPut
+}
+
+func transitionDCSIgnore(c byte) (State, parserAction) {
+	switch c {
+	case 0x18, 0x1a:
+		return StateGround, actExecute
+	case 0x1b:
+		return StateEscape, actNone
+	}
+	if c < 0x20 || c >= 0x80 {
+		return StateDCSIgnore, actIgnore
+	}
+	return StateDCSIgnore, actNone
+}
+
+func transitionAPC(c byte) (State, parserAction, bool) {
+	switch c {
+	case 0x18, 0x1a:
+		return StateGround, actExecute, true
+	case 0x1b:
+		return StateEscape, actNone, true
+	}
+	if c <= 0x7f {
+		return StateSOSPMAPCString, actAPCPut, true
+	}
+	return 0, actNone, false
+}
+
+func transitionC1(c byte) (State, parserAction, bool) {
+	switch c {
+	case 0x18, 0x1a:
+		return StateGround, actExecute, true
+	case 0x1b:
+		return StateEscape, actNone, true
 	case 0x90:
-		return StateDCSEntry, actNone
+		return StateDCSEntry, actNone, true
 	case 0x98, 0x9e, 0x9f:
-		return StateSOSPMAPCString, actNone
+		return StateSOSPMAPCString, actNone, true
 	case 0x9b:
-		return StateCSIEntry, actNone
+		return StateCSIEntry, actNone, true
 	case 0x9c:
-		return StateGround, actNone
+		return StateGround, actNone, true
 	case 0x9d:
-		return StateOSCString, actNone
+		return StateOSCString, actNone, true
 	}
 	if c >= 0x80 && c <= 0x9f {
-		return StateGround, actExecute
+		return StateGround, actExecute, true
 	}
+	return 0, actNone, false
+}
 
-	switch p.state {
+func transitionState(state State, c byte) (State, parserAction) {
+	switch state {
 	case StateGround:
-		switch {
-		case c == 0x7f:
-			return p.state, actPrint
-		case c < 0x20:
-			return p.state, actExecute
-		case c <= 0x7f:
-			return p.state, actPrint
-		default:
-			return p.state, actNone
-		}
-
+		return transitionGround(c)
 	case StateEscape:
-		switch {
-		case c < 0x20:
-			return p.state, actExecute
-		case c == 0x7f:
-			return p.state, actIgnore
-		case c < 0x30:
-			return StateEscapeIntermediate, actCollect
-		case c == 0x50:
-			return StateDCSEntry, actNone
-		case c == 0x58, c == 0x5e, c == 0x5f:
-			return StateSOSPMAPCString, actNone
-		case c == 0x5b:
-			return StateCSIEntry, actNone
-		case c == 0x5d:
-			return StateOSCString, actNone
-		case c <= 0x7e:
-			return StateGround, actESCDispatch
-		default:
-			return p.state, actNone
-		}
-
+		return transitionEscape(c)
 	case StateEscapeIntermediate:
-		switch {
-		case c < 0x20:
-			return p.state, actExecute
-		case c < 0x30:
-			return p.state, actCollect
-		case c == 0x7f:
-			return p.state, actIgnore
-		case c <= 0x7e:
-			return StateGround, actESCDispatch
-		default:
-			return p.state, actNone
-		}
-
+		return transitionEscapeIntermediate(c)
 	case StateCSIEntry:
-		switch {
-		case c < 0x20:
-			return p.state, actExecute
-		case c == 0x7f:
-			return p.state, actIgnore
-		case c < 0x30:
-			return StateCSIIntermediate, actCollect
-		case c < 0x3a, c == 0x3b:
-			return StateCSIParam, actParam
-		case c == 0x3a:
-			return StateCSIIgnore, actNone
-		case c < 0x40:
-			return StateCSIParam, actCollect
-		case c <= 0x7e:
-			return StateGround, actCSIDispatch
-		default:
-			return p.state, actNone
-		}
-
+		return transitionCSIEntry(c)
 	case StateCSIParam:
-		switch {
-		case c < 0x20:
-			return p.state, actExecute
-		case c == 0x7f:
-			return p.state, actIgnore
-		case c < 0x30:
-			return StateCSIIntermediate, actCollect
-		case c < 0x3a, c == 0x3a, c == 0x3b:
-			return p.state, actParam
-		case c < 0x40:
-			return StateCSIIgnore, actNone
-		case c <= 0x7e:
-			return StateGround, actCSIDispatch
-		default:
-			return p.state, actNone
-		}
-
+		return transitionCSIParam(c)
 	case StateCSIIntermediate:
-		switch {
-		case c < 0x20:
-			return p.state, actExecute
-		case c < 0x30:
-			return p.state, actCollect
-		case c == 0x7f:
-			return p.state, actIgnore
-		case c < 0x40:
-			return StateCSIIgnore, actNone
-		case c <= 0x7e:
-			return StateGround, actCSIDispatch
-		default:
-			return p.state, actNone
-		}
-
+		return transitionCSIIntermediate(c)
 	case StateCSIIgnore:
-		switch {
-		case c < 0x20:
-			return p.state, actExecute
-		case c <= 0x3f:
-			return p.state, actIgnore
-		case c == 0x7f:
-			return p.state, actIgnore
-		case c <= 0x7e:
-			return StateGround, actNone
-		default:
-			return p.state, actNone
-		}
-
+		return transitionCSIIgnore(c)
 	case StateDCSEntry:
-		switch {
-		case c < 0x20:
-			return p.state, actIgnore
-		case c < 0x30:
-			return StateDCSIntermediate, actCollect
-		case c < 0x3a, c == 0x3b:
-			return StateDCSParam, actParam
-		case c == 0x3a:
-			return StateDCSIgnore, actNone
-		case c < 0x40:
-			return StateDCSParam, actCollect
-		case c <= 0x7e:
-			return StateDCSPassthrough, actNone
-		default:
-			return p.state, actNone
-		}
-
+		return transitionDCSEntry(c)
 	case StateDCSParam:
-		switch {
-		case c < 0x20:
-			return p.state, actIgnore
-		case c < 0x30:
-			return StateDCSIntermediate, actCollect
-		case c < 0x3a, c == 0x3b:
-			return p.state, actParam
-		case c == 0x7f:
-			return p.state, actIgnore
-		case c < 0x40:
-			return StateDCSIgnore, actNone
-		case c <= 0x7e:
-			return StateDCSPassthrough, actNone
-		default:
-			return p.state, actNone
-		}
-
+		return transitionDCSParam(c)
 	case StateDCSIntermediate:
-		switch {
-		case c < 0x20:
-			return p.state, actIgnore
-		case c < 0x30:
-			return p.state, actCollect
-		case c == 0x7f:
-			return p.state, actIgnore
-		case c < 0x40:
-			return StateDCSIgnore, actNone
-		case c <= 0x7e:
-			return StateDCSPassthrough, actNone
-		default:
-			return p.state, actNone
-		}
+		return transitionDCSIntermediate(c)
 	}
+	return state, actNone
+}
 
-	return p.state, actNone
+func transitionGround(c byte) (State, parserAction) {
+	switch {
+	case c == 0x7f:
+		return StateGround, actPrint
+	case c < 0x20:
+		return StateGround, actExecute
+	case c <= 0x7f:
+		return StateGround, actPrint
+	default:
+		return StateGround, actNone
+	}
+}
+
+func transitionEscape(c byte) (State, parserAction) {
+	switch {
+	case c < 0x20:
+		return StateEscape, actExecute
+	case c == 0x7f:
+		return StateEscape, actIgnore
+	case c < 0x30:
+		return StateEscapeIntermediate, actCollect
+	case c == 0x50:
+		return StateDCSEntry, actNone
+	case c == 0x58, c == 0x5e, c == 0x5f:
+		return StateSOSPMAPCString, actNone
+	case c == 0x5b:
+		return StateCSIEntry, actNone
+	case c == 0x5d:
+		return StateOSCString, actNone
+	case c <= 0x7e:
+		return StateGround, actESCDispatch
+	default:
+		return StateEscape, actNone
+	}
+}
+
+func transitionEscapeIntermediate(c byte) (State, parserAction) {
+	switch {
+	case c < 0x20:
+		return StateEscapeIntermediate, actExecute
+	case c < 0x30:
+		return StateEscapeIntermediate, actCollect
+	case c == 0x7f:
+		return StateEscapeIntermediate, actIgnore
+	case c <= 0x7e:
+		return StateGround, actESCDispatch
+	default:
+		return StateEscapeIntermediate, actNone
+	}
+}
+
+func transitionCSIEntry(c byte) (State, parserAction) {
+	switch {
+	case c < 0x20:
+		return StateCSIEntry, actExecute
+	case c == 0x7f:
+		return StateCSIEntry, actIgnore
+	case c < 0x30:
+		return StateCSIIntermediate, actCollect
+	case c < 0x3a, c == 0x3b:
+		return StateCSIParam, actParam
+	case c == 0x3a:
+		return StateCSIIgnore, actNone
+	case c < 0x40:
+		return StateCSIParam, actCollect
+	case c <= 0x7e:
+		return StateGround, actCSIDispatch
+	default:
+		return StateCSIEntry, actNone
+	}
+}
+
+func transitionCSIParam(c byte) (State, parserAction) {
+	switch {
+	case c < 0x20:
+		return StateCSIParam, actExecute
+	case c == 0x7f:
+		return StateCSIParam, actIgnore
+	case c < 0x30:
+		return StateCSIIntermediate, actCollect
+	case c < 0x3a, c == 0x3a, c == 0x3b:
+		return StateCSIParam, actParam
+	case c < 0x40:
+		return StateCSIIgnore, actNone
+	case c <= 0x7e:
+		return StateGround, actCSIDispatch
+	default:
+		return StateCSIParam, actNone
+	}
+}
+
+func transitionCSIIntermediate(c byte) (State, parserAction) {
+	switch {
+	case c < 0x20:
+		return StateCSIIntermediate, actExecute
+	case c < 0x30:
+		return StateCSIIntermediate, actCollect
+	case c == 0x7f:
+		return StateCSIIntermediate, actIgnore
+	case c < 0x40:
+		return StateCSIIgnore, actNone
+	case c <= 0x7e:
+		return StateGround, actCSIDispatch
+	default:
+		return StateCSIIntermediate, actNone
+	}
+}
+
+func transitionCSIIgnore(c byte) (State, parserAction) {
+	switch {
+	case c < 0x20:
+		return StateCSIIgnore, actExecute
+	case c <= 0x3f:
+		return StateCSIIgnore, actIgnore
+	case c == 0x7f:
+		return StateCSIIgnore, actIgnore
+	case c <= 0x7e:
+		return StateGround, actNone
+	default:
+		return StateCSIIgnore, actNone
+	}
+}
+
+func transitionDCSEntry(c byte) (State, parserAction) {
+	switch {
+	case c < 0x20:
+		return StateDCSEntry, actIgnore
+	case c < 0x30:
+		return StateDCSIntermediate, actCollect
+	case c < 0x3a, c == 0x3b:
+		return StateDCSParam, actParam
+	case c == 0x3a:
+		return StateDCSIgnore, actNone
+	case c < 0x40:
+		return StateDCSParam, actCollect
+	case c <= 0x7e:
+		return StateDCSPassthrough, actNone
+	default:
+		return StateDCSEntry, actNone
+	}
+}
+
+func transitionDCSParam(c byte) (State, parserAction) {
+	switch {
+	case c < 0x20:
+		return StateDCSParam, actIgnore
+	case c < 0x30:
+		return StateDCSIntermediate, actCollect
+	case c < 0x3a, c == 0x3b:
+		return StateDCSParam, actParam
+	case c == 0x7f:
+		return StateDCSParam, actIgnore
+	case c < 0x40:
+		return StateDCSIgnore, actNone
+	case c <= 0x7e:
+		return StateDCSPassthrough, actNone
+	default:
+		return StateDCSParam, actNone
+	}
+}
+
+func transitionDCSIntermediate(c byte) (State, parserAction) {
+	switch {
+	case c < 0x20:
+		return StateDCSIntermediate, actIgnore
+	case c < 0x30:
+		return StateDCSIntermediate, actCollect
+	case c == 0x7f:
+		return StateDCSIntermediate, actIgnore
+	case c < 0x40:
+		return StateDCSIgnore, actNone
+	case c <= 0x7e:
+		return StateDCSPassthrough, actNone
+	default:
+		return StateDCSIntermediate, actNone
+	}
 }

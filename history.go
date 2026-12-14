@@ -39,6 +39,11 @@ func (t *Terminal) HistoryCell(row, col int) Cell { return t.screen.HistoryCell(
 // HistoryRow returns an immutable copy of a history row.
 func (t *Terminal) HistoryRow(row int) RowView { return t.screen.HistoryRow(row) }
 
+// HistoryRowRef returns a history row view whose Cells slice aliases terminal
+// storage. The view is only valid until the next terminal mutation; callers
+// that retain it must copy the cells or use HistoryRow.
+func (t *Terminal) HistoryRowRef(row int) RowView { return t.screen.HistoryRowRef(row) }
+
 // HistoryRowLen returns the cell count of a history row without copying it.
 func (t *Terminal) HistoryRowLen(row int) int {
 	r, ok := t.screen.historyRow(row)
@@ -84,6 +89,16 @@ func (s *Screen) HistoryRow(row int) RowView {
 		cells[i].Combining = cells[i].Combining.Clone()
 	}
 	return RowView{Cells: cells, Wrapped: r.Wrapped, ID: r.ID, Gen: r.Gen, Styled: r.Styled, Prompt: r.Prompt}
+}
+
+// HistoryRowRef returns a history row view whose Cells slice aliases screen
+// storage. It is only valid until the next screen mutation.
+func (s *Screen) HistoryRowRef(row int) RowView {
+	r, ok := s.historyRow(row)
+	if !ok {
+		return RowView{}
+	}
+	return RowView{Cells: r.Cells, Wrapped: r.Wrapped, ID: r.ID, Gen: r.Gen, Styled: r.Styled, Prompt: r.Prompt}
 }
 
 // RowID returns the logical-line ID for a history row.

@@ -43,3 +43,19 @@ func TestFindFrame(t *testing.T) {
 		t.Fatalf("first = %+v", got[0])
 	}
 }
+
+func TestFindFrameCaseFoldColumns(t *testing.T) {
+	f := render.Frame{Rows: []render.Row{{Cells: []govt.Cell{{Rune: '\u212a'}, {Rune: 'x'}}}}}
+	got := FindFrame(f, "x", Options{})
+	if len(got) != 1 || got[0].Col != 1 || got[0].End != 2 {
+		t.Fatalf("x = %+v", got)
+	}
+	got = FindFrame(f, "k", Options{})
+	if len(got) != 1 || got[0].Col != 0 || got[0].End != 1 {
+		t.Fatalf("k = %+v", got)
+	}
+	got = FindFrame(f, "KX", Options{})
+	if len(got) != 1 || got[0].Col != 0 || got[0].End != 2 {
+		t.Fatalf("KX = %+v", got)
+	}
+}

@@ -231,7 +231,9 @@ go vet ./...
 go test -run '^$' -fuzz=FuzzTerminal -fuzztime=30s
 ~~~
 
-Current coverage is about 90% of statements. Windows CI also runs ConPTY
+CI uploads statement coverage on every run; see Codecov for the current
+figure (the black-box parity suite is not attributed to root-package
+coverage without -coverpkg). Windows CI also runs ConPTY
 round-trip and resize tests when ConPTY is available. See
 [.github/workflows/ci.yml](.github/workflows/ci.yml).
 

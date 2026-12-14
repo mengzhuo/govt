@@ -2,6 +2,78 @@
 
 All notable changes to this project are documented here.
 
+## [0.8.0] - 2026-12-14
+
+### Tooling
+
+- All production functions now meet the cyclomatic complexity gate of 25;
+  `scripts/cyclo-allow.txt` has no baseline entries.
+- CI runs a benchmark smoke job and uploads its output as an artifact.
+
+### Added
+
+- `Terminal.HistoryRowRef` and `Screen.HistoryRowRef` expose a read-only row
+  view whose Cells slice aliases terminal storage, avoiding a cell copy when
+  a renderer, search or selection reads a row immediately. Retained rows must
+  still use `HistoryRow`.
+
+- `render.FrameBuffer` reuses row, cell and dirty storage across repeated
+  `Capture` calls for renderers that consume frames synchronously.
+- `KeyEncoder.EncodeTo`, `MouseEncoder.EncodeTo`, `MouseEncoder.EncodeWithTo`
+  and `KittySequence.EncodeTo` append encoded bytes to a caller-provided
+  buffer, allowing allocation-free input encoding.
+
+### Fixed
+
+- `Session.Attach` no longer races with `Close` over helper-goroutine
+  accounting or reads the terminal size outside the session lock;
+  `Session.Resize` rejects invalid dimensions before mutating terminal state;
+  `SetOnExit` fires a replacement callback registered after exit.
+- `render.Diff` marks rows dirty when only `Cell.Semantic` or `Cell.Protected`
+  changes.
+- Case-insensitive `search` maps matches to cells through the folded rune's
+  source column, fixing column numbers when lowercasing changes UTF-8 byte
+  length (for example U+212A KELVIN SIGN).
+- `Parser.Reset` preserves the OSC limit set by `SetMaxOSC`.
+- Windows ConPTY waits for the child from one waiter goroutine and no longer
+  closes the process handle while `Wait` is in flight; `Resize` and `Close`
+  serialize pseudo-console use.
+- Linux PTYs leave the slave on the default line discipline, keeping output
+  newline translation and signal characters working.
+
+### Changed
+
+- Documented that `Session.Subscribe` callbacks must not call `Close`.
+- The OSC 8 hyperlink table now sweeps unreferenced links whenever 1024 new
+  links have been registered, so long sessions do not retain stale URIs.
+- `Terminal.Hyperlinks` now returns an immutable snapshot shared by render
+  frames instead of a fresh copy per call. Callers must not modify the
+  returned map; copy it first if a mutable view is needed. It still returns
+  nil when there are no links.
+
+### Performance
+
+- `render.Capture` copies all row cells into one backing slice and
+  `Tracker.Capture` no longer allocates a second dirty slice: a 120x40
+  capture drops from 43 to 3 allocs/op.
+- Selection and search read history rows through `HistoryRowRef`; search no
+  longer builds a per-row byte-to-column map or a per-row text string.
+  `Selection.Text` over a blank tail drops from 30 to 1 alloc/op and 97 KiB
+  to 5 B; a 100-row selection drops from 215 to 3 allocs/op; terminal
+  history search matches drop from 3015 to 17 allocs/op.
+- `Session` reuses its dispatcher callback slice, and `Terminal.Hyperlinks`
+  reuses the terminal's immutable hyperlink snapshot instead of copying it
+  for every frame.
+- `Selection.Text` now builds its multi-row result in one output buffer,
+  and the input encoders use append-based sequence building instead of
+  `fmt.Sprintf` (F5 and SGR mouse press drop from 2 to 1 alloc/op).
+- `FrameBuffer.Capture` reuses storage across captures (about 6 us and 0
+  allocs/op versus about 56 us and 3 allocs/op for one-off `Capture`), and
+  the new `EncodeTo` input APIs encode into a reused buffer with 0 allocs/op.
+- Parser, terminal, screen, selection, input, keybind and mode dispatch code
+  was split into focused helpers; every production function is now within
+  the complexity limit without baseline exceptions.
+
 ## [0.7.0] - 2026-12-09
 
 ### Tooling

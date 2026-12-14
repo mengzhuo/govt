@@ -33,8 +33,19 @@ func hasIntermediate(ii []byte, b byte) bool {
 
 func (t *Terminal) CSI(p *CSIParams, intermediates []byte, final byte) {
 	s := t.screen
-	priv := byte(0)
-	var hasDollar, hasSpace, hasBang bool
+	priv, hasDollar, hasSpace, hasBang := csiPrefixes(intermediates)
+	// Colon sub-parameters are only meaningful for SGR; like Ghostty,
+	// drop other colon-separated commands instead of misinterpreting them.
+	if final != 'm' && p.Sep != 0 {
+		return
+	}
+	if t.csiControl(s, p, intermediates, final, priv, hasDollar, hasSpace, hasBang) {
+		return
+	}
+	t.csiMove(s, p, final)
+}
+
+func csiPrefixes(intermediates []byte) (priv byte, hasDollar, hasSpace, hasBang bool) {
 	for _, b := range intermediates {
 		switch b {
 		case '?', '>', '<', '=':
@@ -49,133 +60,165 @@ func (t *Terminal) CSI(p *CSIParams, intermediates []byte, final byte) {
 			hasBang = true
 		}
 	}
+	return priv, hasDollar, hasSpace, hasBang
+}
 
-	// Colon sub-parameters are only meaningful for SGR; like Ghostty,
-	// drop other colon-separated commands instead of misinterpreting them.
-	if final != 'm' && p.Sep != 0 {
-		return
-	}
-
+func (t *Terminal) csiControl(s *Screen, p *CSIParams, intermediates []byte, final, priv byte, hasDollar, hasSpace, hasBang bool) bool {
 	switch final {
 	case 'm':
-		if priv == '>' && p.N > 0 && int(p.V[0]) == 4 {
-			level := 0
-			if p.N > 1 {
-				level = int(p.V[1])
-			}
-			if level < 0 {
-				level = 0
-			}
-			if level > 2 {
-				level = 2
-			}
-			t.modifyOtherKeys = uint8(level)
-			t.touch()
-			return
-		}
-		if priv == '?' && p.N > 0 && int(p.V[0]) == 4 {
-			t.respond(fmt.Sprintf("\x1b[>4;%dm", t.modifyOtherKeys))
-			return
-		}
-		t.sgr(p)
-		return
+		t.csiSGR(p, priv)
 	case 'h', 'l':
-		on := final == 'h'
-		for i := 0; i < p.N; i++ {
-			mode := int(p.V[i])
-			if priv == '?' {
-				t.setDECMode(mode, on)
-			} else {
-				t.setANSIMode(mode, on)
-			}
-		}
-		return
+		t.csiSetModes(p, priv, final == 'h')
 	case 'p':
-		if hasDollar && (priv == '?' || priv == 0) {
-			t.reportMode(priv, paramInt(p, 0, 0))
-			return
-		}
-		if hasBang {
-			t.softReset()
-			return
-		}
-		return
+		t.csiParamReport(p, priv, hasDollar, hasBang)
 	case 'q':
-		if hasSpace {
-			t.setCursorStyle(paramInt(p, 0, 0))
-			return
-		}
-		if hasIntermediate(intermediates, '"') {
-			if paramInt(p, 0, 0) == 1 {
-				t.SetProtectedMode(ProtectedISO)
-			} else {
-				t.SetProtectedMode(ProtectedOff)
-			}
-			return
-		}
-		if priv == '>' {
-			if !t.suppressXTVERSION {
-				t.respond("\x1bP>|govt " + Version + "\x1b\\")
-			}
-			return
-		}
-		return
+		t.csiQuery(p, intermediates, priv, hasSpace)
 	case 'c':
-		switch priv {
-		case '>':
-			t.respond(DASecondary{}.Encode())
-			return
-		case '=':
-			t.respond(DATertiary{}.Encode())
-			return
-		}
-		t.respondDA1()
-		return
+		t.csiDeviceAttributes(priv)
 	case 'n':
 		t.deviceStatusReport(priv, paramInt(p, 0, 0))
-		return
 	case 'r':
 		t.setScrollRegion(p)
-		return
 	case 's':
-		if t.decMode(69) && p.N > 0 {
-			t.setLeftRightMargins(p)
-			return
-		}
-		s.saveCursor(t.decMode(6))
-		return
+		t.csiSaveMargins(s, p)
 	case 'u':
-		if priv == '>' || priv == '=' {
-			flags := paramInt(p, 0, 0)
-			mode := 1
-			if priv == '=' {
-				mode = paramInt(p, 1, 1)
-			}
-			t.setKittyKeyboard(flags, mode)
-			return
-		}
-		if priv == '?' {
-			t.respond(fmt.Sprintf("\x1b[?%du", t.kittyKeyboard))
-			return
-		}
-		if origin, ok := s.restoreCursor(); ok {
-			t.setDECModeState(6, origin)
-		}
-		return
+		t.csiRestoreKitty(s, p, priv)
 	case 't':
 		t.windowOp(p)
-		return
 	case 'x':
 		t.respond("\x1b[2;1;1;112;112;1;0x")
-		return
 	case 'g':
 		t.tabClear(paramInt(p, 0, 0))
-		return
 	case 'b':
 		t.repeatLast(paramCount(p, 0))
+	default:
+		return false
+	}
+	return true
+}
+
+func (t *Terminal) csiSGR(p *CSIParams, priv byte) {
+	if priv == '>' && p.N > 0 && int(p.V[0]) == 4 {
+		level := 0
+		if p.N > 1 {
+			level = int(p.V[1])
+		}
+		if level < 0 {
+			level = 0
+		}
+		if level > 2 {
+			level = 2
+		}
+		t.modifyOtherKeys = uint8(level)
+		t.touch()
 		return
 	}
+	if priv == '?' && p.N > 0 && int(p.V[0]) == 4 {
+		t.respond(fmt.Sprintf("\x1b[>4;%dm", t.modifyOtherKeys))
+		return
+	}
+	t.sgr(p)
+}
 
+func (t *Terminal) csiSetModes(p *CSIParams, priv byte, on bool) {
+	for i := 0; i < p.N; i++ {
+		mode := int(p.V[i])
+		if priv == '?' {
+			t.setDECMode(mode, on)
+		} else {
+			t.setANSIMode(mode, on)
+		}
+	}
+}
+
+func (t *Terminal) csiParamReport(p *CSIParams, priv byte, hasDollar, hasBang bool) {
+	if hasDollar && (priv == '?' || priv == 0) {
+		t.reportMode(priv, paramInt(p, 0, 0))
+		return
+	}
+	if hasBang {
+		t.softReset()
+	}
+}
+
+func (t *Terminal) csiQuery(p *CSIParams, intermediates []byte, priv byte, hasSpace bool) {
+	if hasSpace {
+		t.setCursorStyle(paramInt(p, 0, 0))
+		return
+	}
+	if hasIntermediate(intermediates, '"') {
+		if paramInt(p, 0, 0) == 1 {
+			t.SetProtectedMode(ProtectedISO)
+		} else {
+			t.SetProtectedMode(ProtectedOff)
+		}
+		return
+	}
+	if priv == '>' && !t.suppressXTVERSION {
+		t.respond("\x1bP>|govt " + Version + "\x1b\\")
+	}
+}
+
+func (t *Terminal) csiDeviceAttributes(priv byte) {
+	switch priv {
+	case '>':
+		t.respond(DASecondary{}.Encode())
+	case '=':
+		t.respond(DATertiary{}.Encode())
+	default:
+		t.respondDA1()
+	}
+}
+
+func (t *Terminal) csiSaveMargins(s *Screen, p *CSIParams) {
+	if t.decMode(69) && p.N > 0 {
+		t.setLeftRightMargins(p)
+		return
+	}
+	s.saveCursor(t.decMode(6))
+}
+
+func (t *Terminal) csiRestoreKitty(s *Screen, p *CSIParams, priv byte) {
+	if priv == '>' || priv == '=' {
+		flags := paramInt(p, 0, 0)
+		mode := 1
+		if priv == '=' {
+			mode = paramInt(p, 1, 1)
+		}
+		t.setKittyKeyboard(flags, mode)
+		return
+	}
+	if priv == '?' {
+		t.respond(fmt.Sprintf("\x1b[?%du", t.kittyKeyboard))
+		return
+	}
+	if origin, ok := s.restoreCursor(); ok {
+		t.setDECModeState(6, origin)
+	}
+}
+
+func (t *Terminal) csiMove(s *Screen, p *CSIParams, final byte) {
+	switch final {
+	case 'A', 'B', 'E', 'F', 'e':
+		t.csiMoveVertical(s, p, final)
+	case 'C', 'D', 'a':
+		t.csiMoveHorizontal(s, p, final)
+	case 'G', 0x60:
+		t.csiMoveColumn(s, p)
+	case 'd':
+		t.csiMoveRow(s, p)
+	case 'H', 'f':
+		t.cursorPosition(p)
+	case 'I', 'Z':
+		t.csiTab(s, p, final)
+	case 'J', 'K':
+		t.csiErase(s, p, final)
+	case 'L', 'M', 'P', '@', 'X', 'S', 'T':
+		t.csiEdit(s, p, final)
+	}
+}
+
+func (t *Terminal) csiMoveVertical(s *Screen, p *CSIParams, final byte) {
 	switch final {
 	case 'A':
 		n := paramCount(p, 0)
@@ -188,31 +231,23 @@ func (t *Terminal) CSI(p *CSIParams, intermediates []byte, final byte) {
 			y = limit
 		}
 		s.setCursor(s.cursor.X, y)
-	case 'B':
+	case 'B', 'e':
 		n := paramCount(p, 0)
 		y := s.cursor.Y + n
 		limit := s.rows - 1
-		if s.cursor.Y <= s.bottom {
+		if final == 'B' && s.cursor.Y <= s.bottom {
 			limit = s.bottom
+		} else if final == 'e' && y > s.bottom {
+			y = s.bottom
 		}
 		if y > limit {
 			y = limit
 		}
-		s.setCursor(s.cursor.X, y)
-	case 'C':
-		n := paramCount(p, 0)
-		x := s.cursor.X + n
-		limit := s.cols - 1
-		if t.decMode(69) && s.cursor.X >= s.left && s.cursor.X <= s.right {
-			limit = s.right
+		x := s.cursor.X
+		if final == 'e' {
+			x = s.cursor.X
 		}
-		if x > limit {
-			x = limit
-		}
-		s.setCursor(x, s.cursor.Y)
-	case 'D':
-		t.cursorBack(paramCount(p, 0))
-		return
+		s.setCursor(x, y)
 	case 'E':
 		n := paramCount(p, 0)
 		y := s.cursor.Y + n
@@ -233,31 +268,81 @@ func (t *Terminal) CSI(p *CSIParams, intermediates []byte, final byte) {
 			y = 0
 		}
 		s.setCursor(0, y)
-	case 'G', 0x60:
-		x := paramCount(p, 0) - 1
-		maxX := s.cols - 1
-		if t.decMode(6) {
-			x += s.left
-			maxX = s.right
+	}
+}
+
+func (t *Terminal) csiMoveHorizontal(s *Screen, p *CSIParams, final byte) {
+	switch final {
+	case 'C':
+		n := paramCount(p, 0)
+		x := s.cursor.X + n
+		limit := s.cols - 1
+		if t.decMode(69) && s.cursor.X >= s.left && s.cursor.X <= s.right {
+			limit = s.right
 		}
-		if x > maxX {
-			x = maxX
+		if x > limit {
+			x = limit
 		}
 		s.setCursor(x, s.cursor.Y)
-	case 'H', 'f':
-		t.cursorPosition(p)
-	case 'I':
-		s.tabForward(paramCount(p, 0), t.tabs)
-	case 'Z':
-		limit := 0
-		if t.decMode(6) {
-			limit = s.left
+	case 'D':
+		t.cursorBack(paramCount(p, 0))
+	case 'a':
+		x := s.cursor.X + paramCount(p, 0)
+		if x >= s.cols {
+			x = s.cols - 1
 		}
-		s.tabBackward(paramCount(p, 0), t.tabs, limit)
-	case 'J':
+		s.setCursor(x, s.cursor.Y)
+	}
+}
+
+func (t *Terminal) csiMoveColumn(s *Screen, p *CSIParams) {
+	x := paramCount(p, 0) - 1
+	maxX := s.cols - 1
+	if t.decMode(6) {
+		x += s.left
+		maxX = s.right
+	}
+	if x > maxX {
+		x = maxX
+	}
+	s.setCursor(x, s.cursor.Y)
+}
+
+func (t *Terminal) csiMoveRow(s *Screen, p *CSIParams) {
+	y := paramCount(p, 0) - 1
+	maxY := s.rows - 1
+	if t.decMode(6) {
+		y += s.top
+		maxY = s.bottom
+	}
+	if y > maxY {
+		y = maxY
+	}
+	s.setCursor(s.cursor.X, y)
+}
+
+func (t *Terminal) csiTab(s *Screen, p *CSIParams, final byte) {
+	if final == 'I' {
+		s.tabForward(paramCount(p, 0), t.tabs)
+		return
+	}
+	limit := 0
+	if t.decMode(6) {
+		limit = s.left
+	}
+	s.tabBackward(paramCount(p, 0), t.tabs, limit)
+}
+
+func (t *Terminal) csiErase(s *Screen, p *CSIParams, final byte) {
+	if final == 'J' {
 		s.eraseDisplay(paramInt(p, 0, 0), s.eraseStyle())
-	case 'K':
-		s.eraseLine(paramInt(p, 0, 0), s.eraseStyle())
+		return
+	}
+	s.eraseLine(paramInt(p, 0, 0), s.eraseStyle())
+}
+
+func (t *Terminal) csiEdit(s *Screen, p *CSIParams, final byte) {
+	switch final {
 	case 'L':
 		s.insertLines(paramCountZero(p, 0))
 	case 'M':
@@ -272,36 +357,8 @@ func (t *Terminal) CSI(p *CSIParams, intermediates []byte, final byte) {
 		s.scrollUp(paramCount(p, 0))
 	case 'T':
 		s.scrollDown(paramCount(p, 0))
-	case 'd':
-		y := paramCount(p, 0) - 1
-		maxY := s.rows - 1
-		if t.decMode(6) {
-			y += s.top
-			maxY = s.bottom
-		}
-		if y > maxY {
-			y = maxY
-		}
-		s.setCursor(s.cursor.X, y)
-	case 'e':
-		n := paramCount(p, 0)
-		y := s.cursor.Y + n
-		if y > s.bottom {
-			y = s.bottom
-		}
-		if y >= s.rows {
-			y = s.rows - 1
-		}
-		s.setCursor(s.cursor.X, y)
-	case 'a':
-		x := s.cursor.X + paramCount(p, 0)
-		if x >= s.cols {
-			x = s.cols - 1
-		}
-		s.setCursor(x, s.cursor.Y)
 	}
 }
-
 func (t *Terminal) cursorPosition(p *CSIParams) {
 	s := t.screen
 	row := paramInt(p, 0, 1)

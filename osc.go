@@ -10,6 +10,14 @@ import (
 
 // OSC dispatches an OSC payload.
 func (t *Terminal) OSC(data []byte) {
+	cmd, payload, ok := parseOSCCommand(data)
+	if !ok {
+		return
+	}
+	t.dispatchOSC(cmd, payload)
+}
+
+func parseOSCCommand(data []byte) (int, string, bool) {
 	cmdEnd := 0
 	for cmdEnd < len(data) && data[cmdEnd] != ';' {
 		cmdEnd++
@@ -17,11 +25,11 @@ func (t *Terminal) OSC(data []byte) {
 	cmd := 0
 	for i := 0; i < cmdEnd; i++ {
 		if data[i] < '0' || data[i] > '9' {
-			return
+			return 0, "", false
 		}
 		cmd = cmd*10 + int(data[i]-'0')
 		if cmd > 1_000_000 {
-			return
+			return 0, "", false
 		}
 	}
 	payload := ""
@@ -29,6 +37,10 @@ func (t *Terminal) OSC(data []byte) {
 		payload = string(data[cmdEnd+1:])
 	}
 
+	return cmd, payload, true
+}
+
+func (t *Terminal) dispatchOSC(cmd int, payload string) {
 	switch cmd {
 	case 0:
 		t.setTitle(payload)
@@ -44,9 +56,7 @@ func (t *Terminal) OSC(data []byte) {
 	case 8:
 		t.oscHyperlink(payload)
 	case 9:
-		if !strings.HasPrefix(payload, "4;") && t.cb.Notification != nil {
-			t.cb.Notification("", payload)
-		}
+		t.oscNotify9(payload)
 	case 10, 11, 12:
 		t.oscDynamicColor(cmd, payload)
 	case 52:
@@ -60,30 +70,45 @@ func (t *Terminal) OSC(data []byte) {
 	case 112:
 		t.cursorColor = RGBColor(0xe5, 0xe5, 0xe5)
 	case 133:
-		if len(payload) > 0 {
-			mark := payload[0]
-			switch mark {
-			case 'A', 'B', 'C', 'D':
-				t.promptMark = mark
-			}
-			opts := ""
-			if i := strings.IndexByte(payload, ';'); i >= 0 {
-				opts = payload[i+1:]
-			}
-			switch mark {
-			case 'A', 'N':
-				t.SemanticPromptOptions(SemanticFreshLineNewPrompt, opts)
-			case 'B':
-				t.SemanticPromptOptions(SemanticEndPromptStartInput, opts)
-			case 'C':
-				t.SemanticPromptOptions(SemanticEndInputStartOutput, opts)
-			}
-		}
+		t.oscPromptMark(payload)
 	case 777:
-		parts := strings.SplitN(payload, ";", 3)
-		if len(parts) == 3 && parts[0] == "notify" && t.cb.Notification != nil {
-			t.cb.Notification(parts[1], parts[2])
-		}
+		t.oscNotify777(payload)
+	}
+}
+
+func (t *Terminal) oscPromptMark(payload string) {
+	if len(payload) == 0 {
+		return
+	}
+	mark := payload[0]
+	switch mark {
+	case 'A', 'B', 'C', 'D':
+		t.promptMark = mark
+	}
+	opts := ""
+	if i := strings.IndexByte(payload, ';'); i >= 0 {
+		opts = payload[i+1:]
+	}
+	switch mark {
+	case 'A', 'N':
+		t.SemanticPromptOptions(SemanticFreshLineNewPrompt, opts)
+	case 'B':
+		t.SemanticPromptOptions(SemanticEndPromptStartInput, opts)
+	case 'C':
+		t.SemanticPromptOptions(SemanticEndInputStartOutput, opts)
+	}
+}
+
+func (t *Terminal) oscNotify9(payload string) {
+	if !strings.HasPrefix(payload, "4;") && t.cb.Notification != nil {
+		t.cb.Notification("", payload)
+	}
+}
+
+func (t *Terminal) oscNotify777(payload string) {
+	parts := strings.SplitN(payload, ";", 3)
+	if len(parts) == 3 && parts[0] == "notify" && t.cb.Notification != nil {
+		t.cb.Notification(parts[1], parts[2])
 	}
 }
 
@@ -165,7 +190,63 @@ func (t *Terminal) oscHyperlink(payload string) {
 	cellID := t.nextLink
 	t.linkKeys[key] = cellID
 	t.links[cellID] = hyperlink{id: id, uri: uri}
+	t.hyperlinks = nil
 	t.activeLink = cellID
+	if t.nextLink%hyperlinkSweepInterval == 0 {
+		t.pruneLinks()
+	}
+}
+
+// hyperlinkSweepInterval bounds how often unreferenced hyperlinks are swept.
+// The sweep is O(screen cells + scrollback cells + live links) and runs once
+// per interval new links, so the table stays proportional to cells in use.
+const hyperlinkSweepInterval = 1024
+
+func (t *Terminal) pruneLinks() {
+	live := make(map[uint32]struct{}, len(t.links))
+	collect := func(s *Screen) {
+		for i := range s.lines {
+			for _, c := range s.lines[i].Cells {
+				if c.Link != 0 {
+					live[c.Link] = struct{}{}
+				}
+			}
+		}
+		for i := 0; i < s.scrollback.Len(); i++ {
+			for _, c := range s.scrollback.At(i).Cells {
+				if c.Link != 0 {
+					live[c.Link] = struct{}{}
+				}
+			}
+		}
+	}
+	collect(t.primary)
+	collect(t.alt)
+	if t.activeLink != 0 {
+		if _, ok := t.links[t.activeLink]; ok {
+			live[t.activeLink] = struct{}{}
+		}
+	}
+	removed := false
+	for id := range t.links {
+		if _, ok := live[id]; !ok {
+			delete(t.links, id)
+			removed = true
+		}
+	}
+	if !removed {
+		return
+	}
+	t.hyperlinks = nil
+	keys := make(map[string]uint32, len(t.links))
+	for id, l := range t.links {
+		key := "uri:" + l.uri
+		if l.id != "" {
+			key = "id:" + l.id
+		}
+		keys[key] = id
+	}
+	t.linkKeys = keys
 }
 
 // HyperlinkURI returns the URI for a cell hyperlink id.
@@ -176,12 +257,22 @@ func (t *Terminal) HyperlinkURI(id uint32) string {
 	return ""
 }
 
-// Hyperlinks returns a copy of the id-to-URI table used by cells.
+// Hyperlinks returns the immutable id-to-URI table used by cells. The table
+// is shared by render frames until links change and must not be modified;
+// copy it first if a mutable view is needed. It returns nil when there are
+// no links.
 func (t *Terminal) Hyperlinks() map[uint32]string {
+	if len(t.links) == 0 {
+		return nil
+	}
+	if t.hyperlinks != nil {
+		return t.hyperlinks
+	}
 	out := make(map[uint32]string, len(t.links))
 	for id, l := range t.links {
 		out[id] = l.uri
 	}
+	t.hyperlinks = out
 	return out
 }
 

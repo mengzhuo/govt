@@ -9,6 +9,7 @@ import (
 	"runtime"
 	"sync"
 	"syscall"
+	"time"
 	"unsafe"
 
 	"github.com/mengzhuo/govt/pty"
@@ -29,19 +30,20 @@ type PTY struct {
 	in  *os.File
 	out *os.File
 
-	mu       sync.Mutex
-	pc       uintptr
+	waitDone chan struct{}
 	process  syscall.Handle
-	thread   syscall.Handle
+	pc       uintptr
+	mu       sync.Mutex // guards in and out
+	pcMu     sync.Mutex // serializes pseudo console close and resize
+	once     sync.Once
 	exitCode int
-	exited   bool
-
-	once sync.Once
+	waitErr  error
 }
 
 const (
 	extendedStartupInfoPresent  = 0x00080000
 	procThreadAttrPseudoConsole = 0x00020016
+	closeGrace                  = 500 * time.Millisecond
 )
 
 var (
@@ -216,11 +218,13 @@ func Start(cfg Config) (pty.Transport, error) {
 	syscall.CloseHandle(pi.Thread)
 
 	p := &PTY{
-		in:      os.NewFile(uintptr(inWrite), "conpty-in"),
-		out:     os.NewFile(uintptr(outRead), "conpty-out"),
-		pc:      pc,
-		process: pi.Process,
+		in:       os.NewFile(uintptr(inWrite), "conpty-in"),
+		out:      os.NewFile(uintptr(outRead), "conpty-out"),
+		waitDone: make(chan struct{}),
+		pc:       pc,
+		process:  pi.Process,
 	}
+	go p.waitWorker()
 	if p.in == nil || p.out == nil {
 		p.Close()
 		return nil, fmt.Errorf("conpty: invalid pipe handle")
@@ -264,47 +268,40 @@ func (p *PTY) Resize(cols, rows int) error {
 	if cols <= 0 || rows <= 0 || cols > 32767 || rows > 32767 {
 		return fmt.Errorf("conpty: invalid size %dx%d", cols, rows)
 	}
-	p.mu.Lock()
+	p.pcMu.Lock()
 	pc := p.pc
-	p.mu.Unlock()
 	if pc == 0 {
+		p.pcMu.Unlock()
 		return os.ErrClosed
 	}
 	hr, _, _ := procResizePseudoConsole.Call(pc, uintptr(coord(cols, rows)))
+	p.pcMu.Unlock()
 	if int32(hr) < 0 {
 		return hresultErr("ResizePseudoConsole", hr)
 	}
 	return nil
 }
 
-// Wait returns the child exit code. It is safe to call after Close.
+// Wait returns the child exit code. It is safe to call after Close and from
+// multiple goroutines.
 func (p *PTY) Wait() (int, error) {
-	if p == nil {
+	if p == nil || p.waitDone == nil {
 		return 0, os.ErrClosed
 	}
-	p.mu.Lock()
-	if p.exited {
-		code := p.exitCode
-		p.mu.Unlock()
-		return code, nil
-	}
-	proc := p.process
-	p.mu.Unlock()
-	if proc == 0 {
-		return 0, os.ErrClosed
-	}
-	r, _, err := procWaitForSingleObject.Call(uintptr(proc), 0xffffffff)
+	<-p.waitDone
+	return p.exitCode, p.waitErr
+}
+
+func (p *PTY) waitWorker() {
+	r, _, err := procWaitForSingleObject.Call(uintptr(p.process), 0xffffffff)
 	if r != 0 {
-		return 0, fmt.Errorf("conpty: WaitForSingleObject: %w", err)
+		p.waitErr = fmt.Errorf("conpty: WaitForSingleObject: %w", err)
+	} else if code, err := exitCodeOf(p.process); err != nil {
+		p.waitErr = err
+	} else {
+		p.exitCode = code
 	}
-	code, err := exitCodeOf(proc)
-	if err != nil {
-		return 0, err
-	}
-	p.mu.Lock()
-	p.exitCode, p.exited = code, true
-	p.mu.Unlock()
-	return code, nil
+	close(p.waitDone)
 }
 
 // Close closes the pseudo console, gives the child a short grace period,
@@ -316,35 +313,36 @@ func (p *PTY) Close() error {
 	}
 	p.once.Do(func() {
 		p.mu.Lock()
-		if p.in != nil {
-			_ = p.in.Close()
-			p.in = nil
+		in, out := p.in, p.out
+		p.in, p.out = nil, nil
+		p.mu.Unlock()
+		if in != nil {
+			_ = in.Close()
 		}
+
+		p.pcMu.Lock()
 		if p.pc != 0 {
 			procClosePseudoConsole.Call(p.pc)
 			p.pc = 0
 		}
-		proc := p.process
-		if proc != 0 {
-			const waitTimeout = 500
-			r, _, _ := procWaitForSingleObject.Call(uintptr(proc), waitTimeout)
-			if r == 258 { // WAIT_TIMEOUT
-				procTerminateProcess.Call(uintptr(proc), 1)
-				procWaitForSingleObject.Call(uintptr(proc), 0xffffffff)
+		p.pcMu.Unlock()
+
+		if p.waitDone != nil {
+			select {
+			case <-p.waitDone:
+			case <-time.After(closeGrace):
+				if p.process != 0 {
+					procTerminateProcess.Call(uintptr(p.process), 1)
+				}
+				<-p.waitDone
 			}
-			if code, err := exitCodeOf(proc); err == nil {
-				p.exitCode, p.exited = code, true
-			}
-			p.process = 0
 		}
-		out := p.out
-		p.out = nil
-		p.mu.Unlock()
 		if out != nil {
 			_ = out.Close()
 		}
-		if proc != 0 {
-			syscall.CloseHandle(proc)
+		if p.process != 0 {
+			syscall.CloseHandle(p.process)
+			p.process = 0
 		}
 	})
 	return nil

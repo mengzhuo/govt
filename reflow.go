@@ -27,48 +27,63 @@ func blankCell(c Cell) bool {
 // resizeReflow re-wraps the whole primary history at the new width. The
 // viewport keeps the row that was at its top; the cursor stays visible.
 func (s *Screen) resizeReflow(cols, rows int) {
-	hasText := false
+	if !s.reflowHasText() && s.scrollback.Len() == 0 {
+		s.resizeReflowBlank(cols, rows)
+		return
+	}
+	all := s.reflowAllRows()
+	cursorAbs := s.scrollback.Len() + s.cursor.Y
+	topAbs := s.scrollback.Len()
+	lines := collectReflowLines(all, cursorAbs, topAbs, s.cursor.X)
+	rowsAll, cursorPos, topPos := reflowLines(lines, cols)
+	if len(rowsAll) == 0 {
+		rowsAll = []Row{blankRowOf(cols, s.eraseStyle())}
+	}
+	start := reflowScrollStart(len(rowsAll), rows, topPos, cursorPos)
+	s.setReflowRows(rowsAll, start, rows, cols)
+	s.setReflowCursor(cursorPos, start, rows)
+}
+
+func (s *Screen) reflowHasText() bool {
 	for _, r := range s.lines {
 		for _, c := range r.Cells {
 			if !c.IsBlank() && c.Rune != ' ' {
-				hasText = true
-				break
+				return true
 			}
 		}
-		if hasText {
-			break
-		}
 	}
-	if !hasText && s.scrollback.Len() == 0 {
-		s.lines = make([]Row, rows)
-		for i := range s.lines {
-			s.lines[i] = blankRowOf(cols, s.eraseStyle())
-		}
-		s.scrollback.Clear()
-		s.sbBytes = 0
-		s.spare = nil
-		s.cols, s.rows = cols, rows
-		s.top, s.bottom = 0, rows-1
-		s.left, s.right = 0, cols-1
-		if s.cursor.Y >= rows {
-			s.cursor.Y = rows - 1
-		}
-		if s.cursor.X >= cols {
-			s.cursor.X = cols - 1
-		}
-		s.cursor.PendingWrap = false
-		return
-	}
+	return false
+}
 
+func (s *Screen) resizeReflowBlank(cols, rows int) {
+	s.lines = make([]Row, rows)
+	for i := range s.lines {
+		s.lines[i] = blankRowOf(cols, s.eraseStyle())
+	}
+	s.scrollback.Clear()
+	s.sbBytes = 0
+	s.spare = nil
+	s.cols, s.rows = cols, rows
+	s.top, s.bottom = 0, rows-1
+	s.left, s.right = 0, cols-1
+	if s.cursor.Y >= rows {
+		s.cursor.Y = rows - 1
+	}
+	if s.cursor.X >= cols {
+		s.cursor.X = cols - 1
+	}
+	s.cursor.PendingWrap = false
+}
+
+func (s *Screen) reflowAllRows() []Row {
 	all := make([]Row, 0, s.scrollback.Len()+len(s.lines))
 	for i := 0; i < s.scrollback.Len(); i++ {
 		all = append(all, s.scrollback.At(i))
 	}
-	all = append(all, s.lines...)
+	return append(all, s.lines...)
+}
 
-	cursorAbs := s.scrollback.Len() + s.cursor.Y
-	topAbs := s.scrollback.Len()
-
+func collectReflowLines(all []Row, cursorAbs, topAbs, cursorX int) []reflowLine {
 	lines := make([]reflowLine, 0, len(all))
 	cur := newReflowLine()
 	for i, r := range all {
@@ -78,7 +93,7 @@ func (s *Screen) resizeReflow(cols, rows int) {
 		}
 		if i == cursorAbs {
 			cur.hasCursor = true
-			cur.cursorOff = len(cur.cells) + s.cursor.X
+			cur.cursorOff = len(cur.cells) + cursorX
 		}
 		if i == topAbs {
 			cur.hasTop = true
@@ -93,33 +108,39 @@ func (s *Screen) resizeReflow(cols, rows int) {
 	if len(cur.cells) > 0 || cur.hasCursor || cur.hasTop {
 		lines = append(lines, cur)
 	}
+	return lines
+}
 
-	rowsAll := make([]Row, 0, len(all))
+func reflowLineTrim(cells []Cell, ln reflowLine) int {
+	trim := len(cells)
+	for trim > 0 && blankCell(cells[trim-1]) {
+		trim--
+	}
+	need := 0
+	if ln.hasCursor && ln.cursorOff+1 > need {
+		need = ln.cursorOff + 1
+	}
+	if ln.hasTop && ln.topOff+1 > need {
+		need = ln.topOff + 1
+	}
+	if need > trim {
+		trim = need
+	}
+	if trim > len(cells) {
+		trim = len(cells)
+	}
+	return trim
+}
+
+func reflowLines(lines []reflowLine, cols int) ([]Row, reflowPos, reflowPos) {
+	rowsAll := make([]Row, 0, len(lines))
 	var (
 		cursorPos reflowPos
 		topPos    reflowPos
 	)
 	for _, ln := range lines {
-		cells := ln.cells
-		trim := len(cells)
-		for trim > 0 && blankCell(cells[trim-1]) {
-			trim--
-		}
-		need := 0
-		if ln.hasCursor && ln.cursorOff+1 > need {
-			need = ln.cursorOff + 1
-		}
-		if ln.hasTop && ln.topOff+1 > need {
-			need = ln.topOff + 1
-		}
-		if need > trim {
-			trim = need
-		}
-		if trim > len(cells) {
-			trim = len(cells)
-		}
-
-		rr, cp, tp := rewrapLogicalLine(cells[:trim], cols, ln.hasCursor, ln.cursorOff, ln.hasTop, ln.topOff, ln.id)
+		trim := reflowLineTrim(ln.cells, ln)
+		rr, cp, tp := rewrapLogicalLine(ln.cells[:trim], cols, ln.hasCursor, ln.cursorOff, ln.hasTop, ln.topOff, ln.id)
 		if len(rr) > 0 {
 			rr[0].Prompt = ln.prompt
 		}
@@ -134,19 +155,17 @@ func (s *Screen) resizeReflow(cols, rows int) {
 		}
 		rowsAll = append(rowsAll, rr...)
 	}
-	if len(rowsAll) == 0 {
-		rowsAll = []Row{blankRowOf(cols, s.eraseStyle())}
-	}
+	return rowsAll, cursorPos, topPos
+}
 
-	maxStart := len(rowsAll) - rows
+func reflowScrollStart(rowCount, rows int, topPos, cursorPos reflowPos) int {
+	maxStart := rowCount - rows
 	if maxStart < 0 {
 		maxStart = 0
 	}
-	start := 0
+	start := maxStart
 	if topPos.ok {
 		start = topPos.row
-	} else {
-		start = maxStart
 	}
 	if start > maxStart {
 		start = maxStart
@@ -165,7 +184,10 @@ func (s *Screen) resizeReflow(cols, rows int) {
 	if start < 0 {
 		start = 0
 	}
+	return start
+}
 
+func (s *Screen) setReflowRows(rowsAll []Row, start, rows, cols int) {
 	sb := rowsAll[:start]
 	if len(sb) > s.maxScrollback {
 		sb = sb[len(sb)-s.maxScrollback:]
@@ -188,7 +210,9 @@ func (s *Screen) resizeReflow(cols, rows int) {
 	s.top, s.bottom = 0, rows-1
 	s.left, s.right = 0, cols-1
 	s.saved.Valid = false
+}
 
+func (s *Screen) setReflowCursor(cursorPos reflowPos, start, rows int) {
 	if cursorPos.ok {
 		s.cursor.Y = cursorPos.row - start
 		s.cursor.X = cursorPos.col
@@ -214,12 +238,8 @@ func rewrapLogicalLine(cells []Cell, cols int, hasCursor bool, cursorOff int, ha
 	for idx := 0; idx < len(cells); idx++ {
 		c := cells[idx]
 		if c.Cont {
-			if hasCursor && idx == cursorOff {
-				cp = reflowPos{row: len(rows), col: max(col-1, 0), ok: true}
-			}
-			if hasTop && idx == topOff {
-				tp = reflowPos{row: len(rows), col: max(col-1, 0), ok: true}
-			}
+			setReflowPos(&cp, hasCursor, idx, cursorOff, len(rows), max(col-1, 0))
+			setReflowPos(&tp, hasTop, idx, topOff, len(rows), max(col-1, 0))
 			continue
 		}
 
@@ -232,12 +252,8 @@ func rewrapLogicalLine(cells []Cell, cols int, hasCursor bool, cursorOff int, ha
 			row = blankRowOf(cols, Style{})
 			col = 0
 		}
-		if hasCursor && idx == cursorOff {
-			cp = reflowPos{row: len(rows), col: col, ok: true}
-		}
-		if hasTop && idx == topOff {
-			tp = reflowPos{row: len(rows), col: col, ok: true}
-		}
+		setReflowPos(&cp, hasCursor, idx, cursorOff, len(rows), col)
+		setReflowPos(&tp, hasTop, idx, topOff, len(rows), col)
 
 		row.Cells[col] = c
 		if w == 2 && col+1 < cols {
@@ -272,6 +288,12 @@ func rewrapLogicalLine(cells []Cell, cols int, hasCursor bool, cursorOff int, ha
 		rows[i].ID = lineID
 	}
 	return rows, cp, tp
+}
+
+func setReflowPos(dst *reflowPos, enabled bool, idx, target, row, col int) {
+	if enabled && idx == target {
+		*dst = reflowPos{row: row, col: col, ok: true}
+	}
 }
 
 func endReflowPos(rows []Row, col, cols int) reflowPos {

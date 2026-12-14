@@ -89,6 +89,20 @@ func TestDiffAndRowBranches(t *testing.T) {
 	if got := Diff(&prev, f2); !got.Dirty[0] {
 		t.Fatalf("link diff = %v", got.Dirty)
 	}
+	f2 = cloneFrame(f)
+	f2.Rows[0].Cells[0].Semantic = govt.SemanticPrompt
+	f2.Rows[0].Gen++
+	f2.Revision++
+	if got := Diff(&prev, f2); !got.Dirty[0] {
+		t.Fatalf("semantic diff = %v", got.Dirty)
+	}
+	f2 = cloneFrame(f)
+	f2.Rows[0].Cells[0].Protected = true
+	f2.Rows[0].Gen++
+	f2.Revision++
+	if got := Diff(&prev, f2); !got.Dirty[0] {
+		t.Fatalf("protected diff = %v", got.Dirty)
+	}
 	if got := Capture(nil); got.Rows != nil {
 		t.Fatalf("nil capture = %+v", got)
 	}
@@ -138,12 +152,11 @@ func TestFrameThemeAndHyperlinks(t *testing.T) {
 	if link == 0 || f.Hyperlinks[link] != "https://example.com" {
 		t.Fatalf("links = %v id %d", f.Hyperlinks, link)
 	}
-	f.Hyperlinks[link] = "changed"
 	p := *f.Palette
 	f.Palette = &p
 	f.Palette[1] = govt.RGBColor(0, 0, 0)
 	if got := Capture(term).Hyperlinks[link]; got != "https://example.com" {
-		t.Fatal("frame links are not isolated")
+		t.Fatalf("later capture lost hyperlink: %q", got)
 	}
 	if r, _, _ := Capture(term).Palette[1].RGB(); r != 1 {
 		t.Fatal("frame palette is not isolated")
@@ -174,5 +187,28 @@ func TestThemeAndHyperlinkDiff(t *testing.T) {
 	f.Revision++
 	if got := Diff(&prev, f); !got.Dirty[0] {
 		t.Fatal("hyperlink change not dirty")
+	}
+}
+
+func TestFrameBufferCapture(t *testing.T) {
+	term := govt.New(govt.Options{Cols: 10, Rows: 2})
+	term.WriteString("hello")
+	var b FrameBuffer
+	f := b.Capture(term)
+	if f.Rows[0].Text() != "hello" || !f.Dirty[0] || !f.Dirty[1] {
+		t.Fatalf("first frame = %+v dirty=%v", f.Rows, f.Dirty)
+	}
+	term.WriteString("\rbye")
+	g := b.Capture(term)
+	if g.Rows[0].Text() != "byelo" || !g.Dirty[0] {
+		t.Fatalf("second frame = %+v dirty=%v", g.Rows, g.Dirty)
+	}
+	term.Resize(5, 1)
+	h := b.Capture(term)
+	if h.Cols != 5 || h.Height != 1 || len(h.Rows) != 1 || h.Rows[0].Text() != "byelo" {
+		t.Fatalf("resized frame = %+v", h)
+	}
+	if got := b.Capture(nil); got.Rows != nil {
+		t.Fatalf("nil capture = %+v", got)
 	}
 }

@@ -24,7 +24,7 @@ func (it *LineIterator) Next() *Selection {
 		}
 		last := -1
 		for y := end; y >= start && last < 0; y-- {
-			cells := it.term.HistoryRow(y).Cells
+			cells := rowCells(it.term, y)
 			for x := len(cells) - 1; x >= 0; x-- {
 				if cells[x].Rune != 0 {
 					last = x

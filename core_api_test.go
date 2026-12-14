@@ -36,6 +36,13 @@ func TestHistoryAccessors(t *testing.T) {
 	if got := term.HistoryRow(row).Text(); got != "three" {
 		t.Fatalf("history row is not immutable: %q", got)
 	}
+	ref := term.HistoryRowRef(row)
+	if ref.Text() != "three" || ref.ID != rv.ID || ref.Wrapped != rv.Wrapped || ref.Gen != rv.Gen {
+		t.Fatalf("history row ref = %+v", ref)
+	}
+	if term.HistoryRowRef(-1).ID != 0 || term.Screen().HistoryRowRef(-1).ID != 0 {
+		t.Fatal("out-of-range history row ref")
+	}
 	if term.HistoryCell(-1, 0).Rune != 0 || term.HistoryRow(-1).ID != 0 {
 		t.Fatal("out-of-range history access")
 	}

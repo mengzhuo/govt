@@ -41,27 +41,40 @@ type Exit struct {
 // Session makes a terminal safe for a UI and an input producer to share.
 // Call Close when done to stop the redraw dispatcher and attached transport.
 type Session struct {
-	tr        Transport
-	done      chan struct{}
-	onExit    func(Exit)
-	sendCh    chan []byte
-	exitCh    chan struct{}
-	subs      map[int]func(render.Frame)
-	notify    chan render.Frame
-	term      *govt.Terminal
-	exit      Exit
-	wg        sync.WaitGroup
-	ioWG      sync.WaitGroup
-	next      int
-	exitOne   sync.Once
-	closeOne  sync.Once
-	onExitOne sync.Once
-	once      sync.Once
-	stateMu   sync.Mutex
-	exitMu    sync.Mutex
-	subMu     sync.RWMutex
-	mu        sync.RWMutex
-	closed    bool
+	tr          Transport
+	done        chan struct{}
+	onExit      *exitHandler
+	sendCh      chan []byte
+	exitCh      chan struct{}
+	subs        map[int]func(render.Frame)
+	notify      chan render.Frame
+	term        *govt.Terminal
+	exit        Exit
+	wg          sync.WaitGroup
+	ioWG        sync.WaitGroup
+	next        int
+	dispatchBuf []func(render.Frame)
+	exitOne     sync.Once
+	closeOne    sync.Once
+	stateMu     sync.Mutex
+	exitMu      sync.Mutex
+	subMu       sync.RWMutex
+	mu          sync.RWMutex
+	closed      bool
+}
+
+// exitHandler makes a callback fire at most once per registration, even if
+// the exit races with SetOnExit.
+type exitHandler struct {
+	fn   func(Exit)
+	once sync.Once
+}
+
+func (h *exitHandler) fire(e Exit) {
+	if h == nil || h.fn == nil || !e.Exited {
+		return
+	}
+	h.once.Do(func() { go h.fn(e) })
 }
 
 // New wraps term. A nil term creates a default 80x24 terminal.
@@ -83,6 +96,9 @@ func New(term *govt.Terminal) *Session {
 
 // Close stops the redraw dispatcher, closes an attached transport, and waits
 // for its helper goroutines. It is safe to call more than once.
+// Close waits for the redraw dispatcher, so it must not be called from a
+// Subscribe callback. SetOnExit callbacks run on their own goroutine and may
+// call Close.
 func (s *Session) Close() {
 	if s == nil {
 		return
@@ -98,28 +114,35 @@ func (s *Session) Attach(tr Transport) error {
 	if s == nil || tr == nil {
 		return ErrNoTransport
 	}
+	// Keep the lock order used by Write and Resize: mu before stateMu.
+	s.mu.Lock()
 	s.stateMu.Lock()
 	if s.closed {
 		s.stateMu.Unlock()
+		s.mu.Unlock()
 		return ErrClosed
 	}
 	select {
 	case <-s.done:
 		s.stateMu.Unlock()
+		s.mu.Unlock()
 		return ErrClosed
 	default:
 	}
 	if s.tr != nil {
 		s.stateMu.Unlock()
+		s.mu.Unlock()
 		return ErrAlreadyAttached
 	}
+	cols, rows := s.term.Size()
 	s.tr = tr
 	s.sendCh = make(chan []byte, 128)
-	s.stateMu.Unlock()
-
-	cols, rows := s.term.Size()
-	_ = tr.Resize(cols, rows)
+	// Account for the helper goroutines before releasing stateMu so Close
+	// cannot finish its ioWG.Wait before they are registered.
 	s.ioWG.Add(3)
+	s.stateMu.Unlock()
+	s.mu.Unlock()
+	_ = tr.Resize(cols, rows)
 	go s.readLoop(tr)
 	go s.writeLoop(tr)
 	go s.waitLoop(tr)
@@ -181,12 +204,16 @@ func (s *Session) SetOnExit(fn func(Exit)) {
 	if s == nil {
 		return
 	}
+	var h *exitHandler
+	if fn != nil {
+		h = &exitHandler{fn: fn}
+	}
 	s.exitMu.Lock()
-	s.onExit = fn
+	s.onExit = h
 	exit, done := s.exit, s.exit.Exited
 	s.exitMu.Unlock()
 	if done && exit.Exited {
-		s.fireExit(exit)
+		h.fire(exit)
 	}
 }
 
@@ -252,6 +279,9 @@ func (s *Session) WriteString(v string) (int, error) {
 // Resize changes the terminal and attached transport size and queues a
 // coalesced redraw.
 func (s *Session) Resize(cols, rows int) error {
+	if cols < 1 || rows < 1 {
+		return govt.ErrInvalidSize
+	}
 	s.mu.Lock()
 	s.term.Resize(cols, rows)
 	var f render.Frame
@@ -285,6 +315,7 @@ func (s *Session) Responses() []byte {
 
 // Subscribe registers a redraw callback. The returned function unsubscribes.
 // Callbacks are called by the session dispatcher, outside the terminal lock.
+// A callback must not call Close, because Close waits for the dispatcher.
 func (s *Session) Subscribe(fn func(render.Frame)) func() {
 	if fn == nil {
 		return func() {}
@@ -389,12 +420,9 @@ func (s *Session) setExit(e Exit) {
 
 func (s *Session) fireExit(e Exit) {
 	s.exitMu.Lock()
-	fn := s.onExit
+	h := s.onExit
 	s.exitMu.Unlock()
-	if fn == nil || !e.Exited {
-		return
-	}
-	s.onExitOne.Do(func() { go fn(e) })
+	h.fire(e)
 }
 
 func (s *Session) hasSubscribers() bool {
@@ -434,12 +462,12 @@ func (s *Session) loop() {
 
 func (s *Session) dispatch(f render.Frame) {
 	s.subMu.RLock()
-	callbacks := make([]func(render.Frame), 0, len(s.subs))
+	s.dispatchBuf = s.dispatchBuf[:0]
 	for _, fn := range s.subs {
-		callbacks = append(callbacks, fn)
+		s.dispatchBuf = append(s.dispatchBuf, fn)
 	}
 	s.subMu.RUnlock()
-	for _, fn := range callbacks {
+	for _, fn := range s.dispatchBuf {
 		fn(f)
 	}
 }

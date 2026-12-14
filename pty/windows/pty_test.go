@@ -233,3 +233,38 @@ func TestConPTYWait(t *testing.T) {
 		t.Fatalf("post-close wait = %d %v", code, err)
 	}
 }
+
+func TestConPTYConcurrentWaitClose(t *testing.T) {
+	tr, err := Start(Config{Command: "cmd.exe", Args: []string{"/c", "timeout", "/t", "5"}})
+	if errors.Is(err, pty.ErrUnsupported) {
+		t.Skip("ConPTY not available")
+	}
+	if err != nil {
+		t.Fatal(err)
+	}
+	type result struct {
+		code int
+		err  error
+	}
+	wait := make(chan result, 1)
+	go func() {
+		code, err := tr.Wait()
+		wait <- result{code, err}
+	}()
+	time.Sleep(100 * time.Millisecond)
+	if err := tr.Close(); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case r := <-wait:
+		if r.err != nil {
+			t.Fatalf("wait error = %v", r.err)
+		}
+		code, err := tr.Wait()
+		if err != nil || code != r.code {
+			t.Fatalf("repeat wait = %d %v, first = %d", code, err, r.code)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("Wait did not return after Close")
+	}
+}

@@ -67,11 +67,9 @@ func Start(cfg Config) (pty.Transport, error) {
 		_ = slave.Close()
 		return nil, fmt.Errorf("pty: set size: %w", err)
 	}
-	if err := makeRaw(slave.Fd()); err != nil {
-		_ = master.Close()
-		_ = slave.Close()
-		return nil, fmt.Errorf("pty: raw mode: %w", err)
-	}
+	// Leave the slave on the kernel's default line discipline. Switching it
+	// to raw mode here would disable output newline translation (ONLCR) and
+	// signal generation (ISIG), which programs rarely re-enable themselves.
 
 	cmdName := cfg.Command
 	if cmdName == "" {
@@ -241,22 +239,6 @@ func resizeFD(fd uintptr, cols, rows int) error {
 		Row, Col, Xpixel, Ypixel uint16
 	}{Row: uint16(rows), Col: uint16(cols)}
 	return ioctl(fd, syscall.TIOCSWINSZ, unsafe.Pointer(&ws))
-}
-
-func makeRaw(fd uintptr) error {
-	var t syscall.Termios
-	if err := ioctl(fd, syscall.TCGETS, unsafe.Pointer(&t)); err != nil {
-		return err
-	}
-	t.Iflag &^= syscall.IGNBRK | syscall.BRKINT | syscall.PARMRK | syscall.ISTRIP |
-		syscall.INLCR | syscall.IGNCR | syscall.ICRNL | syscall.IXON
-	t.Oflag &^= syscall.OPOST
-	t.Lflag &^= syscall.ECHO | syscall.ECHONL | syscall.ICANON | syscall.ISIG | syscall.IEXTEN
-	t.Cflag &^= syscall.CSIZE | syscall.PARENB
-	t.Cflag |= syscall.CS8
-	t.Cc[syscall.VMIN] = 1
-	t.Cc[syscall.VTIME] = 0
-	return ioctl(fd, syscall.TCSETS, unsafe.Pointer(&t))
 }
 
 var _ pty.Transport = (*PTY)(nil)

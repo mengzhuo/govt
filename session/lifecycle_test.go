@@ -2,6 +2,7 @@ package session
 
 import (
 	"bytes"
+	"errors"
 	"io"
 	"sync"
 	"testing"
@@ -206,4 +207,77 @@ func TestSetOnExitAfterExit(t *testing.T) {
 		t.Fatal("late OnExit not called")
 	}
 	s.Close()
+}
+
+func TestSetOnExitReplacementAfterExit(t *testing.T) {
+	s := New(nil)
+	tr := newFakeTransport(5)
+	if err := s.Attach(tr); err != nil {
+		t.Fatal(err)
+	}
+	first := make(chan Exit, 1)
+	s.OnExit(func(e Exit) { first <- e })
+	_ = tr.Close()
+	select {
+	case <-first:
+	case <-time.After(2 * time.Second):
+		t.Fatal("initial OnExit not called")
+	}
+	second := make(chan Exit, 1)
+	s.OnExit(func(e Exit) { second <- e })
+	select {
+	case e := <-second:
+		if e.Code != 5 || !e.Exited {
+			t.Fatalf("replacement exit = %+v", e)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("replacement OnExit not called")
+	}
+	s.Close()
+}
+
+func TestResizeRejectsInvalidSize(t *testing.T) {
+	s := New(govt.New(govt.Options{Cols: 10, Rows: 3}))
+	defer s.Close()
+	if err := s.Resize(0, 5); !errors.Is(err, govt.ErrInvalidSize) {
+		t.Fatalf("resize 0x5 = %v", err)
+	}
+	if err := s.Resize(5, -1); !errors.Is(err, govt.ErrInvalidSize) {
+		t.Fatalf("resize 5x-1 = %v", err)
+	}
+	if f := s.Snapshot(); f.Cols != 10 || f.Height != 3 {
+		t.Fatalf("terminal resized by invalid request: %dx%d", f.Cols, f.Height)
+	}
+}
+
+func TestAttachCloseRace(t *testing.T) {
+	for i := 0; i < 50; i++ {
+		s := New(govt.New(govt.Options{Cols: 4, Rows: 2}))
+		tr := newFakeTransport(0)
+		start := make(chan struct{})
+		var wg sync.WaitGroup
+		wg.Add(2)
+		go func() {
+			defer wg.Done()
+			<-start
+			_ = s.Attach(tr)
+		}()
+		go func() {
+			defer wg.Done()
+			<-start
+			s.Close()
+		}()
+		close(start)
+		done := make(chan struct{})
+		go func() {
+			wg.Wait()
+			close(done)
+		}()
+		select {
+		case <-done:
+		case <-time.After(5 * time.Second):
+			t.Fatal("Attach/Close deadlocked")
+		}
+		s.Close()
+	}
 }

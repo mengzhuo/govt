@@ -3,7 +3,10 @@
 package search
 
 import (
+	"bytes"
 	"strings"
+	"unicode"
+	"unicode/utf8"
 
 	"github.com/mengzhuo/govt"
 	"github.com/mengzhuo/govt/render"
@@ -27,11 +30,16 @@ func FindFrame(f render.Frame, query string, opt Options) []Match {
 	if query == "" {
 		return nil
 	}
+	s := newRowSearcher(query, opt)
 	var out []Match
 	for y, row := range f.Rows {
-		out = append(out, findRow(y, row, query, opt)...)
+		out = s.appendMatches(out, y, row)
 	}
 	return out
+}
+
+type rowRefSource interface {
+	HistoryRowRef(row int) govt.RowView
 }
 
 // FindTerminal searches all rows in terminal history.
@@ -39,69 +47,128 @@ func FindTerminal(t govt.HistoryReader, query string, opt Options) []Match {
 	if t == nil || query == "" {
 		return nil
 	}
+	s := newRowSearcher(query, opt)
+	refs, hasRefs := t.(rowRefSource)
 	var out []Match
 	for y := 0; y < t.HistoryLen(); y++ {
-		rv := t.HistoryRow(y)
+		var rv govt.RowView
+		if hasRefs {
+			rv = refs.HistoryRowRef(y)
+		} else {
+			rv = t.HistoryRow(y)
+		}
 		row := render.Row{ID: rv.ID, Wrapped: rv.Wrapped, Cells: rv.Cells}
-		out = append(out, findRow(y, row, query, opt)...)
+		out = s.appendMatches(out, y, row)
 	}
 	return out
 }
 
-func findRow(y int, row render.Row, query string, opt Options) []Match {
-	text, cols := rowText(row)
-	if text == "" {
-		return nil
+// rowSearcher holds the prepared query and a text buffer reused across rows.
+type rowSearcher struct {
+	needle []byte
+	buf    []byte
+	fold   bool
+}
+
+func newRowSearcher(query string, opt Options) *rowSearcher {
+	s := &rowSearcher{fold: !opt.CaseSensitive}
+	if s.fold {
+		query = strings.ToLower(query)
 	}
-	haystack, needle := text, query
-	if !opt.CaseSensitive {
-		haystack, needle = strings.ToLower(haystack), strings.ToLower(needle)
+	s.needle = []byte(query)
+	return s
+}
+
+func (s *rowSearcher) appendMatches(out []Match, y int, row render.Row) []Match {
+	s.buf = appendRowText(s.buf[:0], row, s.fold)
+	haystack := s.buf
+	if len(haystack) == 0 || len(s.needle) == 0 {
+		return out
 	}
-	if needle == "" {
-		return nil
-	}
-	var out []Match
-	for off := 0; off+len(needle) <= len(haystack); {
-		i := strings.Index(haystack[off:], needle)
+	for off := 0; off+len(s.needle) <= len(haystack); {
+		i := bytes.Index(haystack[off:], s.needle)
 		if i < 0 {
 			break
 		}
 		start := off + i
-		end := start + len(needle)
-		if start < len(cols) && end > start {
-			out = append(out, Match{
-				Row:   y,
-				Col:   cols[start],
-				End:   cols[end-1] + 1,
-				RowID: row.ID,
-			})
+		end := start + len(s.needle)
+		if end > start {
+			col, okCol := columnAt(row, start, s.fold)
+			last, okLast := columnAt(row, end-1, s.fold)
+			if okCol && okLast {
+				out = append(out, Match{
+					Row:   y,
+					Col:   col,
+					End:   last + 1,
+					RowID: row.ID,
+				})
+			}
 		}
 		off = start + 1
 	}
 	return out
 }
 
-func rowText(row render.Row) (string, []int) {
-	var b strings.Builder
-	b.Grow(len(row.Cells))
-	cols := make([]int, 0, len(row.Cells))
+// appendRowText appends the searchable text of a row. When fold is set, each
+// rune is lowercased before it is written.
+func appendRowText(dst []byte, row render.Row, fold bool) []byte {
+	for _, c := range row.Cells {
+		if c.Cont {
+			continue
+		}
+		if c.Rune == 0 {
+			dst = append(dst, ' ')
+			continue
+		}
+		dst = appendRuneFold(dst, c.Rune, fold)
+		for _, r := range c.CombiningRunes() {
+			dst = appendRuneFold(dst, r, fold)
+		}
+	}
+	return dst
+}
+
+func appendRuneFold(dst []byte, r rune, fold bool) []byte {
+	if fold {
+		r = unicode.ToLower(r)
+	}
+	return utf8.AppendRune(dst, r)
+}
+
+// columnAt maps a byte offset in the row's searchable text (folded when fold
+// is set) back to the source cell column. It recomputes the per-cell text
+// lengths instead of allocating a column map for every row.
+func columnAt(row render.Row, off int, fold bool) (int, bool) {
 	for x, c := range row.Cells {
 		if c.Cont {
 			continue
 		}
-		start := b.Len()
-		if c.Rune == 0 {
-			b.WriteByte(' ')
-		} else {
-			b.WriteRune(c.Rune)
-			for _, r := range c.CombiningRunes() {
-				b.WriteRune(r)
-			}
+		n := cellTextLen(c, fold)
+		if off < n {
+			return x, true
 		}
-		n := b.Len() - start
-		for i := 0; i < n; i++ {
-			cols = append(cols, x)
-		}
+		off -= n
 	}
-	return b.String(), cols
+	return 0, false
+}
+
+func cellTextLen(c govt.Cell, fold bool) int {
+	if c.Rune == 0 {
+		return 1
+	}
+	n := runeTextLen(c.Rune, fold)
+	for _, r := range c.CombiningRunes() {
+		n += runeTextLen(r, fold)
+	}
+	return n
+}
+
+func runeTextLen(r rune, fold bool) int {
+	if fold {
+		r = unicode.ToLower(r)
+	}
+	if n := utf8.RuneLen(r); n > 0 {
+		return n
+	}
+	return utf8.RuneLen(utf8.RuneError)
 }

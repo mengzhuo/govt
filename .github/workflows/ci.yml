@@ -133,3 +133,21 @@ jobs:
           check-latest: true
           cache: true
       - run: go test -run '^$' -fuzz=FuzzTerminal -fuzztime=10s .
+
+  benchmarks:
+    name: Benchmark smoke
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+          check-latest: true
+          cache: true
+      - name: Run benchmarks
+        run: go test -run '^$' -bench . -benchmem -benchtime=10ms ./... | tee benchmarks.txt
+      - uses: actions/upload-artifact@v7
+        with:
+          name: benchmarks
+          path: benchmarks.txt
+          if-no-files-found: error
