@@ -2,7 +2,7 @@
 
 All notable changes to this project are documented here.
 
-## [Unreleased]
+## [0.8.1] - 2026-12-18
 
 ### Fixed
 
@@ -24,6 +24,9 @@ All notable changes to this project are documented here.
 
 - The coverage job uses `-coverpkg=./...` so the black-box parity suite in
   `tests/` is attributed to the packages it exercises.
+- Documentation sync: the English and Chinese README coverage wording now
+  matches the measured figure and the new attribution, and a dead branch in
+  the CSI cursor-move handler was dropped.
 
 ## [0.8.0] - 2026-12-14
 
