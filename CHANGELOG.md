@@ -2,6 +2,29 @@
 
 All notable changes to this project are documented here.
 
+## [Unreleased]
+
+### Fixed
+
+- Re-using an OSC 8 `id=` with a different URI no longer aliases the old
+  target: the reused id now resolves to the new URI while cells written
+  earlier keep resolving to the URI they were printed with. The link key is
+  now `id + uri`, matching xterm/VTE behavior.
+
+### Performance
+
+- `Terminal.Hyperlinks` is now a pure read of a copy-on-write immutable
+  snapshot published when links change, so `render.Capture` and
+  `Session.Snapshot` no longer rebuild a hyperlink map per frame
+  (`BenchmarkTrackerCaptureLinks`: 4 allocs/op with a 60-link table, the
+  same as a link-free frame); `sameTheme` short-circuits on pointer
+  equality. Callers must no longer modify the returned map.
+
+### Tooling
+
+- The coverage job uses `-coverpkg=./...` so the black-box parity suite in
+  `tests/` is attributed to the packages it exercises.
+
 ## [0.8.0] - 2026-12-14
 
 ### Tooling

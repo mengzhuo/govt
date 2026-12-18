@@ -59,8 +59,14 @@ func TestOSCHyperlinks(t *testing.T) {
 		t.Fatalf("uri = %q", got)
 	}
 	feedTerm(term, "\x1b]8;id=1;http://b\x1b\\y")
-	if id2, uri2 := term.ActiveHyperlink(); id2 != id || uri2 != "http://a" {
-		t.Fatalf("id reuse = %d %q", id2, uri2)
+	// Same id with a different URI must become a new link; the old cell
+	// keeps resolving to the URI it was written with.
+	id2, uri2 := term.ActiveHyperlink()
+	if id2 == id || id2 == 0 || uri2 != "http://b" {
+		t.Fatalf("id+uri change = %d %q, want new id for http://b", id2, uri2)
+	}
+	if got := term.HyperlinkURI(id); got != "http://a" {
+		t.Fatalf("old cell uri = %q", got)
 	}
 	feedTerm(term, "\x1b]8;;\x1b\\")
 	if id, _ := term.ActiveHyperlink(); id != 0 {

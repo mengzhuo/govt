@@ -210,7 +210,8 @@ go vet ./...
 go test -run '^$' -fuzz=FuzzTerminal -fuzztime=30s
 ~~~
 
-当前语句覆盖率约 90%；Windows CI 在 ConPTY 可用时还会运行 ConPTY 往返和 resize 测试，CI 配置见
+CI 每次运行都会上传语句覆盖率（含 parity 黑盒测试的 -coverpkg 归因），最新数值见 Codecov；
+Windows CI 在 ConPTY 可用时还会运行 ConPTY 往返和 resize 测试，CI 配置见
 [.github/workflows/ci.yml](.github/workflows/ci.yml)。
 
 ## 参与贡献

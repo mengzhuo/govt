@@ -167,6 +167,19 @@ Changes:
   a caller buffer and reach 0 allocs/op; `Encode` remains the one-slice
   convenience path.
 
+## Post-0.8.0 follow-ups (2026-12-18)
+
+- `Terminal.Hyperlinks` switched from a per-call map copy to a shared
+  copy-on-write snapshot published by `publishLink`; a 60-link history
+  capture (`BenchmarkTrackerCaptureLinks`, Xeon Gold 6240, Go 1.27.4)
+  measures 64.5 us / 4 allocs, matching a link-free frame — the per-frame
+  map rebuild is gone. Writers must treat the map as immutable.
+- OSC 8 now keys `linkKeys` by id+URI: re-using an id with a different URI
+  allocates a new cell link instead of aliasing the old URI.
+- CI coverage uses `-coverpkg=./...`; local `go test -coverprofile ./...`
+  attributes only same-package tests, which is why the root package reads
+  73.7% while the real figure is higher once tests/ parity cases count.
+
 Risks: `HistoryRowRef` slices are only valid until the next terminal mutation
 and must not be modified. The hyperlink sweep is amortized but scans all live
 cells on the interval. `Terminal.Hyperlinks` returns a shared immutable map;

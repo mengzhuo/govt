@@ -178,6 +178,13 @@ func (t *Terminal) CloneRows(top, bottom int) *Terminal {
 	for id, link := range t.links {
 		c.links[id] = link
 	}
+	if len(t.links) > 0 {
+		links := make(map[uint32]string, len(t.links))
+		for id, link := range t.links {
+			links[id] = link.uri
+		}
+		c.hyperlinks = links
+	}
 	for key, id := range t.linkKeys {
 		c.linkKeys[key] = id
 	}
@@ -393,7 +400,7 @@ func (t *Terminal) CopyCursorFromHyperlink(other *Terminal, copyHyperlink bool) 
 		link, ok := other.links[other.activeLink]
 		if ok {
 			t.links[other.activeLink] = link
-			t.hyperlinks = nil
+			t.publishLink(other.activeLink, link.uri)
 			t.activeLink = other.activeLink
 		} else {
 			t.activeLink = 0

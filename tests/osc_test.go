@@ -152,3 +152,26 @@ func TestHyperlinkSnapshotInvalidates(t *testing.T) {
 		t.Fatalf("reset links = %v", got)
 	}
 }
+
+// Reusing an OSC 8 id with a different URI must not alias the old target.
+func TestHyperlinkIDDifferentURI(t *testing.T) {
+	term := New(Options{Cols: 10, Rows: 2})
+	term.WriteString("\x1b]8;id=x;https://first\x1b\\A\x1b]8;;\x1b\\")
+	term.WriteString("\x1b]8;id=x;https://second\x1b\\B\x1b]8;;\x1b\\")
+	a := term.Cell(0, 0).Link
+	b := term.Cell(1, 0).Link
+	if a == 0 || b == 0 || a == b {
+		t.Fatalf("links = %d %d, want distinct ids", a, b)
+	}
+	if got := term.HyperlinkURI(a); got != "https://first" {
+		t.Fatalf("cell A uri = %q", got)
+	}
+	if got := term.HyperlinkURI(b); got != "https://second" {
+		t.Fatalf("cell B uri = %q", got)
+	}
+	// Same id and same URI still deduplicates.
+	term.WriteString("\x1b]8;id=x;https://second\x1b\\C\x1b]8;;\x1b\\")
+	if c := term.Cell(2, 0).Link; c != b {
+		t.Fatalf("same id+uri link = %d, want reuse of %d", c, b)
+	}
+}

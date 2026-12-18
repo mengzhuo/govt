@@ -243,11 +243,7 @@ func (t *Terminal) csiMoveVertical(s *Screen, p *CSIParams, final byte) {
 		if y > limit {
 			y = limit
 		}
-		x := s.cursor.X
-		if final == 'e' {
-			x = s.cursor.X
-		}
-		s.setCursor(x, y)
+		s.setCursor(s.cursor.X, y)
 	case 'E':
 		n := paramCount(p, 0)
 		y := s.cursor.Y + n

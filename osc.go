@@ -180,7 +180,10 @@ func (t *Terminal) oscHyperlink(payload string) {
 	}
 	key := "uri:" + uri
 	if id != "" {
-		key = "id:" + id
+		// An id only deduplicates links that carry the same URI. Re-using an
+		// id for a different URI must create a new link so old cells keep
+		// resolving to the URI they were written with.
+		key = "id:" + id + "\x00" + uri
 	}
 	if existing, ok := t.linkKeys[key]; ok {
 		t.activeLink = existing
@@ -190,7 +193,7 @@ func (t *Terminal) oscHyperlink(payload string) {
 	cellID := t.nextLink
 	t.linkKeys[key] = cellID
 	t.links[cellID] = hyperlink{id: id, uri: uri}
-	t.hyperlinks = nil
+	t.publishLink(cellID, uri)
 	t.activeLink = cellID
 	if t.nextLink%hyperlinkSweepInterval == 0 {
 		t.pruneLinks()
@@ -237,16 +240,34 @@ func (t *Terminal) pruneLinks() {
 	if !removed {
 		return
 	}
-	t.hyperlinks = nil
 	keys := make(map[string]uint32, len(t.links))
+	links := make(map[uint32]string, len(t.links))
 	for id, l := range t.links {
 		key := "uri:" + l.uri
 		if l.id != "" {
-			key = "id:" + l.id
+			key = "id:" + l.id + "\x00" + l.uri
 		}
 		keys[key] = id
+		links[id] = l.uri
 	}
 	t.linkKeys = keys
+	t.hyperlinks = links
+}
+
+// publishLink adds one link to the immutable snapshot handed to render
+// frames. Terminal is not safe for concurrent use, so writers copy-on-write:
+// Hyperlinks stays a pure read, and a snapshot shared with an earlier frame
+// is never mutated in place.
+func (t *Terminal) publishLink(id uint32, uri string) {
+	if t.hyperlinks[id] == uri {
+		return
+	}
+	next := make(map[uint32]string, len(t.hyperlinks)+1)
+	for k, v := range t.hyperlinks {
+		next[k] = v
+	}
+	next[id] = uri
+	t.hyperlinks = next
 }
 
 // HyperlinkURI returns the URI for a cell hyperlink id.
@@ -258,22 +279,13 @@ func (t *Terminal) HyperlinkURI(id uint32) string {
 }
 
 // Hyperlinks returns the immutable id-to-URI table used by cells. The table
-// is shared by render frames until links change and must not be modified;
-// copy it first if a mutable view is needed. It returns nil when there are
-// no links.
+// is shared by render frames and must not be modified; copy it first if a
+// mutable view is needed. It returns nil when there are no links.
 func (t *Terminal) Hyperlinks() map[uint32]string {
 	if len(t.links) == 0 {
 		return nil
 	}
-	if t.hyperlinks != nil {
-		return t.hyperlinks
-	}
-	out := make(map[uint32]string, len(t.links))
-	for id, l := range t.links {
-		out[id] = l.uri
-	}
-	t.hyperlinks = out
-	return out
+	return t.hyperlinks
 }
 
 // ActiveHyperlink returns the active OSC 8 hyperlink id and URI.
