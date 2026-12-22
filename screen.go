@@ -690,6 +690,25 @@ func (s *Screen) lastCellPtr() *Cell {
 	return c
 }
 
+// asciiSpanSafe reports whether replacing n cells at x with ASCII can skip
+// per-cell wide/continuation checks. A non-positive width always takes the
+// scalar path so callers can rely on data being present.
+func asciiSpanSafe(row *Row, x, n int) bool {
+	if n <= 0 {
+		return false
+	}
+	if !row.HasWide {
+		return true
+	}
+	for i := range n {
+		c := row.Cells[x+i]
+		if c.Wide || c.Cont {
+			return false
+		}
+	}
+	return true
+}
+
 // printASCII draws a run of printable ASCII. The caller must ensure the
 // active charset is ASCII, insert mode is off, and no grapheme cluster is
 // pending.
@@ -728,16 +747,7 @@ func (s *Screen) printASCII(data []byte, opt printOptions) {
 		if rem := s.cols - x; n > rem {
 			n = rem
 		}
-		safe := n > 0
-		if safe && row.HasWide {
-			for i := 0; i < n; i++ {
-				c := row.Cells[x+i]
-				if c.Wide || c.Cont {
-					safe = false
-					break
-				}
-			}
-		}
+		safe := asciiSpanSafe(row, x, n)
 		if safe {
 			cells := row.Cells[x : x+n]
 			// freshBlank means the cells still equal the blank template that
