@@ -35,6 +35,10 @@ type Callbacks struct {
 	// SynchronizedOutput is called when mode 2026 changes. The host should
 	// start rendering when on is true and commit the frame when it is false.
 	SynchronizedOutput func(on bool)
+	// CursorVisibility is called when DEC mode 25 changes the cursor's
+	// visibility. Each actual transition calls it, including a hide/show pair
+	// in a single Write whose net result is unchanged.
+	CursorVisibility func(visible bool)
 }
 
 // Options configures a Terminal.
@@ -726,6 +730,18 @@ func (t *Terminal) setANSIMode(mode int, on bool) {
 	}
 }
 
+// setCursorVisible applies DEC mode 25 and reports only actual visibility
+// transitions. It runs under the terminal lock, like all callbacks.
+func (t *Terminal) setCursorVisible(visible bool) {
+	if t.screen.cursor.Visible == visible {
+		return
+	}
+	if t.cb.CursorVisibility != nil {
+		t.cb.CursorVisibility(visible)
+	}
+	t.screen.cursor.Visible = visible
+}
+
 // setDECMode implements DECSET/DECRST.
 func (t *Terminal) setDECMode(mode int, on bool) {
 	id, ok := decModeIndex(mode)
@@ -759,7 +775,7 @@ func (t *Terminal) setDECMode(mode int, on bool) {
 			t.cb.SynchronizedOutput(on)
 		}
 	case 25: // DECTCEM
-		t.screen.cursor.Visible = on
+		t.setCursorVisible(on)
 	case 47:
 		t.useAltScreen(on, false, false)
 	case 1047:

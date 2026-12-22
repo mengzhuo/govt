@@ -2,6 +2,15 @@
 
 All notable changes to this project are documented here.
 
+## [Unreleased]
+
+### Added
+
+- `Callbacks.CursorVisibility` reports each actual DEC mode 25 (DECTCEM)
+  cursor-visibility transition during a Write, including a hide/show pair
+  whose net result is unchanged. It runs synchronously under the terminal
+  lock like the other callbacks.
+
 ## [0.8.2] - 2026-12-22
 
 ### Added
