@@ -196,3 +196,160 @@ Open opportunities:
 - arm64/riscv64 benchmark numbers were not re-measured in this pass.
 - `scripts/cyclo-allow.txt` is now empty: every production function is at or
   below the complexity threshold.
+
+## Renderer-facing API pass (2026-12-18)
+
+Consumer-audit follow-ups on the same machine:
+
+| Benchmark | Before | After |
+|---|---:|---:|
+| `Tracker.Capture` (retained-safe frames) | 62.6 us, 4 allocs | unchanged by design |
+| new `BufferedTracker.Capture` after warm-up | n/a | 6.6 us, 0 allocs |
+| frame text of 120x40 via `Frame.AppendText` | 22.2 us, 39 allocs (per-row `Text()`) | 14.6 us, 0 allocs |
+| `DiffInto` with caller scratch | 1 alloc/call | 0 allocs when capacity suffices |
+
+- `BufferedTracker` alternates two FrameBuffers and stores the previous frame
+  by value: capture N's frame is invalidated by capture N+2, so it fits
+  immediate-consume render loops; plain `Tracker` keeps returning retained-
+  safe frames and is unchanged.
+- `Terminal/Screen.WithHistoryRow(row, fn)` bounds the HistoryRowRef aliasing
+  borrow by callback scope; `HistoryRowText(row)` reads one row's text without
+  copying cells.
+- Row text stays computed on demand: `Row.Gen` already lets `sameRow` skip
+  work, and caching strings per row would add invalidation and GC pressure
+  for a win that `AppendText` captures without the complexity.
+
+Risks: `BufferedTracker` frames must not outlive two more captures; `DiffInto`
+hands the returned frame ownership of the caller's scratch slice.
+
+## Plain ASCII scroll fast path (2026-12-22)
+
+Method: go-performance-skills workflow on the same Xeon Gold 6240, Windows
+amd64, Go 1.27.4, 120x40 terminal, Go benchmark default GOMAXPROCS (36).
+Baseline was the worktree before this pass (including the renderer-facing
+API changes above). `go test ./...` and `go test -tags purego ./...` were
+green before and after; `-race` is unavailable because CGO is disabled.
+
+Baseline, 10 samples (`go test . -run '^$' -bench '^BenchmarkTerminalASCII$'
+-benchmem -benchtime=3s -count 10`):
+
+| Metric | Before | After | Change |
+|---|---:|---:|---:|
+| `BenchmarkTerminalASCII-36` | 273.6 us/op | 180.9 us/op | -33.87% (p=0.000) |
+| Throughput | 321.3 MiB/s | 485.8 MiB/s | +51.22% (p=0.000) |
+| allocs/op | 0 | 0 | unchanged |
+
+After is 20 samples on the final tree; benchstat input was n=10+20.
+Command for the after run: same as baseline with `-count 20`. Raw benchmark
+inputs and profiles are in the ignored `probe/perf/` scratch directory.
+
+Profile evidence before this pass: `fillASCIIAVX2` 11.44 s (32.25%),
+`zeroCellsAVX2` 10.35 s (29.18%), `runtime.memmove` 2.02 s (5.69%),
+`Screen.nextGen` 2.00 s (5.64%), each out of 35.47 s CPU samples. The hot
+loop was auto-wrapping across full rows, so every row paid the scroll blank
+zero plus a full-template ASCII fill plus a row-generation increment.
+
+Changes:
+
+- `internal/cellfill.zeroCellsAVX2` now zeroes the contiguous `40*n` byte
+  range with 32-byte stores (4x-unrolled, then 32-byte loop, overlapping final
+  store) instead of one 32-byte plus one 8-byte store per cell. It uses 1.25
+  stores per cell instead of 2. `Zero/n=120`: 95.42 ns -> 47.55 ns (-50.17%,
+  p=0.000); `Zero/n=240`: 183.0 ns -> 95.44 ns (-47.85%). `Zero/n=1` has a
+  two-store fast path so small erases do not pay the loop setup (4.98 ->
+  4.61 ns, p=0.000).
+- New `cellfill.FillASCIIRunes` writes only the Rune field of each cell. It
+  is used only when a wrap-triggered `lineFeed` just scrolled a row that was
+  filled with the erase style and that blank template exactly equals the
+  template printASCII is about to write. This is tracked by a function-local
+  `freshBlank` flag; non-default attributes, links, semantic/protected flags
+  or horizontally restricted scrolls fall back to the existing full fill.
+  Style-only backgrounds that equal `eraseStyle()` are still eligible because
+  rune-only writes preserve those style fields. `FillASCIIRunes/n=120` costs
+  42.28 ns versus 134.4 ns for a full-template `FillASCII`.
+- Hoisted the invariant `Cell` template, `eraseStyle` comparison and
+  `IsDefault` check out of the per-row loop (the template comparison alone
+  showed 200 ms/5.87 s in the prior profile). This took the final run from
+  191.1 us/op to 180.9 us/op.
+- Added `internal/cellfill/bench_test.go` (Fill, FillASCII, FillASCIIRunes,
+  Zero across sizes 1..240). Added regression tests for zero tails, the
+  rune-only kernel, partial writes, background styles, non-matching styled
+  templates and scroll-region columns in `ascii_fresh_blank_test.go`.
+
+Checks after the final edit: `go test ./...`, `go test -tags purego ./...`,
+`go vet ./...`; cross-builds for linux/arm64, linux/riscv64 and windows/386.
+`go test -race ./...` could not run because CGO is unavailable. arm64 and
+riscv64 use the word fallback for the new rune kernel and were not benchmarked
+here.
+
+Risks / rollback: the rune-only API is internal and assumes non-Rune fields
+already match the desired template; the only production caller establishes
+that with the scroll-written blank row. `freshBlank` is local to one
+`printASCII` call and invalidated whenever the template does not match. If a
+regression appears, revert the `freshBlank` branch in `Screen.printASCII`
+first (keeps the independent zero-kernel speedup), or revert both the
+`FillASCIIRunes` kernel and the zero-kernel change. In one microbenchmark
+comparison the unchanged `FillASCII/n=8` moved +6% (11.7 -> 12.5 ns, p=0.001);
+n=120/n=240 were not significant in the final 10-sample comparison. End to
+end, the new path removes far more work than that code-placement-size noise.
+
+
+## Concurrent-safe Terminal (2026-12-22)
+
+- Added one `sync.RWMutex` on Terminal, shared by its primary and alternate
+  Screens. Every exported Terminal and Screen method now gets a write lock for
+  mutations or a read lock for reads; the generated wrappers call private
+  `locked*` implementations. The Parser now receives `terminalHandler`, which
+  calls those unlocked implementations because Terminal.Write already holds the
+  write lock. Internal lock re-entry was removed, and CopyCursorFrom/
+  CopyCursorFromHyperlink lock two terminals in address order (with a self-copy
+  shortcut).
+- Added `ReadView` leases: `Terminal.AcquireReadView`/`Release` (pooled, for
+  zero-allocation hot paths) and `Terminal.WithReadView` (scoped callback).
+  `render.Capture` now takes one `ReadView` lease per frame, so its rows are
+  copied under one read lock instead of borrowing terminal cells after
+  per-row locks. An earlier callback-only render integration added two
+  allocations per capture (and broke FrameBuffer's 0 allocs); the pooled
+  lease removed those and restored the allocation counts.
+- Interface helpers such as search and selection can be run on a ReadView
+  inside `WithReadView` when sharing a Terminal with writers. Direct
+  `HistoryRowRef` and `Screen.Row` results stay caller-serialized, as now
+  documented on those methods.
+- Callbacks, ResponseWriter, and WithHistoryRow callbacks execute while the
+  lock is held; docs state that they must not re-enter Terminal or Screen.
+  `WithReadView`/read-lease holders must not call locked methods either.
+
+Validation: full `go test ./...`, `go test -tags purego ./...`, `go vet`, and
+cross-builds for linux/arm64, linux/riscv64 and windows/386 passed. New
+`TestTerminalConcurrentWriteAndRead`, `TestTerminalConcurrentResize`,
+`TestTerminalConcurrentCopyCursor`, `TestTerminalWithReadViewConsistentAcrossResize`
+and `render.TestCaptureConcurrentWithWrites` stress writers, readers, setters,
+resize, ref readers and cross-terminal copies. `go test -race` could not build
+in this environment: the installed MinGW gcc exits 1 while compiling Go's
+runtime/cgo support, so no race-detector result is claimed.
+
+Performance, same Xeon Gold 6240, Go 1.27.4:
+
+| Benchmark | Pre-lock copy, same session | Concurrent-safe | Result |
+|---|---:|---:|---|
+| `BenchmarkTerminalASCII` | 180.9 us/op (20 samples) | 179.3 us/op (10 samples) | unchanged within noise, 0 allocs/op |
+| `render.Capture` | 57.2-59.2 us | 56.7-57.6 us | not significant in both orders |
+| `render.TrackerCapture` | 64.7-65.0 us | 67.8-68.8 us | +4.8% to +5.8% |
+| `render.TrackerCaptureChanged` | 66.9-69.8 us | 72.6-76.4 us | +8.5% to +9.4% |
+
+The pre-lock column is a copy of the tree from just before the lock refactor,
+benchmarked in the same run and then again in reverse order. Tracker captures
+remain a little slower (n=10, p<0.01) from taking the read lease while scanning
+the diff; Capture is unchanged. Allocation counts stayed equal after the pooled
+lease (Capture 3, TrackerCapture 4, FrameBufferCapture/BufferedTrackerCapture
+0 allocs/op; B/op in capture benchmarks rose about 0.2% from 194.0Ki to
+194.4KiB). TerminalASCII allocs/op stays 0.
+
+Risks / rollback: code that re-enters a Terminal from a Callback, ResponseWriter
+or WithHistoryRow callback now deadlocks instead of racing; this is documented.
+A ReadView lease must always be released exactly once; prefer WithReadView if
+in doubt. The concurrency layer is isolated to locked wrappers, the unlocked
+method bodies, six files of lock plumbing, the handler wrapper and ReadView;
+reverting those files restores the previous serial Terminal API. The
+interfaces of existing methods are unchanged, and copying a Terminal/Screen
+value remains unsupported because the shared mutex is not copy-safe.

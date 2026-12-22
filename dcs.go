@@ -7,7 +7,7 @@ import (
 )
 
 // DCS implements Handler, starting a DCS string.
-func (t *Terminal) DCS(p *CSIParams, intermediates []byte, final byte) {
+func (t *Terminal) lockedDCS(p *CSIParams, intermediates []byte, final byte) {
 	t.dcsParams = *p
 	t.dcsInterm = append(t.dcsInterm[:0], intermediates...)
 	t.dcsFinal = final
@@ -15,14 +15,14 @@ func (t *Terminal) DCS(p *CSIParams, intermediates []byte, final byte) {
 }
 
 // DCSData collects DCS payload bytes.
-func (t *Terminal) DCSData(b byte) {
+func (t *Terminal) lockedDCSData(b byte) {
 	if len(t.dcsBuf) < maxStringLength {
 		t.dcsBuf = append(t.dcsBuf, b)
 	}
 }
 
 // DCSEnd handles a completed DCS string.
-func (t *Terminal) DCSEnd() {
+func (t *Terminal) lockedDCSEnd() {
 	if len(t.dcsInterm) == 1 {
 		switch t.dcsInterm[0] {
 		case '$':

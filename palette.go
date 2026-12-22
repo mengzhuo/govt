@@ -18,15 +18,15 @@ func (t *Terminal) defaultPalette() {
 }
 
 // PaletteColor returns palette entry i.
-func (t *Terminal) PaletteColor(i int) Color {
+func (t *Terminal) lockedPaletteColor(i int) Color {
 	return t.palette[uint8(i)]
 }
 
 // PaletteRef returns the immutable active palette. Callers must not mutate it.
-func (t *Terminal) PaletteRef() *Palette { return t.palette }
+func (t *Terminal) lockedPaletteRef() *Palette { return t.palette }
 
 // SetPaletteColor replaces palette entry i.
-func (t *Terminal) SetPaletteColor(i int, c Color) {
+func (t *Terminal) lockedSetPaletteColor(i int, c Color) {
 	if i < 0 || i > 255 {
 		return
 	}
@@ -37,16 +37,16 @@ func (t *Terminal) SetPaletteColor(i int, c Color) {
 }
 
 // DefaultForeground returns the default foreground color.
-func (t *Terminal) DefaultForeground() Color { return t.defaultFG }
+func (t *Terminal) lockedDefaultForeground() Color { return t.defaultFG }
 
 // DefaultBackground returns the default background color.
-func (t *Terminal) DefaultBackground() Color { return t.defaultBG }
+func (t *Terminal) lockedDefaultBackground() Color { return t.defaultBG }
 
 // CursorColor returns the current cursor color.
-func (t *Terminal) CursorColor() Color { return t.cursorColor }
+func (t *Terminal) lockedCursorColor() Color { return t.cursorColor }
 
 // PaletteSnapshot returns a copy of the active 256-color palette.
-func (t *Terminal) PaletteSnapshot() Palette {
+func (t *Terminal) lockedPaletteSnapshot() Palette {
 	var p Palette
 	copy(p[:], t.palette[:])
 	return p
@@ -54,7 +54,7 @@ func (t *Terminal) PaletteSnapshot() Palette {
 
 // ResolveColor turns a Color into an RGB triple, resolving palette entries and
 // the default foreground.
-func (t *Terminal) ResolveColor(c Color) (r, g, b uint8) {
+func (t *Terminal) lockedResolveColor(c Color) (r, g, b uint8) {
 	return t.resolvePalette(c)
 }
 

@@ -30,6 +30,22 @@ func FillASCII(dst unsafe.Pointer, n int, stride uintptr, tmpl unsafe.Pointer, s
 	return true
 }
 
+// FillASCIIRunes writes ASCII src bytes into the Rune field of n 40-byte
+// cells and leaves every other cell byte untouched. Callers must ensure the
+// non-Rune fields already match the desired template, as they do for a
+// freshly cleared row. This avoids rewriting that template once per cell.
+func FillASCIIRunes(dst unsafe.Pointer, n int, stride uintptr, src *byte) bool {
+	if n <= 0 || stride != 40 {
+		return false
+	}
+	if haveSIMD && cpuOK() {
+		fillASCIIRunes(dst, n, src)
+	} else {
+		fillASCIIRunesWords(dst, n, src)
+	}
+	return true
+}
+
 // Zero clears n 40-byte cells.
 func Zero(dst unsafe.Pointer, n int, stride uintptr) bool {
 	if n <= 0 || stride != 40 {

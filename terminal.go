@@ -5,11 +5,14 @@ import (
 	"errors"
 	"io"
 	"strings"
+	"sync"
 
 	"github.com/mengzhuo/govt/mode"
 )
 
-// Callbacks are optional notifications from the terminal.
+// Callbacks are optional notifications from the terminal. They run
+// synchronously during the operation that emits them, while the terminal lock
+// is held; they must not call Terminal or Screen methods.
 type Callbacks struct {
 	// Title is called when the window title (OSC 0/2) changes.
 	Title func(string)
@@ -40,6 +43,8 @@ type Options struct {
 	Callbacks Callbacks
 	// ResponseWriter receives terminal responses (DA, DSR, DECRQSS, ...).
 	// If nil, responses are buffered and can be read with TakeResponses.
+	// Writes run while the terminal lock is held; the writer must not call
+	// back into the Terminal or its Screens.
 	ResponseWriter io.Writer
 	// Cols and Rows are the initial screen size. Defaults are 80x24.
 	Cols, Rows int
@@ -60,7 +65,11 @@ const defaultScrollback = 1000
 // Terminal is a VT-series terminal emulator: parser, screen state, modes,
 // styles and scrollback.
 //
-// A Terminal is not safe for concurrent use.
+// A Terminal is safe for concurrent use by multiple goroutines. Its exported
+// methods synchronize on a lock shared with its Screens, so calls are
+// serialized (a sequence of calls is not one atomic transaction; use Session
+// for a consistent snapshot). Callbacks and ResponseWriter run synchronously
+// while the terminal lock is held and must not call back into the Terminal.
 type Terminal struct {
 	cb                Callbacks
 	out               io.Writer
@@ -101,6 +110,7 @@ type Terminal struct {
 	modifyOtherKeys   uint8
 	kittyKeyboard     uint8
 	decModes          [decModeCount]bool
+	mu                sync.RWMutex
 }
 
 type hyperlink struct {
@@ -139,19 +149,21 @@ func New(opts Options) *Terminal {
 		revision:          1,
 	}
 	t.primary = newScreen(cols, rows, maxSB)
+	t.primary.mu = &t.mu
 	t.primary.reflow = !opts.DisableReflow
 	t.alt = newScreen(cols, rows, 0)
+	t.alt.mu = &t.mu
 	t.screen = t.primary
 	t.defaultPalette()
 	t.initModes()
 	t.initTabs()
-	t.parser = NewParser(t)
+	t.parser = NewParser(terminalHandler{t})
 	return t
 }
 
 // CloneRows returns a terminal containing a copy of rows top through bottom.
 // The rows are copied, not shared, and the source terminal is unchanged.
-func (t *Terminal) CloneRows(top, bottom int) *Terminal {
+func (t *Terminal) lockedCloneRows(top, bottom int) *Terminal {
 	if top < 0 {
 		top = 0
 	}
@@ -193,12 +205,12 @@ func (t *Terminal) CloneRows(top, bottom int) *Terminal {
 }
 
 // DECCOLM switches between 80 and 132 columns when DEC mode 40 is enabled.
-func (t *Terminal) DECCOLM(cols int) {
+func (t *Terminal) lockedDECCOLM(cols int) {
 	if !t.decMode(40) {
 		t.setDECModeState(3, false)
 		return
 	}
-	t.Resize(cols, t.rows)
+	t.lockedResize(cols, t.rows)
 	t.screen.cursor.PendingWrap = false
 	t.setDECModeState(3, cols == 132)
 }
@@ -206,7 +218,7 @@ func (t *Terminal) DECCOLM(cols int) {
 // ClearHistory drops primary scrollback without changing active rows. The
 // ring buffer and cell slices are kept for reuse; use ReleaseScrollback to
 // return the memory.
-func (t *Terminal) ClearHistory() {
+func (t *Terminal) lockedClearHistory() {
 	t.primary.clearScrollback(true)
 	if t.viewportOffset > 0 {
 		t.viewportOffset = 0
@@ -214,7 +226,7 @@ func (t *Terminal) ClearHistory() {
 }
 
 // ReleaseScrollback drops primary scrollback and its reusable storage.
-func (t *Terminal) ReleaseScrollback() {
+func (t *Terminal) lockedReleaseScrollback() {
 	t.primary.releaseScrollback()
 	if t.viewportOffset > 0 {
 		t.viewportOffset = 0
@@ -223,11 +235,11 @@ func (t *Terminal) ReleaseScrollback() {
 
 // ScrollbackBytes returns the current scrollback size in logical text bytes,
 // including one newline per row. It is computed on demand and allocation-free.
-func (t *Terminal) ScrollbackBytes() int { return t.primary.scrollbackBytes() }
+func (t *Terminal) lockedScrollbackBytes() int { return t.primary.scrollbackBytes() }
 
 // SetScrollbackMaxBytes changes the primary scrollback byte budget and trims
 // existing history until it fits.
-func (t *Terminal) SetScrollbackMaxBytes(n int) {
+func (t *Terminal) lockedSetScrollbackMaxBytes(n int) {
 	s := t.primary
 	s.maxScrollbackBytes = n
 	s.maxScrollbackBytesSet = true
@@ -256,7 +268,7 @@ func (t *Terminal) SetScrollbackMaxBytes(n int) {
 
 // SetScrollbackMaxRows changes the row cap of the primary scrollback and
 // trims existing history to fit.
-func (t *Terminal) SetScrollbackMaxRows(n int) {
+func (t *Terminal) lockedSetScrollbackMaxRows(n int) {
 	t.primary.maxScrollback = n
 	if n <= 0 {
 		t.primary.releaseScrollback()
@@ -269,15 +281,15 @@ func (t *Terminal) SetScrollbackMaxRows(n int) {
 }
 
 // Write feeds terminal output into the emulator.
-func (t *Terminal) Write(p []byte) (int, error) {
+func (t *Terminal) lockedWrite(p []byte) (int, error) {
 	if len(p) == 0 {
 		return 0, nil
 	}
 	beforeScreen := t.screen
-	beforeLen := t.screen.HistoryLen()
+	beforeLen := t.screen.lockedHistoryLen()
 	t.parser.Write(p)
 	if t.viewportOffset > 0 && t.screen == beforeScreen {
-		t.viewportOffset += t.screen.HistoryLen() - beforeLen
+		t.viewportOffset += t.screen.lockedHistoryLen() - beforeLen
 		t.clampViewport()
 	}
 	t.touch()
@@ -285,15 +297,15 @@ func (t *Terminal) Write(p []byte) (int, error) {
 }
 
 // WriteString feeds a string into the emulator.
-func (t *Terminal) WriteString(s string) (int, error) {
+func (t *Terminal) lockedWriteString(s string) (int, error) {
 	if len(s) == 0 {
 		return 0, nil
 	}
 	beforeScreen := t.screen
-	beforeLen := t.screen.HistoryLen()
+	beforeLen := t.screen.lockedHistoryLen()
 	t.parser.WriteString(s)
 	if t.viewportOffset > 0 && t.screen == beforeScreen {
-		t.viewportOffset += t.screen.HistoryLen() - beforeLen
+		t.viewportOffset += t.screen.lockedHistoryLen() - beforeLen
 		t.clampViewport()
 	}
 	t.touch()
@@ -301,11 +313,11 @@ func (t *Terminal) WriteString(s string) (int, error) {
 }
 
 // Size returns the screen size in cells.
-func (t *Terminal) Size() (cols, rows int) { return t.cols, t.rows }
+func (t *Terminal) lockedSize() (cols, rows int) { return t.cols, t.rows }
 
 // Revision returns a counter that changes whenever terminal output or visible
 // configuration changes. Snapshots can use it to detect stale state.
-func (t *Terminal) Revision() uint64 { return t.revision }
+func (t *Terminal) lockedRevision() uint64 { return t.revision }
 
 func (t *Terminal) touch() {
 	t.revision++
@@ -318,38 +330,38 @@ func (t *Terminal) touch() {
 type ModeState = mode.State
 
 // ModeState returns the current input-relevant modes.
-func (t *Terminal) ModeState() ModeState {
+func (t *Terminal) lockedModeState() ModeState {
 	return mode.State{
-		ApplicationCursor: t.ApplicationCursorKeys(),
-		ApplicationKeypad: t.ApplicationKeypad(),
-		BracketedPaste:    t.BracketedPaste(),
-		FocusEvents:       t.FocusEvents(),
-		MouseTracking:     t.MouseTracking(),
-		SGRMouse:          t.SGRMouse(),
-		UTF8Mouse:         t.UTF8Mouse(),
-		AlternateScroll:   t.AlternateScroll(),
+		ApplicationCursor: t.lockedApplicationCursorKeys(),
+		ApplicationKeypad: t.lockedApplicationKeypad(),
+		BracketedPaste:    t.lockedBracketedPaste(),
+		FocusEvents:       t.lockedFocusEvents(),
+		MouseTracking:     t.lockedMouseTracking(),
+		SGRMouse:          t.lockedSGRMouse(),
+		UTF8Mouse:         t.lockedUTF8Mouse(),
+		AlternateScroll:   t.lockedAlternateScroll(),
 		KittyKeyboard:     t.kittyKeyboard,
 		ModifyOtherKeys:   t.modifyOtherKeys,
 	}
 }
 
 // ColorScheme returns the reported color scheme.
-func (t *Terminal) ColorScheme() ColorScheme { return t.colorScheme }
+func (t *Terminal) lockedColorScheme() ColorScheme { return t.colorScheme }
 
 // SetColorScheme changes the reported color scheme.
-func (t *Terminal) SetColorScheme(s ColorScheme) { t.colorScheme = s; t.touch() }
+func (t *Terminal) lockedSetColorScheme(s ColorScheme) { t.colorScheme = s; t.touch() }
 
 // Visible reports whether the terminal is potentially visible.
-func (t *Terminal) Visible() bool { return t.visible }
+func (t *Terminal) lockedVisible() bool { return t.visible }
 
 // SetVisible changes the reported visibility state.
-func (t *Terminal) SetVisible(v bool) { t.visible = v; t.touch() }
+func (t *Terminal) lockedSetVisible(v bool) { t.visible = v; t.touch() }
 
 // KittyKeyboard returns the active Kitty keyboard protocol flags.
-func (t *Terminal) KittyKeyboard() uint8 { return t.kittyKeyboard }
+func (t *Terminal) lockedKittyKeyboard() uint8 { return t.kittyKeyboard }
 
 // ModifyOtherKeys returns the active xterm modifyOtherKeys level (0-2).
-func (t *Terminal) ModifyOtherKeys() uint8 { return t.modifyOtherKeys }
+func (t *Terminal) lockedModifyOtherKeys() uint8 { return t.modifyOtherKeys }
 
 func (t *Terminal) setKittyKeyboard(flags, mode int) {
 	if flags < 0 {
@@ -372,12 +384,12 @@ func (t *Terminal) setKittyKeyboard(flags, mode int) {
 // CopyCursorFrom copies the cursor position, style, visibility, blink and
 // active hyperlink from another terminal. The target screen size is not
 // changed; out-of-range positions are clamped.
-func (t *Terminal) CopyCursorFrom(other *Terminal) {
-	t.CopyCursorFromHyperlink(other, true)
+func (t *Terminal) lockedCopyCursorFrom(other *Terminal) {
+	t.lockedCopyCursorFromHyperlink(other, true)
 }
 
 // CopyCursorFromHyperlink copies a cursor and optionally its active hyperlink.
-func (t *Terminal) CopyCursorFromHyperlink(other *Terminal, copyHyperlink bool) {
+func (t *Terminal) lockedCopyCursorFromHyperlink(other *Terminal, copyHyperlink bool) {
 	if t == nil || other == nil {
 		return
 	}
@@ -412,56 +424,56 @@ func (t *Terminal) CopyCursorFromHyperlink(other *Terminal, copyHyperlink bool) 
 }
 
 // Screen returns the active screen.
-func (t *Terminal) Screen() *Screen { return t.screen }
+func (t *Terminal) lockedScreen() *Screen { return t.screen }
 
 // Cell returns the visible cell at (x, y).
-func (t *Terminal) Cell(x, y int) Cell { return t.screen.Cell(x, y) }
+func (t *Terminal) lockedCell(x, y int) Cell { return t.screen.lockedCell(x, y) }
 
 // ScrollbackLen returns the number of retained rows above the viewport.
-func (t *Terminal) ScrollbackLen() int { return t.screen.ScrollbackLen() }
+func (t *Terminal) lockedScrollbackLen() int { return t.screen.lockedScrollbackLen() }
 
 // SetPalette replaces the 256-color palette.
-func (t *Terminal) SetPalette(p Palette) {
+func (t *Terminal) lockedSetPalette(p Palette) {
 	t.palette = &p
 	t.touch()
 }
 
 // SetDefaultColors sets the default foreground, background and cursor colors.
-func (t *Terminal) SetDefaultColors(fg, bg, cursor Color) {
+func (t *Terminal) lockedSetDefaultColors(fg, bg, cursor Color) {
 	t.defaultFG, t.defaultBG, t.cursorColor = fg, bg, cursor
 	t.touch()
 }
 
 // SetTitle sets the window title programmatically (the host may also receive
 // OSC-driven titles through Callbacks.Title).
-func (t *Terminal) SetTitle(s string) {
+func (t *Terminal) lockedSetTitle(s string) {
 	t.setTitle(s)
 	t.touch()
 }
 
 // Cursor returns the active cursor state.
-func (t *Terminal) Cursor() Cursor { return t.screen.cursor }
+func (t *Terminal) lockedCursor() Cursor { return t.screen.cursor }
 
 // UsingAltScreen reports whether the alternate screen is active.
-func (t *Terminal) UsingAltScreen() bool { return t.screen == t.alt }
+func (t *Terminal) lockedUsingAltScreen() bool { return t.screen == t.alt }
 
 // Title returns the current window title.
-func (t *Terminal) Title() string { return t.title }
+func (t *Terminal) lockedTitle() string { return t.title }
 
 // IconTitle returns the current icon title.
-func (t *Terminal) IconTitle() string { return t.iconTitle }
+func (t *Terminal) lockedIconTitle() string { return t.iconTitle }
 
 // Pwd returns the working directory reported by OSC 7, if any.
-func (t *Terminal) Pwd() string { return t.pwd }
+func (t *Terminal) lockedPwd() string { return t.pwd }
 
 // PromptMark returns the last OSC 133 prompt mark (A, B, C or D), or zero.
-func (t *Terminal) PromptMark() byte { return t.promptMark }
+func (t *Terminal) lockedPromptMark() byte { return t.promptMark }
 
 // PlainText returns the visible screen as plain text without trailing blanks.
-func (t *Terminal) PlainText() string {
+func (t *Terminal) lockedPlainText() string {
 	var b strings.Builder
 	for y := 0; y < t.screen.rows; y++ {
-		b.WriteString(t.screen.Line(y))
+		b.WriteString(t.screen.lockedLine(y))
 		if y < t.screen.rows-1 {
 			b.WriteByte('\n')
 		}
@@ -471,7 +483,7 @@ func (t *Terminal) PlainText() string {
 
 // TakeResponses returns and clears buffered terminal responses. Responses are
 // only buffered when no ResponseWriter was configured.
-func (t *Terminal) TakeResponses() []byte {
+func (t *Terminal) lockedTakeResponses() []byte {
 	b := t.resp.Bytes()
 	if len(b) == 0 {
 		return nil
@@ -483,15 +495,15 @@ func (t *Terminal) TakeResponses() []byte {
 }
 
 // SetResponseWriter changes where terminal responses are written.
-func (t *Terminal) SetResponseWriter(w io.Writer) { t.out = w }
+func (t *Terminal) lockedSetResponseWriter(w io.Writer) { t.out = w }
 
 // SetCallbacks replaces the callback set.
-func (t *Terminal) SetCallbacks(cb Callbacks) { t.cb = cb }
+func (t *Terminal) lockedSetCallbacks(cb Callbacks) { t.cb = cb }
 
 // Resize changes the terminal size. The primary screen reflows wrapped text
 // when the column count changes unless Options.DisableReflow was set; the
 // alternate screen is only resized.
-func (t *Terminal) Resize(cols, rows int) {
+func (t *Terminal) lockedResize(cols, rows int) {
 	if cols < 1 {
 		cols = 1
 	}
@@ -516,17 +528,17 @@ func (t *Terminal) Resize(cols, rows int) {
 var ErrInvalidSize = errors.New("invalid terminal size")
 
 // ResizeExact validates dimensions before mutating terminal state.
-func (t *Terminal) ResizeExact(cols, rows int) error {
+func (t *Terminal) lockedResizeExact(cols, rows int) error {
 	if cols < 1 || rows < 1 {
 		return ErrInvalidSize
 	}
-	t.Resize(cols, rows)
+	t.lockedResize(cols, rows)
 	return nil
 }
 
 // Reset performs a full terminal reset (RIS), preserving the size, palette
 // and callbacks.
-func (t *Terminal) Reset() {
+func (t *Terminal) lockedReset() {
 	t.primary.reset()
 	t.alt.reset()
 	t.screen = t.primary
@@ -616,54 +628,54 @@ func (t *Terminal) ansiMode(mode int) bool {
 }
 
 // DECMode reports whether DEC private mode mode is set.
-func (t *Terminal) DECMode(mode int) bool { return t.decMode(mode) }
+func (t *Terminal) lockedDECMode(mode int) bool { return t.decMode(mode) }
 
 // ANSIMode reports whether ANSI mode mode is set.
-func (t *Terminal) ANSIMode(mode int) bool { return t.ansiMode(mode) }
+func (t *Terminal) lockedANSIMode(mode int) bool { return t.ansiMode(mode) }
 
 // Autowrap reports whether DECAWM is set.
-func (t *Terminal) Autowrap() bool { return t.decMode(7) }
+func (t *Terminal) lockedAutowrap() bool { return t.decMode(7) }
 
 // OriginMode reports whether DECOM is set.
-func (t *Terminal) OriginMode() bool { return t.decMode(6) }
+func (t *Terminal) lockedOriginMode() bool { return t.decMode(6) }
 
 // InsertMode reports whether IRM is set.
-func (t *Terminal) InsertMode() bool { return t.ansiMode(4) }
+func (t *Terminal) lockedInsertMode() bool { return t.ansiMode(4) }
 
 // NewlineMode reports whether LNM is set.
-func (t *Terminal) NewlineMode() bool { return t.ansiMode(20) }
+func (t *Terminal) lockedNewlineMode() bool { return t.ansiMode(20) }
 
 // ReverseVideo reports whether DECSCNM is set.
-func (t *Terminal) ReverseVideo() bool { return t.decMode(5) }
+func (t *Terminal) lockedReverseVideo() bool { return t.decMode(5) }
 
 // BracketedPaste reports whether bracketed paste mode is enabled.
-func (t *Terminal) BracketedPaste() bool { return t.decMode(2004) }
+func (t *Terminal) lockedBracketedPaste() bool { return t.decMode(2004) }
 
 // FocusEvents reports whether focus reporting is enabled.
-func (t *Terminal) FocusEvents() bool { return t.decMode(1004) }
+func (t *Terminal) lockedFocusEvents() bool { return t.decMode(1004) }
 
 // SGRMouse reports whether SGR mouse encoding is enabled.
-func (t *Terminal) SGRMouse() bool { return t.decMode(1006) }
+func (t *Terminal) lockedSGRMouse() bool { return t.decMode(1006) }
 
 // UTF8Mouse reports whether UTF-8 mouse encoding is enabled.
-func (t *Terminal) UTF8Mouse() bool { return t.decMode(1005) }
+func (t *Terminal) lockedUTF8Mouse() bool { return t.decMode(1005) }
 
 // SynchronizedOutput reports whether synchronized output (mode 2026) is on.
-func (t *Terminal) SynchronizedOutput() bool { return t.decMode(2026) }
+func (t *Terminal) lockedSynchronizedOutput() bool { return t.decMode(2026) }
 
 // ApplicationCursorKeys reports whether DECCKM is set. Input layers should
 // encode cursor keys as SS3 sequences when true.
-func (t *Terminal) ApplicationCursorKeys() bool { return t.decMode(1) }
+func (t *Terminal) lockedApplicationCursorKeys() bool { return t.decMode(1) }
 
 // ApplicationKeypad reports whether DECKPAM (application keypad) is set.
-func (t *Terminal) ApplicationKeypad() bool { return t.decMode(66) }
+func (t *Terminal) lockedApplicationKeypad() bool { return t.decMode(66) }
 
 // AlternateScroll reports whether alternate-screen wheel scrolling (mode
 // 1007) is enabled.
-func (t *Terminal) AlternateScroll() bool { return t.decMode(1007) }
+func (t *Terminal) lockedAlternateScroll() bool { return t.decMode(1007) }
 
 // KeyboardLocked reports whether KAM (ANSI mode 2) is set.
-func (t *Terminal) KeyboardLocked() bool { return t.ansiMode(2) }
+func (t *Terminal) lockedKeyboardLocked() bool { return t.ansiMode(2) }
 
 // MouseTracking is the active mouse reporting mode.
 type MouseTracking = mode.MouseTracking
@@ -677,7 +689,7 @@ const (
 )
 
 // MouseTracking returns the active mouse reporting mode.
-func (t *Terminal) MouseTracking() MouseTracking {
+func (t *Terminal) lockedMouseTracking() MouseTracking {
 	switch {
 	case t.decMode(1003):
 		return MouseTrackingAny
@@ -827,7 +839,7 @@ func (t *Terminal) useAltScreen(on, clear, saveCursor bool) {
 // Handler implementation
 
 // Print draws a rune.
-func (t *Terminal) Print(r rune) {
+func (t *Terminal) lockedPrint(r rune) {
 	t.screen.print(r, printOptions{
 		autowrap: t.decMode(7),
 		insert:   t.ansiMode(4),
@@ -838,7 +850,7 @@ func (t *Terminal) Print(r rune) {
 
 // PrintASCII consumes a run of printable ASCII bytes. It implements the
 // optional ASCIIHandler interface so the parser can batch plain text.
-func (t *Terminal) PrintASCII(data []byte) {
+func (t *Terminal) lockedPrintASCII(data []byte) {
 	if len(data) == 0 {
 		return
 	}
@@ -911,7 +923,7 @@ func (t *Terminal) cursorBack(n int) {
 }
 
 // Execute runs a C0 or C1 control.
-func (t *Terminal) Execute(b byte) {
+func (t *Terminal) lockedExecute(b byte) {
 	s := t.screen
 	switch b {
 	case 0x07:
@@ -945,7 +957,7 @@ func (t *Terminal) Execute(b byte) {
 }
 
 // ESC dispatches an escape sequence.
-func (t *Terminal) ESC(intermediates []byte, final byte) {
+func (t *Terminal) lockedESC(intermediates []byte, final byte) {
 	s := t.screen
 	if t.escIntermediate(s, intermediates, final) {
 		return
@@ -963,9 +975,9 @@ func (t *Terminal) ESC(intermediates []byte, final byte) {
 	case '>':
 		t.setDECModeState(66, false)
 	case '6':
-		s.BackIndex()
+		s.lockedBackIndex()
 	case '9':
-		s.ForwardIndex()
+		s.lockedForwardIndex()
 	case 'D':
 		s.index()
 	case 'E':
@@ -981,7 +993,7 @@ func (t *Terminal) ESC(intermediates []byte, final byte) {
 	case 'Z':
 		t.respondDA1()
 	case 'c':
-		t.Reset()
+		t.lockedReset()
 	case 'n':
 		s.selectGL(2)
 	case 'o':

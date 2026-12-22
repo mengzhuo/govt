@@ -19,9 +19,9 @@ type PageList struct {
 }
 
 // Pages splits the screen history into fixed-capacity pages.
-func (s *Screen) Pages() PageList {
+func (s *Screen) lockedPages() PageList {
 	const capacity = 40
-	total := s.HistoryLen()
+	total := s.lockedHistoryLen()
 	n := (total + capacity - 1) / capacity
 	if n == 0 {
 		n = 1
@@ -51,8 +51,8 @@ type Pin struct {
 }
 
 // PinAt returns a pin for a history cell.
-func (s *Screen) PinAt(row, col int) Pin {
-	pages := s.Pages()
+func (s *Screen) lockedPinAt(row, col int) Pin {
+	pages := s.lockedPages()
 	for _, p := range pages.Pages {
 		if row >= p.Start && row < p.End {
 			return Pin{Serial: p.Serial, Row: row, Col: col}
@@ -62,11 +62,11 @@ func (s *Screen) PinAt(row, col int) Pin {
 }
 
 // Valid reports whether the pin still refers to the same screen generation.
-func (s *Screen) Valid(p Pin) bool {
+func (s *Screen) lockedValid(p Pin) bool {
 	if p.Serial == 0 {
 		return false
 	}
-	for _, page := range s.Pages().Pages {
+	for _, page := range s.lockedPages().Pages {
 		if page.Serial == p.Serial {
 			return p.Row >= page.Start && p.Row < page.End && p.Col >= 0 && p.Col < page.Cols
 		}

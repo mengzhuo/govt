@@ -2,6 +2,7 @@ package govt
 
 import (
 	"strings"
+	"sync"
 	"unicode/utf8"
 	"unsafe"
 
@@ -59,7 +60,9 @@ type printOptions struct {
 // Screen is one terminal screen: a grid of cells, a cursor, scrollback and
 // scrolling margins.
 //
-// Screen is not safe for concurrent use.
+// Exported Screen methods synchronize on the same lock as their Terminal and
+// are safe for concurrent use. Row(y) returns a borrowed pointer and stays
+// caller-serialized like Terminal.HistoryRowRef.
 type Screen struct {
 	gen                   uint64
 	styleAllocFail        func() bool
@@ -95,6 +98,7 @@ type Screen struct {
 	cursorDefault      bool
 	// reflow enables text re-wrapping when the column count changes.
 	reflow bool
+	mu     *sync.RWMutex
 }
 
 func newScreen(cols, rows, maxScrollback int) *Screen {
@@ -111,6 +115,7 @@ func newScreen(cols, rows, maxScrollback int) *Screen {
 		maxScrollback:      maxScrollback,
 		defaultCursorStyle: CursorBlock,
 		defaultCursorBlink: true,
+		mu:                 new(sync.RWMutex),
 	}
 	s.reset()
 	return s
@@ -143,29 +148,29 @@ func (s *Screen) reset() {
 }
 
 // Cols returns the screen width in cells.
-func (s *Screen) Cols() int { return s.cols }
+func (s *Screen) lockedCols() int { return s.cols }
 
 // Rows returns the screen height in cells.
-func (s *Screen) Rows() int { return s.rows }
+func (s *Screen) lockedRows() int { return s.rows }
 
 // Cursor returns a copy of the cursor state.
-func (s *Screen) Cursor() Cursor { return s.cursor }
+func (s *Screen) lockedCursor() Cursor { return s.cursor }
 
 // Pen returns the currently active drawing style.
-func (s *Screen) Pen() Style { return s.pen }
+func (s *Screen) lockedPen() Style { return s.pen }
 
 // SetStyleAllocFailure installs a test hook that simulates style allocation
 // failure. It returns true when the current SGR update should be rolled back.
-func (s *Screen) SetStyleAllocFailure(f func() bool) { s.styleAllocFail = f }
+func (s *Screen) lockedSetStyleAllocFailure(f func() bool) { s.styleAllocFail = f }
 
 // Margins returns the scrolling margins (inclusive, zero-based).
-func (s *Screen) Margins() (top, bottom, left, right int) {
+func (s *Screen) lockedMargins() (top, bottom, left, right int) {
 	return s.top, s.bottom, s.left, s.right
 }
 
 // Cell returns the cell at (x, y). Out-of-range coordinates return an empty
 // cell.
-func (s *Screen) Cell(x, y int) Cell {
+func (s *Screen) lockedCell(x, y int) Cell {
 	if x < 0 || x >= s.cols || y < 0 || y >= s.rows {
 		return Cell{}
 	}
@@ -173,7 +178,7 @@ func (s *Screen) Cell(x, y int) Cell {
 }
 
 // Line returns the text of visible row y with trailing blanks removed.
-func (s *Screen) Line(y int) string {
+func (s *Screen) lockedLine(y int) string {
 	if y < 0 || y >= s.rows {
 		return ""
 	}
@@ -181,7 +186,7 @@ func (s *Screen) Line(y int) string {
 }
 
 // RowWrapped reports whether visible row y is wrapped onto the next row.
-func (s *Screen) RowWrapped(y int) bool {
+func (s *Screen) lockedRowWrapped(y int) bool {
 	if y < 0 || y >= s.rows {
 		return false
 	}
@@ -189,11 +194,11 @@ func (s *Screen) RowWrapped(y int) bool {
 }
 
 // ScrollbackLen returns the number of rows above the visible screen.
-func (s *Screen) ScrollbackLen() int { return s.scrollback.Len() }
+func (s *Screen) lockedScrollbackLen() int { return s.scrollback.Len() }
 
 // ScrollbackLine returns the text of scrollback row i, where 0 is the oldest
 // retained row.
-func (s *Screen) ScrollbackLine(i int) string {
+func (s *Screen) lockedScrollbackLine(i int) string {
 	if i < 0 || i >= s.scrollback.Len() {
 		return ""
 	}
@@ -201,7 +206,7 @@ func (s *Screen) ScrollbackLine(i int) string {
 }
 
 // ScrollbackCell returns a cell from scrollback.
-func (s *Screen) ScrollbackCell(i, x int) Cell {
+func (s *Screen) lockedScrollbackCell(i, x int) Cell {
 	if i < 0 || i >= s.scrollback.Len() || x < 0 || x >= s.cols {
 		return Cell{}
 	}
@@ -209,18 +214,18 @@ func (s *Screen) ScrollbackCell(i, x int) Cell {
 }
 
 // HistoryLen returns the number of rows available to a scrollback renderer.
-func (s *Screen) HistoryLen() int { return s.scrollback.Len() + s.rows }
+func (s *Screen) lockedHistoryLen() int { return s.scrollback.Len() + s.rows }
 
 // HistoryLine returns row i in history coordinates, where 0 is the oldest
 // scrollback row and HistoryLen()-1 is the bottom visible row.
-func (s *Screen) HistoryLine(i int) string {
-	if i < 0 || i >= s.HistoryLen() {
+func (s *Screen) lockedHistoryLine(i int) string {
+	if i < 0 || i >= s.lockedHistoryLen() {
 		return ""
 	}
 	if i < s.scrollback.Len() {
 		return rowText(s.scrollback.At(i))
 	}
-	return s.Line(i - s.scrollback.Len())
+	return s.lockedLine(i - s.scrollback.Len())
 }
 
 func rowText(r Row) string {
@@ -691,6 +696,10 @@ func (s *Screen) lastCellPtr() *Cell {
 func (s *Screen) printASCII(data []byte, opt printOptions) {
 	s.extendNext = false
 	s.lastRI = false
+	freshBlank := false
+	tmpl := Cell{Style: s.pen, Link: opt.link, Semantic: s.cursor.Semantic, Protected: s.cursor.Protected}
+	plainBlank := tmpl == (Cell{Style: s.eraseStyle()})
+	styled := !s.pen.IsDefault()
 	for len(data) > 0 {
 		if s.cursor.PendingWrap && !opt.autowrap {
 			s.cursor.PendingWrap = false
@@ -699,11 +708,17 @@ func (s *Screen) printASCII(data []byte, opt printOptions) {
 			s.lines[s.cursor.Y].Wrapped = true
 			s.cursor.X = 0
 			s.cursor.PendingWrap = false
+			// A full-screen scroll clears the new bottom row with eraseStyle.
+			// If that blank exactly matches the template we are about to
+			// write, only the Rune field needs storing for this row.
+			scrolled := s.cursor.Y == s.bottom &&
+				!(s.scrollRect && (s.left > 0 || s.right < s.cols-1))
 			s.lineFeed()
+			freshBlank = scrolled && s.cursor.Y == s.bottom && plainBlank
 		}
 		x, y := s.cursor.X, s.cursor.Y
 		row := &s.lines[y]
-		if !s.pen.IsDefault() {
+		if styled {
 			row.Styled = true
 		}
 
@@ -724,9 +739,15 @@ func (s *Screen) printASCII(data []byte, opt printOptions) {
 			}
 		}
 		if safe {
-			tmpl := Cell{Style: s.pen, Link: opt.link, Semantic: s.cursor.Semantic, Protected: s.cursor.Protected}
 			cells := row.Cells[x : x+n]
-			if !cellfill.FillASCII(unsafe.Pointer(&cells[0]), n, unsafe.Sizeof(Cell{}), unsafe.Pointer(&tmpl), &data[0]) {
+			// freshBlank means the cells still equal the blank template that
+			// the scroll wrote, so only the Rune field differs from it.
+			if freshBlank {
+				if !cellfill.FillASCIIRunes(unsafe.Pointer(&cells[0]), n, unsafe.Sizeof(Cell{}), &data[0]) {
+					freshBlank = false
+				}
+			}
+			if !freshBlank && !cellfill.FillASCII(unsafe.Pointer(&cells[0]), n, unsafe.Sizeof(Cell{}), unsafe.Pointer(&tmpl), &data[0]) {
 				for i := range cells {
 					cells[i] = tmpl
 					cells[i].Rune = rune(data[i])
@@ -1055,7 +1076,9 @@ func (s *Screen) clearCells(y, x0, x1 int, style Style) {
 func (s *Screen) eraseLine(mode int, style Style) { s.eraseLineForce(mode, style, false) }
 
 // EraseLine erases a line, optionally respecting protected cells in DEC mode.
-func (s *Screen) EraseLine(mode int, style Style, force bool) { s.eraseLineForce(mode, style, force) }
+func (s *Screen) lockedEraseLine(mode int, style Style, force bool) {
+	s.eraseLineForce(mode, style, force)
+}
 
 func (s *Screen) eraseLineForce(mode int, style Style, force bool) {
 	y := s.cursor.Y
@@ -1082,7 +1105,7 @@ func (s *Screen) eraseLineForce(mode int, style Style, force bool) {
 func (s *Screen) eraseDisplay(mode int, style Style) { s.eraseDisplayForce(mode, style, false) }
 
 // EraseDisplay erases the display, optionally respecting protected cells in DEC mode.
-func (s *Screen) EraseDisplay(mode int, style Style, force bool) {
+func (s *Screen) lockedEraseDisplay(mode int, style Style, force bool) {
 	s.eraseDisplayForce(mode, style, force)
 }
 
@@ -1125,7 +1148,7 @@ func (s *Screen) eraseDisplayForce(mode int, style Style, force bool) {
 func (s *Screen) eraseChars(n int) { s.eraseCharsForce(n, false) }
 
 // EraseChars erases n characters, optionally respecting protected cells.
-func (s *Screen) EraseChars(n int, force bool) { s.eraseCharsForce(n, force) }
+func (s *Screen) lockedEraseChars(n int, force bool) { s.eraseCharsForce(n, force) }
 
 func (s *Screen) eraseCharsForce(n int, force bool) {
 	if n < 1 {
@@ -1275,7 +1298,7 @@ func (s *Screen) deleteLines(n int) {
 }
 
 // ClearRows blanks active rows top through bottom without removing them.
-func (s *Screen) ClearRows(top, bottom int) {
+func (s *Screen) lockedClearRows(top, bottom int) {
 	if top < 0 {
 		top = 0
 	}
@@ -1290,7 +1313,7 @@ func (s *Screen) ClearRows(top, bottom int) {
 
 // EraseActive removes active rows 0 through y, shifting the remaining rows
 // up and leaving blank rows at the bottom.
-func (s *Screen) EraseActive(y int) {
+func (s *Screen) lockedEraseActive(y int) {
 	if y < 0 {
 		y = 0
 	}
@@ -1318,7 +1341,7 @@ func (s *Screen) EraseActive(y int) {
 
 // ScrollClear moves all non-blank active rows into scrollback, clears the
 // active screen, and returns the cursor to the top-left.
-func (s *Screen) ScrollClear() {
+func (s *Screen) lockedScrollClear() {
 	if s.maxScrollback > 0 {
 		for i := range s.lines {
 			if !s.lines[i].Blank {
@@ -1335,7 +1358,7 @@ func (s *Screen) ScrollClear() {
 
 // BackIndex moves the cursor left. At the left margin it shifts the
 // scrolling region's columns right, inserting a blank column.
-func (s *Screen) BackIndex() {
+func (s *Screen) lockedBackIndex() {
 	s.cursor.PendingWrap = false
 	if s.cursor.X > s.left {
 		s.cursor.X--
@@ -1352,7 +1375,7 @@ func (s *Screen) BackIndex() {
 
 // ForwardIndex moves the cursor right. At the right margin it shifts the
 // scrolling region's columns left, deleting the leftmost column.
-func (s *Screen) ForwardIndex() {
+func (s *Screen) lockedForwardIndex() {
 	s.cursor.PendingWrap = false
 	if s.cursor.X < s.right {
 		if s.cursor.X < s.cols-1 {
@@ -1371,7 +1394,7 @@ func (s *Screen) ForwardIndex() {
 
 // InsertColumns inserts n blank columns at the cursor within the
 // left/right margins for every row in the scrolling region.
-func (s *Screen) InsertColumns(n int) {
+func (s *Screen) lockedInsertColumns(n int) {
 	if s.cursor.Y < s.top || s.cursor.Y > s.bottom || s.cursor.X < s.left || s.cursor.X > s.right {
 		return
 	}
@@ -1392,7 +1415,7 @@ func (s *Screen) InsertColumns(n int) {
 }
 
 // DeleteColumns deletes n columns at the cursor across the scrolling region.
-func (s *Screen) DeleteColumns(n int) {
+func (s *Screen) lockedDeleteColumns(n int) {
 	if s.cursor.Y < s.top || s.cursor.Y > s.bottom || s.cursor.X < s.left || s.cursor.X > s.right {
 		return
 	}
@@ -1433,7 +1456,7 @@ func (s *Screen) deleteColumn(left, right int) {
 // CursorScrollRegionUp scrolls rows top..bottom up one row, leaving the
 // cursor in place on the new blank bottom row. Rows below bottom are
 // unchanged and nothing enters scrollback.
-func (s *Screen) CursorScrollRegionUp(bottom int) {
+func (s *Screen) lockedCursorScrollRegionUp(bottom int) {
 	top := s.top
 	if top < 0 {
 		top = 0
@@ -1456,7 +1479,7 @@ func (s *Screen) CursorScrollRegionUp(bottom int) {
 
 // CursorScrollAbove scrolls the active area at and above the cursor by one
 // row, leaving rows below the cursor in place.
-func (s *Screen) CursorScrollAbove() {
+func (s *Screen) lockedCursorScrollAbove() {
 	if s.cursor.Y == s.rows-1 {
 		s.scrollUp(1)
 		return
@@ -1820,14 +1843,14 @@ func (s *Screen) markDirty(y int) {
 }
 
 // ClearDirty resets all dirty row flags.
-func (t *Terminal) ClearDirty() {
+func (t *Terminal) lockedClearDirty() {
 	for i := range t.screen.lines {
 		t.screen.lines[i].Dirty = false
 	}
 }
 
 // IsDirty reports whether a screen row changed since ClearDirty.
-func (t *Terminal) IsDirty(y int) bool {
+func (t *Terminal) lockedIsDirty(y int) bool {
 	return y >= 0 && y < len(t.screen.lines) && t.screen.lines[y].Dirty
 }
 

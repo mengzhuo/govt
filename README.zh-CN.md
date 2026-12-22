@@ -31,6 +31,18 @@ govt 是一个可嵌入的 VT 终端仿真内核，面向终端库和渲染器�
 - 其他 Unix 平台仍是平台边界。
 - 汇编集中在 internal/ascii、color、internal/cpu 子包，根包保持纯 Go。
 
+## 并发
+
+`Terminal` 及其 `Screen` 可安全并发使用。写方法获取独占锁，读方法共享读锁。
+需要用多个读方法读取一致状态时，使用 `Terminal.WithReadView`（热路径可用
+`AcquireReadView` / `Release`）；`render.Capture` 已走这条路径。`search.FindTerminal`
+和选择 API 等基于接口的辅助函数可在 `WithReadView` 回调内接收该 `ReadView`，
+让整次读取保持在同一个锁下。`Session` 继续负责整个会话及其重绘的串行化。
+
+回调、`ResponseWriter` 与 `WithHistoryRow` 回调在持锁期间同步执行，不得重入
+`Terminal` 或 `Screen`。`HistoryRowRef` 与 `Screen.Row` 返回借用存储，调用返回后
+不受保护；需与写入方串行，或改用 `HistoryRow` / `WithHistoryRow`。
+
 ## 安装
 
 ~~~sh
@@ -174,7 +186,7 @@ Xeon Gold 6240 上的代表性 amd64 结果：
 | Parser ASCII | 约 34 GB/s（AVX2） |
 | color.Fill | 约 63 GB/s（AVX2） |
 | Cell 样式填充 | 约 35.7 GB/s（AVX2），标量约 17.9 GB/s |
-| Terminal 文本（120x40） | 约 310 MB/s |
+| Terminal 文本（120x40） | 约 500 MB/s |
 | 彩色输出（每行 SGR） | 约 80 MB/s |
 | 整行擦除负载 | 约 77 MB/s |
 | 80k 行回滚，无字节上限 | 约 85 MB/s |

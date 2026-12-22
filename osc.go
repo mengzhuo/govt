@@ -9,7 +9,7 @@ import (
 )
 
 // OSC dispatches an OSC payload.
-func (t *Terminal) OSC(data []byte) {
+func (t *Terminal) lockedOSC(data []byte) {
 	cmd, payload, ok := parseOSCCommand(data)
 	if !ok {
 		return
@@ -91,11 +91,11 @@ func (t *Terminal) oscPromptMark(payload string) {
 	}
 	switch mark {
 	case 'A', 'N':
-		t.SemanticPromptOptions(SemanticFreshLineNewPrompt, opts)
+		t.lockedSemanticPromptOptions(SemanticFreshLineNewPrompt, opts)
 	case 'B':
-		t.SemanticPromptOptions(SemanticEndPromptStartInput, opts)
+		t.lockedSemanticPromptOptions(SemanticEndPromptStartInput, opts)
 	case 'C':
-		t.SemanticPromptOptions(SemanticEndInputStartOutput, opts)
+		t.lockedSemanticPromptOptions(SemanticEndInputStartOutput, opts)
 	}
 }
 
@@ -271,7 +271,7 @@ func (t *Terminal) publishLink(id uint32, uri string) {
 }
 
 // HyperlinkURI returns the URI for a cell hyperlink id.
-func (t *Terminal) HyperlinkURI(id uint32) string {
+func (t *Terminal) lockedHyperlinkURI(id uint32) string {
 	if l, ok := t.links[id]; ok {
 		return l.uri
 	}
@@ -281,7 +281,7 @@ func (t *Terminal) HyperlinkURI(id uint32) string {
 // Hyperlinks returns the immutable id-to-URI table used by cells. The table
 // is shared by render frames and must not be modified; copy it first if a
 // mutable view is needed. It returns nil when there are no links.
-func (t *Terminal) Hyperlinks() map[uint32]string {
+func (t *Terminal) lockedHyperlinks() map[uint32]string {
 	if len(t.links) == 0 {
 		return nil
 	}
@@ -289,7 +289,7 @@ func (t *Terminal) Hyperlinks() map[uint32]string {
 }
 
 // ActiveHyperlink returns the active OSC 8 hyperlink id and URI.
-func (t *Terminal) ActiveHyperlink() (uint32, string) {
+func (t *Terminal) lockedActiveHyperlink() (uint32, string) {
 	if t.activeLink == 0 {
 		return 0, ""
 	}

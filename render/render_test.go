@@ -212,3 +212,86 @@ func TestFrameBufferCapture(t *testing.T) {
 		t.Fatalf("nil capture = %+v", got)
 	}
 }
+
+func TestBufferedTracker(t *testing.T) {
+	term := govt.New(govt.Options{Cols: 10, Rows: 2})
+	term.WriteString("hello")
+	var tr BufferedTracker
+	first := tr.Capture(term)
+	if first.Rows[0].Text() != "hello" || !first.Dirty[0] || !first.Dirty[1] {
+		t.Fatalf("first frame = %+v dirty=%v", first.Rows, first.Dirty)
+	}
+	second := tr.Capture(term)
+	if second.Dirty[0] || second.Dirty[1] {
+		t.Fatalf("unchanged dirty = %v", second.Dirty)
+	}
+	term.WriteString("\rbye")
+	third := tr.Capture(term)
+	if third.Rows[0].Text() != "byelo" || !third.Dirty[0] || third.Dirty[1] {
+		t.Fatalf("third frame = %+v dirty=%v", third.Rows, third.Dirty)
+	}
+	term.WriteString("\nnext")
+	fourth := tr.Capture(term)
+	// LF keeps the cursor column: "next" lands at columns 3..6 of row 1.
+	if fourth.Rows[1].Text() != "   next" || !fourth.Dirty[1] || fourth.Dirty[0] {
+		t.Fatalf("fourth frame = %+v dirty=%v", fourth.Rows, fourth.Dirty)
+	}
+	if got := tr.Capture(nil); got.Rows != nil {
+		t.Fatalf("nil capture = %+v", got)
+	}
+}
+
+func TestAppendText(t *testing.T) {
+	term := govt.New(govt.Options{Cols: 8, Rows: 2})
+	term.WriteString("hi\r\ne\u0301你")
+	f := Capture(term)
+	var want []byte
+	for i, r := range f.Rows {
+		if i > 0 {
+			want = append(want, '\n')
+		}
+		want = append(want, r.Text()...)
+		if got := string(r.AppendText(nil)); got != r.Text() {
+			t.Fatalf("row %d AppendText = %q, want %q", i, got, r.Text())
+		}
+	}
+	buf := make([]byte, 0, 128)
+	got := string(f.AppendText(buf))
+	if got != string(want) {
+		t.Fatalf("frame AppendText = %q, want %q", got, want)
+	}
+	if (Row{}).Text() != "" || string((Row{}).AppendText(nil)) != "" {
+		t.Fatal("empty row text")
+	}
+}
+
+func TestDiffIntoScratch(t *testing.T) {
+	term := govt.New(govt.Options{Cols: 8, Rows: 2})
+	term.WriteString("ab\r\ncd")
+	prev := Capture(term)
+	term.WriteString("\rxy")
+	next := Capture(term)
+	scratch := make([]bool, 2, 4)
+	got := DiffInto(&prev, next, scratch)
+	if &got.Dirty[0] != &scratch[0] {
+		t.Fatal("DiffInto did not reuse scratch")
+	}
+	if got.Dirty[0] || !got.Dirty[1] {
+		t.Fatalf("dirty = %v", got.Dirty)
+	}
+	got = DiffInto(&prev, next, scratch[:1])
+	if &got.Dirty[0] != &scratch[0] {
+		t.Fatal("diff should reuse a slice with sufficient capacity")
+	}
+	if len(got.Dirty) != 2 || got.Dirty[0] || !got.Dirty[1] {
+		t.Fatalf("grown dirty = %v", got.Dirty)
+	}
+	// Insufficient capacity forces a fresh allocation.
+	got = DiffInto(&prev, next, []bool{false})
+	if &got.Dirty[0] == &scratch[0] {
+		t.Fatal("undersized scratch should not alias")
+	}
+	if len(got.Dirty) != 2 || got.Dirty[0] || !got.Dirty[1] {
+		t.Fatalf("allocated dirty = %v", got.Dirty)
+	}
+}

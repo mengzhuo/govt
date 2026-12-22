@@ -14,7 +14,7 @@ const (
 )
 
 // SemanticPrompt applies an OSC 133-style semantic prompt transition.
-func (t *Terminal) SemanticPrompt(action SemanticAction) {
+func (t *Terminal) lockedSemanticPrompt(action SemanticAction) {
 	s := t.screen
 	switch action {
 	case SemanticFreshLineNewPrompt:
@@ -52,8 +52,8 @@ const (
 
 // SemanticPromptOptions applies a semantic prompt transition with OSC 133
 // click options such as cl=line and click_events=1.
-func (t *Terminal) SemanticPromptOptions(action SemanticAction, options string) {
-	t.SemanticPrompt(action)
+func (t *Terminal) lockedSemanticPromptOptions(action SemanticAction, options string) {
+	t.lockedSemanticPrompt(action)
 	click := SemanticClickNone
 	for _, part := range strings.Split(options, ";") {
 		for _, kv := range strings.Split(part, ",") {
@@ -82,13 +82,13 @@ func (t *Terminal) SemanticPromptOptions(action SemanticAction, options string) 
 }
 
 // SemanticClickMode returns the current OSC 133 click mode.
-func (t *Terminal) SemanticClickMode() SemanticClickMode { return t.screen.semanticClick }
+func (t *Terminal) lockedSemanticClickMode() SemanticClickMode { return t.screen.semanticClick }
 
 // SetPromptClickEnabled toggles semantic prompt click-to-move.
-func (t *Terminal) SetPromptClickEnabled(v bool) { t.screen.promptClick = v }
+func (t *Terminal) lockedSetPromptClickEnabled(v bool) { t.screen.promptClick = v }
 
 // SetProtectedMode sets the DECSCA protection mode and cursor state.
-func (t *Terminal) SetProtectedMode(m ProtectedMode) { t.screen.setProtectedMode(m) }
+func (t *Terminal) lockedSetProtectedMode(m ProtectedMode) { t.screen.setProtectedMode(m) }
 
 func (s *Screen) setProtectedMode(m ProtectedMode) {
 	s.protectedMode = m
@@ -128,7 +128,7 @@ type PromptMove struct {
 
 // PromptClickMove returns how many input cells to move left or right to reach
 // a click at (x,y). It only acts when the cursor is in input mode.
-func (t *Terminal) PromptClickMove(x, y int) PromptMove {
+func (t *Terminal) lockedPromptClickMove(x, y int) PromptMove {
 	s := t.screen
 	if !s.promptClick || s.cursor.Semantic != SemanticInput {
 		return PromptMove{}
@@ -255,15 +255,15 @@ func (s *Screen) promptMoveBelow(x, y int) PromptMove {
 }
 
 // CursorIsAtPrompt reports whether the cursor row is a semantic prompt.
-func (t *Terminal) CursorIsAtPrompt() bool {
+func (t *Terminal) lockedCursorIsAtPrompt() bool {
 	return t.screen == t.primary && t.screen.lines[t.screen.cursor.Y].Prompt != SemanticPromptNone
 }
 
 // Semantic returns the cursor's current semantic content.
-func (t *Terminal) Semantic() SemanticContent { return t.screen.cursor.Semantic }
+func (t *Terminal) lockedSemantic() SemanticContent { return t.screen.cursor.Semantic }
 
 // RowPrompt returns the row's semantic prompt kind.
-func (t *Terminal) RowPrompt(row int) SemanticPromptKind {
+func (t *Terminal) lockedRowPrompt(row int) SemanticPromptKind {
 	r, ok := t.screen.historyRow(row)
 	if !ok {
 		return SemanticPromptNone

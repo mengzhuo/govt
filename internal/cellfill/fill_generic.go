@@ -10,4 +10,7 @@ func cpuOK() bool { return true }
 
 func fillCells(dst unsafe.Pointer, n int, tmpl unsafe.Pointer)            {}
 func fillASCII(dst unsafe.Pointer, n int, tmpl unsafe.Pointer, src *byte) {}
-func zeroCells(dst unsafe.Pointer, n int)                                 {}
+func fillASCIIRunes(dst unsafe.Pointer, n int, src *byte) {
+	fillASCIIRunesWords(dst, n, src)
+}
+func zeroCells(dst unsafe.Pointer, n int) {}

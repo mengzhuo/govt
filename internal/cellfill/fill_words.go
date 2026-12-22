@@ -22,6 +22,13 @@ func fillASCIIWords(dst unsafe.Pointer, n int, tmpl unsafe.Pointer, src *byte) {
 	}
 }
 
+func fillASCIIRunesWords(dst unsafe.Pointer, n int, src *byte) {
+	sp := unsafe.Slice(src, n)
+	for i := range n {
+		*(*uint32)(unsafe.Add(dst, uintptr(i)*40+24)) = uint32(sp[i])
+	}
+}
+
 func zeroCellsWords(dst unsafe.Pointer, n int) {
 	var zero [5]uint64
 	for i := 0; i < n; i++ {

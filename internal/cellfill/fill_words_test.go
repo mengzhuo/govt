@@ -6,6 +6,20 @@ import (
 	"unsafe"
 )
 
+func TestWordASCIIRunes(t *testing.T) {
+	const n = 7
+	var dst [n][40]byte
+	src := []byte("abcdefg")
+	fillASCIIRunesWords(unsafe.Pointer(&dst[0][0]), n, &src[0])
+	for i := range dst {
+		var want [40]byte
+		want[24] = src[i]
+		if !bytes.Equal(dst[i][:], want[:]) {
+			t.Fatalf("cell %d = %x, want %x", i, dst[i], want)
+		}
+	}
+}
+
 func TestWordFill(t *testing.T) {
 	var tmpl [40]byte
 	for i := range tmpl {

@@ -40,6 +40,22 @@ not contain or link Ghostty (Zig) code.
 - Assembly stays in subpackages (internal/ascii, color, internal/cpu); the root
   package is pure Go.
 
+## Concurrency
+
+`Terminal` and its `Screen` values are safe for concurrent use. Mutating
+methods take an exclusive lock and read accessors share a read lock. Use
+`Terminal.WithReadView` (or `AcquireReadView` / `Release` in hot paths) for a
+consistent multi-field read; `render.Capture` uses that path. Interface-based
+helpers such as `search.FindTerminal` and the selection APIs can run against that
+`ReadView` inside `WithReadView` to stay under one lock. `Session` continues to
+serialize a full session and its redraws.
+
+Callbacks, a `ResponseWriter`, and `WithHistoryRow` callbacks run synchronously
+while the lock is held and must not call back into `Terminal` or `Screen`.
+`HistoryRowRef` and `Screen.Row` return borrowed storage that is not guarded
+after the call returns; serialize those with writers or use `HistoryRow` /
+`WithHistoryRow`.
+
 ## Install
 
 ~~~sh
@@ -188,7 +204,7 @@ Representative amd64 results on a Xeon Gold 6240:
 | Parser ASCII | about 34 GB/s (AVX2) |
 | color.Fill | about 63 GB/s (AVX2) |
 | Cell style fill | about 35.7 GB/s (AVX2), scalar about 17.9 GB/s |
-| Terminal text (120x40) | about 310 MB/s |
+| Terminal text (120x40) | about 500 MB/s |
 | Colored output (SGR per line) | about 80 MB/s |
 | Erase-line workload | about 77 MB/s |
 | 80k-row scrollback, no byte cap | about 85 MB/s |

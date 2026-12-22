@@ -15,5 +15,14 @@
 // The color subpackage provides palettes, color parsing and RGBA blending
 // utilities for renderers.
 //
-// Terminal is not safe for concurrent use.
+// Terminal and its Screen values are safe for concurrent use: exported
+// methods synchronize on a lock shared by the terminal and its screens. One
+// call is atomic; a sequence of calls is not a transaction. Use
+// Terminal.WithReadView (or AcquireReadView/Release) for a consistent view
+// across several read accessors; render.Capture uses that path. Callbacks,
+// ResponseWriter, and WithHistoryRow callbacks run while the lock is held and
+// must not call back into the Terminal or Screen. Borrowed views returned by
+// HistoryRowRef and Screen.Row remain caller-serialized; prefer
+// WithHistoryRow or HistoryRow. Use Session when an entire session and its
+// redraw frames need to be serialized together.
 package govt

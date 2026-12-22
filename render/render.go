@@ -4,6 +4,7 @@ package render
 
 import (
 	"strings"
+	"unicode/utf8"
 
 	"github.com/mengzhuo/govt"
 )
@@ -44,6 +45,48 @@ func (r Row) Text() string {
 		}
 	}
 	return b.String()
+}
+
+// AppendText appends the row text, with trailing blanks removed, to dst and
+// returns the extended slice. Callers that assemble a whole screen's text
+// can pass one buffer and avoid a separate string allocation per row.
+func (r Row) AppendText(dst []byte) []byte {
+	last := len(r.Cells) - 1
+	for last >= 0 {
+		c := r.Cells[last]
+		if c.Cont || c.IsBlank() {
+			last--
+			continue
+		}
+		break
+	}
+	for i := 0; i <= last; i++ {
+		c := r.Cells[i]
+		if c.Cont {
+			continue
+		}
+		if c.Rune == 0 {
+			dst = append(dst, ' ')
+			continue
+		}
+		dst = utf8.AppendRune(dst, c.Rune)
+		for _, cr := range c.CombiningRunes() {
+			dst = utf8.AppendRune(dst, cr)
+		}
+	}
+	return dst
+}
+
+// AppendText appends the text of every row, separated by newlines, to dst.
+// It builds the whole frame's text with a single caller-owned buffer.
+func (f Frame) AppendText(dst []byte) []byte {
+	for i, r := range f.Rows {
+		if i > 0 {
+			dst = append(dst, '\n')
+		}
+		dst = r.AppendText(dst)
+	}
+	return dst
 }
 
 // Cell returns column x, or an empty cell.
@@ -97,11 +140,26 @@ type rowRefSource interface {
 	HistoryRowRef(row int) govt.RowView
 }
 
+type readViewSource interface {
+	AcquireReadView() *govt.ReadView
+}
+
 func capture(t govt.SnapshotSource, allDirty bool) Frame {
 	return captureInto(nil, t, allDirty)
 }
 
 func captureInto(b *FrameBuffer, t govt.SnapshotSource, allDirty bool) Frame {
+	if vs, ok := t.(readViewSource); ok {
+		v := vs.AcquireReadView()
+		defer v.Release()
+		return captureReadView(b, v, allDirty)
+	}
+	return captureReadView(b, t, allDirty)
+}
+
+// captureReadView is the body of captureInto; Terminal passes a ReadView so
+// the whole capture takes the terminal read lock once.
+func captureReadView(b *FrameBuffer, t govt.SnapshotSource, allDirty bool) Frame {
 	if t == nil {
 		return Frame{}
 	}
@@ -171,17 +229,18 @@ func captureInto(b *FrameBuffer, t govt.SnapshotSource, allDirty bool) Frame {
 		}
 		f.Rows[y] = Row{ID: rv.ID, Gen: rv.Gen, Wrapped: rv.Wrapped, Cells: cells}
 	}
-	if allDirty {
-		if b != nil {
-			if cap(b.dirty) < rows {
-				b.dirty = make([]bool, rows)
-			} else {
-				b.dirty = b.dirty[:rows]
-			}
-			f.Dirty = b.dirty
+	if b != nil {
+		if cap(b.dirty) < rows {
+			b.dirty = make([]bool, rows)
 		} else {
-			f.Dirty = make([]bool, rows)
+			b.dirty = b.dirty[:rows]
+			clear(b.dirty)
 		}
+		f.Dirty = b.dirty
+	} else if allDirty {
+		f.Dirty = make([]bool, rows)
+	}
+	if allDirty {
 		for i := range f.Dirty {
 			f.Dirty[i] = true
 		}
@@ -200,8 +259,20 @@ func (f Frame) Cell(x, y int) govt.Cell {
 // Diff returns next with Dirty rows marked by comparing it with prev. A nil
 // prev marks every row dirty.
 func Diff(prev *Frame, next Frame) Frame {
+	return diff(prev, next, nil)
+}
+
+// diff is Diff with optional caller-provided dirty scratch. scratch is
+// reused when it is large enough; a new slice is allocated otherwise.
+func diff(prev *Frame, next Frame, scratch []bool) Frame {
+	if cap(scratch) < len(next.Rows) {
+		scratch = make([]bool, len(next.Rows))
+	} else {
+		scratch = scratch[:len(next.Rows)]
+		clear(scratch)
+	}
+	next.Dirty = scratch
 	if prev == nil {
-		next.Dirty = make([]bool, len(next.Rows))
 		for i := range next.Dirty {
 			next.Dirty[i] = true
 		}
@@ -209,10 +280,8 @@ func Diff(prev *Frame, next Frame) Frame {
 	}
 	if prev.Revision != 0 && prev.Revision == next.Revision &&
 		prev.Cols == next.Cols && prev.Height == next.Height && len(prev.Rows) == len(next.Rows) {
-		next.Dirty = make([]bool, len(next.Rows))
 		return next
 	}
-	next.Dirty = make([]bool, len(next.Rows))
 	if prev.Cols != next.Cols || prev.Height != next.Height || len(prev.Rows) != len(next.Rows) || !sameTheme(*prev, next) {
 		for i := range next.Dirty {
 			next.Dirty[i] = true
@@ -227,7 +296,18 @@ func Diff(prev *Frame, next Frame) Frame {
 	return next
 }
 
+// DiffInto is Diff with caller-provided dirty scratch. When cap(dirty) is at
+// least len(next.Rows) the slice is reused and no new dirty allocation
+// happens; otherwise DiffInto allocates. The returned Frame owns the slice
+// (aliased or fresh); the caller must not write to it again while the frame
+// is live.
+func DiffInto(prev *Frame, next Frame, dirty []bool) Frame {
+	return diff(prev, next, dirty)
+}
+
 // Tracker captures frames and marks rows changed since the previous capture.
+// Each Capture allocates fresh storage, so callers may retain frames across
+// later captures. Use BufferedTracker to avoid those per-frame allocations.
 type Tracker struct {
 	prev *Frame
 }
@@ -237,6 +317,44 @@ func (tr *Tracker) Capture(t govt.SnapshotSource) Frame {
 	f := capture(t, false)
 	f = Diff(tr.prev, f)
 	tr.prev = &f
+	return f
+}
+
+// BufferedTracker is a Tracker that reuses two alternating FrameBuffers.
+// After the first two captures at a given size, Capture allocates no new
+// row, cell or dirty storage. The tradeoff is frame lifetime: the frame
+// BufferedTracker is a Tracker that reuses two alternating FrameBuffers and
+// stores the previous frame by value, so after the first two captures at a
+// given size, Capture allocates nothing.
+// The tradeoff is frame lifetime: the frame
+// returned by capture N is invalidated by capture N+2, so use each frame
+// (and optionally the previous one) before capturing two more frames. The
+// tracker itself is not safe for concurrent use.
+type BufferedTracker struct {
+	bufs     [2]FrameBuffer
+	prev     Frame
+	havePrev bool
+
+	next int
+}
+
+// Capture snapshots t, computes dirty rows relative to the previous capture
+// and returns a frame that stays valid until the second subsequent Capture.
+func (tr *BufferedTracker) Capture(t govt.SnapshotSource) Frame {
+	if t == nil {
+		tr.havePrev = false
+		return Frame{}
+	}
+	b := &tr.bufs[tr.next%2]
+	tr.next++
+	f := captureInto(b, t, false)
+	if !tr.havePrev {
+		f = diff(nil, f, b.dirty)
+	} else {
+		f = diff(&tr.prev, f, b.dirty)
+	}
+	tr.prev = f
+	tr.havePrev = true
 	return f
 }
 

@@ -43,6 +43,38 @@ func TestHistoryAccessors(t *testing.T) {
 	if term.HistoryRowRef(-1).ID != 0 || term.Screen().HistoryRowRef(-1).ID != 0 {
 		t.Fatal("out-of-range history row ref")
 	}
+	if got := term.HistoryRowText(row); got != "three" {
+		t.Fatalf("HistoryRowText = %q", got)
+	}
+	if got := term.Screen().HistoryRowText(row); got != "three" {
+		t.Fatalf("Screen.HistoryRowText = %q", got)
+	}
+	if term.HistoryRowText(-1) != "" || term.HistoryRowText(999) != "" {
+		t.Fatal("out-of-range HistoryRowText")
+	}
+	called := 0
+	term.WithHistoryRow(row, func(rv RowView) {
+		called++
+		if rv.Text() != "three" || rv.ID == 0 || rv.Text() != term.HistoryRowText(row) {
+			t.Fatalf("WithHistoryRow view = %+v", rv)
+		}
+	})
+	term.Screen().WithHistoryRow(row, func(rv RowView) {
+		called++
+		if rv.Text() != "three" {
+			t.Fatalf("Screen.WithHistoryRow view = %+v", rv)
+		}
+	})
+	term.WithHistoryRow(-1, func(rv RowView) {
+		called++
+		if len(rv.Cells) != 0 {
+			t.Fatalf("invalid row view = %+v", rv)
+		}
+	})
+	term.WithHistoryRow(0, nil)
+	if called != 3 {
+		t.Fatalf("WithHistoryRow calls = %d", called)
+	}
 	if term.HistoryCell(-1, 0).Rune != 0 || term.HistoryRow(-1).ID != 0 {
 		t.Fatal("out-of-range history access")
 	}

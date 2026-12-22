@@ -33,23 +33,49 @@ func TestFillASCIICells(t *testing.T) {
 	}
 }
 
+func TestFillASCIIRunes(t *testing.T) {
+	for _, n := range []int{1, 2, 3, 4, 5, 7, 8, 9, 120} {
+		dst := make([][40]byte, n)
+		src := make([]byte, n)
+		for i := range src {
+			src[i] = byte('a' + i%26)
+		}
+		if !FillASCIIRunes(unsafe.Pointer(&dst[0][0]), n, 40, &src[0]) {
+			t.Fatalf("n=%d: FillASCIIRunes returned false", n)
+		}
+		for i := range dst {
+			var want [40]byte
+			want[24] = src[i]
+			if dst[i] != want {
+				t.Fatalf("n=%d cell %d = %x, want %x", n, i, dst[i], want)
+			}
+		}
+	}
+	var one [40]byte
+	if FillASCIIRunes(unsafe.Pointer(&one[0]), 0, 40, &one[0]) {
+		t.Fatal("zero count accepted")
+	}
+	if FillASCIIRunes(unsafe.Pointer(&one[0]), 1, 32, &one[0]) {
+		t.Fatal("bad stride accepted")
+	}
+}
+
 func TestZeroCells(t *testing.T) {
 	if !cpu.HasAVX2 {
 		t.Skip("AVX2 not available")
 	}
-	dst := make([][40]byte, 4)
-	for i := range dst {
-		for j := range dst[i] {
-			dst[i][j] = 0xff
+	lengths := []int{120, 240}
+	for n := 1; n <= 18; n++ {
+		lengths = append(lengths, n)
+	}
+	for _, n := range lengths {
+		dst := bytes.Repeat([]byte{0xff}, n*40)
+		if !Zero(unsafe.Pointer(&dst[0]), n, 40) {
+			t.Fatalf("n=%d: Zero returned false", n)
 		}
-	}
-	if !Zero(unsafe.Pointer(&dst[0][0]), len(dst), 40) {
-		t.Fatal("Zero returned false")
-	}
-	for i := range dst {
-		for _, b := range dst[i] {
+		for i, b := range dst {
 			if b != 0 {
-				t.Fatalf("cell %d not zero: %x", i, dst[i])
+				t.Fatalf("n=%d byte %d not zero: %x", n, i, dst[i:i+1])
 			}
 		}
 	}

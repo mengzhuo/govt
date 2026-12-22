@@ -13,6 +13,9 @@ func fillCells(dst unsafe.Pointer, n int, tmpl unsafe.Pointer) { fillCellsNEON(d
 func fillASCII(dst unsafe.Pointer, n int, tmpl unsafe.Pointer, src *byte) {
 	fillASCIINEON(dst, n, tmpl, src)
 }
+func fillASCIIRunes(dst unsafe.Pointer, n int, src *byte) {
+	fillASCIIRunesWords(dst, n, src)
+}
 func zeroCells(dst unsafe.Pointer, n int) { zeroCellsNEON(dst, n) }
 
 //go:noescape
