@@ -315,9 +315,8 @@ func (s *Screen) recycleUnbounded(cells []Cell) {
 }
 
 func (s *Screen) clearScrollback(keep bool) {
-	for i := 0; i < s.scrollback.Len(); i++ {
-		s.recycleUnbounded(s.scrollback.At(i).Cells)
-	}
+	// Compressed history owns its text and metadata, so there are no per-row
+	// cell arrays to recycle. Resetting the log also avoids decoding every row.
 	if keep {
 		s.scrollback.Reset()
 	} else {
@@ -1589,6 +1588,10 @@ func (s *Screen) pushScrollback(r Row) {
 	if track && s.scrollback.Len() >= s.maxScrollback {
 		s.sbBytes -= rowByteLen(s.scrollback.At(0))
 	}
+	// The encoded row no longer needs its dense cells: text and metadata now
+	// live in the log. Recycle this row's slice for the next blank row instead
+	// of allocating a new one on every line.
+	s.recycle(r.Cells)
 	if ev, evicted := s.scrollback.Push(r, s.maxScrollback); evicted {
 		s.recycle(ev.Cells)
 	}

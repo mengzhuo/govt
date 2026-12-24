@@ -2,6 +2,15 @@
 
 All notable changes to this project are documented here.
 
+## [Unreleased]
+
+### Changed
+
+- Scrollback storage is now a chunked UTF-8 text log with per-line metadata
+  and style spans instead of a dense []Cell per row. A bounded decode cache
+  and encode-time slice recycling keep steady-state allocation at zero, and
+  10,000-row history drops from ~47 MiB to ~2.5-4.2 MiB in benchmarks.
+
 ## [0.8.3] - 2026-12-22
 
 ### Added

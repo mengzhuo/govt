@@ -22,3 +22,6 @@ _ref/
 
 *.test.exe
 coverage.out
+
+.tmp/
+

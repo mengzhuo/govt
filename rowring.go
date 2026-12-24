@@ -1,50 +1,98 @@
 package govt
 
-// rowRing is a fixed-capacity FIFO of rows. It avoids shifting and reallocating
-// the whole scrollback when the oldest row is evicted.
+import "github.com/mengzhuo/govt/internal/historylog"
+
+// rowRingCacheSize bounds the number of decoded rows retained by a ring.
+// Decoded rows evicted from this cache are left intact for existing borrowers.
+const rowRingCacheSize = 32
+
+// rowRing is a fixed-capacity FIFO of rows encoded in a history log. Only a
+// bounded set of rows is materialized as dense cells. buf is the decode cache;
+// its capacity also records the configured ring limit for reuse accounting.
 type rowRing struct {
-	buf   []Row
-	head  int
-	n     int
-	limit int
+	log       historylog.Log
+	buf       []Row
+	cacheKeys []uint64
+	codec     historyRowCodec
+	base      uint64
+	n         int
+	limit     int
 }
 
 func (r *rowRing) Len() int { return r.n }
 
-func (r *rowRing) index(i int) int {
-	pos := r.head + i
-	if pos >= len(r.buf) {
-		pos -= len(r.buf)
+func rowRingCacheLen(limit int) int { return min(limit, rowRingCacheSize) }
+
+func (r *rowRing) cacheSlot(key uint64) int {
+	return int((key - 1) % uint64(len(r.buf)))
+}
+
+func (r *rowRing) cached(key uint64) (Row, bool) {
+	if len(r.buf) == 0 {
+		return Row{}, false
 	}
-	return pos
+	slot := r.cacheSlot(key)
+	if r.cacheKeys[slot] != key {
+		return Row{}, false
+	}
+	return r.buf[slot], true
+}
+
+func (r *rowRing) invalidate(key uint64) {
+	if len(r.buf) == 0 {
+		return
+	}
+	slot := r.cacheSlot(key)
+	if r.cacheKeys[slot] == key {
+		r.cacheKeys[slot] = 0
+		r.buf[slot] = Row{}
+	}
+}
+
+func (r *rowRing) clearCache() {
+	clear(r.buf)
+	clear(r.cacheKeys)
 }
 
 func (r *rowRing) At(i int) Row {
 	if i < 0 || i >= r.n {
 		return Row{}
 	}
-	return r.buf[r.index(i)]
+	key := r.base + uint64(i)
+	if row, ok := r.cached(key); ok {
+		return row
+	}
+	row := decodeHistoryRow(&r.log, i)
+	slot := r.cacheSlot(key)
+	r.buf[slot] = row
+	r.cacheKeys[slot] = key
+	return row
 }
 
 func (r *rowRing) Set(i int, row Row) {
 	if i < 0 || i >= r.n {
 		return
 	}
-	r.buf[r.index(i)] = row
+	if err := r.codec.replace(&r.log, i, row); err != nil {
+		panic("govt: cannot replace encoded history row: " + err.Error())
+	}
+	r.invalidate(r.base + uint64(i))
 }
 
 func (r *rowRing) Clear() {
+	r.log.Release()
 	r.buf = nil
-	r.head, r.n, r.limit = 0, 0, 0
+	r.cacheKeys = nil
+	r.codec = historyRowCodec{}
+	r.base, r.n, r.limit = 0, 0, 0
 }
 
-// Reset drops all rows but keeps the backing buffer and limit, so a later
-// refill does not allocate the ring again.
+// Reset drops all rows but keeps the log and bounded cache capacity, so a
+// later refill does not allocate their backing storage again.
 func (r *rowRing) Reset() {
-	for i := 0; i < r.n; i++ {
-		r.buf[r.index(i)] = Row{}
-	}
-	r.head, r.n = 0, 0
+	r.log.TruncateLines(0)
+	r.clearCache()
+	r.base, r.n = 0, 0
 }
 
 func (r *rowRing) setLimit(limit int) {
@@ -52,60 +100,67 @@ func (r *rowRing) setLimit(limit int) {
 		r.Clear()
 		return
 	}
-	if r.limit == limit && len(r.buf) == limit {
+	cacheLen := rowRingCacheLen(limit)
+	if r.limit == limit && cap(r.buf) == limit && len(r.buf) == cacheLen {
 		return
 	}
-	keep := r.n
-	if keep > limit {
-		keep = limit
+	keep := min(r.n, limit)
+	dropped := max(r.n-keep, 0)
+	if dropped != 0 {
+		r.log.TrimBeforeLine(dropped)
+		r.base += uint64(dropped)
 	}
-	buf := make([]Row, limit)
-	start := r.n - keep
-	for i := 0; i < keep; i++ {
-		buf[i] = r.At(start + i)
-	}
-	r.buf = buf
-	r.head = 0
+	r.buf = make([]Row, cacheLen, limit)
+	r.cacheKeys = make([]uint64, cacheLen)
 	r.n = keep
 	r.limit = limit
+	if r.n == 0 {
+		r.base = 0
+	}
 }
 
-// Push appends row, evicting the oldest row when the limit is reached.
-// It returns the evicted row and whether an eviction happened.
+// Push appends row, evicting the oldest row when the limit is reached. The
+// original cells are encoded and may be reclaimed immediately. This private
+// API returns evicted metadata with Cells == nil: its sole production caller
+// only recycles Cells, and decoding solely for recycling would allocate a
+// dense row on every full-ring push. Evicted Cells are not guaranteed non-nil.
 func (r *rowRing) Push(row Row, limit int) (Row, bool) {
-	if limit != r.limit || len(r.buf) != limit {
+	if limit != r.limit || cap(r.buf) != limit {
 		r.setLimit(limit)
 	}
 	if limit <= 0 {
 		return Row{}, false
 	}
-	if r.n == limit {
-		ev := r.buf[r.head]
-		r.buf[r.head] = row
-		r.head++
-		if r.head == len(r.buf) {
-			r.head = 0
-		}
-		return ev, true
+	var evictedRow Row
+	evicted := r.n == limit
+	if evicted {
+		evictedRow = rowFromHistoryMeta(r.log.LineMeta(0), nil)
+		r.invalidate(r.base)
+		r.log.TrimBeforeLine(1)
+		r.base++
+		r.n--
 	}
-	r.buf[r.index(r.n)] = row
+	if r.n == 0 {
+		r.base = 1
+	}
+	if err := r.codec.append(&r.log, row); err != nil {
+		panic("govt: cannot encode history row: " + err.Error())
+	}
 	r.n++
-	return Row{}, false
+	return evictedRow, evicted
 }
 
 func (r *rowRing) PopFront() (Row, bool) {
 	if r.n == 0 {
 		return Row{}, false
 	}
-	row := r.buf[r.head]
-	r.buf[r.head] = Row{}
-	r.head++
-	if r.head == len(r.buf) {
-		r.head = 0
-	}
+	row := r.At(0)
+	r.invalidate(r.base)
+	r.log.TrimBeforeLine(1)
+	r.base++
 	r.n--
 	if r.n == 0 {
-		r.head = 0
+		r.base = 0
 	}
 	return row, true
 }
@@ -118,15 +173,16 @@ func (r *rowRing) Truncate(n int, drop func(Row)) {
 		return
 	}
 	for i := n; i < r.n; i++ {
-		row := r.buf[r.index(i)]
-		r.buf[r.index(i)] = Row{}
+		row := r.At(i)
+		r.invalidate(r.base + uint64(i))
 		if drop != nil {
 			drop(row)
 		}
 	}
+	r.log.TruncateLines(n)
 	r.n = n
 	if r.n == 0 {
-		r.head = 0
+		r.base = 0
 	}
 }
 
@@ -139,23 +195,23 @@ func (r *rowRing) KeepLast(n int, drop func(Row)) {
 		return
 	}
 	start := r.n - n
-	for i := 0; i < start; i++ {
-		row := r.buf[r.index(i)]
-		r.buf[r.index(i)] = Row{}
+	for i := range start {
+		row := r.At(i)
+		r.invalidate(r.base + uint64(i))
 		if drop != nil {
 			drop(row)
 		}
 	}
-	r.head = r.index(start)
+	r.log.TrimBeforeLine(start)
+	r.base += uint64(start)
 	r.n = n
 	if r.n == 0 {
-		r.head = 0
+		r.base = 0
 	}
 }
 
 // SetRows replaces the contents with rows in logical order. The ring keeps
-// at least limit slots, so a reflow does not shrink the configured capacity
-// and force the next push to allocate again.
+// the configured cache and log capacities for subsequent refills.
 func (r *rowRing) SetRows(rows []Row, limit int) {
 	if limit < len(rows) {
 		limit = len(rows)
@@ -164,21 +220,21 @@ func (r *rowRing) SetRows(rows []Row, limit int) {
 		r.Clear()
 		return
 	}
-	if cap(r.buf) < limit {
-		r.buf = make([]Row, limit)
-	} else {
-		oldN, oldHead := r.n, r.head
-		for i := 0; i < oldN; i++ {
-			p := oldHead + i
-			if p >= len(r.buf) {
-				p -= len(r.buf)
-			}
-			r.buf[p] = Row{}
-		}
-		r.buf = r.buf[:limit]
+	cacheLen := rowRingCacheLen(limit)
+	if r.limit != limit || cap(r.buf) != limit || len(r.buf) != cacheLen {
+		r.buf = make([]Row, cacheLen, limit)
+		r.cacheKeys = make([]uint64, cacheLen)
 	}
-	copy(r.buf, rows)
-	r.head = 0
-	r.n = len(rows)
-	r.limit = limit
+	r.log.TruncateLines(0)
+	r.clearCache()
+	r.base, r.n, r.limit = 0, 0, limit
+	for _, row := range rows {
+		if r.n == 0 {
+			r.base = 1
+		}
+		if err := r.codec.append(&r.log, row); err != nil {
+			panic("govt: cannot encode history row: " + err.Error())
+		}
+		r.n++
+	}
 }
