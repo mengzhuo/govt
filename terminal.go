@@ -254,8 +254,7 @@ func (t *Terminal) lockedSetScrollbackMaxBytes(n int) {
 	total := 0
 	keep := s.scrollback.Len()
 	for keep > 0 {
-		row := s.scrollback.At(keep - 1)
-		size := rowByteLen(row) + 1
+		size := historyRowTextLen(&s.scrollback.log, keep-1) + 2
 		if total+size > n {
 			break
 		}
@@ -266,7 +265,7 @@ func (t *Terminal) lockedSetScrollbackMaxBytes(n int) {
 		s.releaseScrollback()
 		return
 	}
-	s.scrollback.KeepLast(keep, s.dropRow)
+	s.scrollback.KeepLast(keep, nil)
 	s.rebuildScrollbackBytes()
 }
 
@@ -277,7 +276,7 @@ func (t *Terminal) lockedSetScrollbackMaxRows(n int) {
 	if n <= 0 {
 		t.primary.releaseScrollback()
 	} else if t.primary.scrollback.Len() > n {
-		t.primary.scrollback.KeepLast(n, t.primary.dropRow)
+		t.primary.scrollback.KeepLast(n, nil)
 	}
 	if t.primary.maxScrollbackBytesSet {
 		t.primary.rebuildScrollbackBytes()

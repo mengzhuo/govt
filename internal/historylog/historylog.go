@@ -162,6 +162,29 @@ func (l *Log) AppendLine(text string, meta Meta, spans []Span) error {
 // AppendLineBytes is AppendLine for a reusable byte buffer. Text and spans
 // are copied before it returns, so the caller may reuse both immediately.
 func (l *Log) AppendLineBytes(text []byte, meta Meta, spans []Span) error {
+	if len(spans) == 0 {
+		// Without spans every text byte must be ASCII. Most rows take this
+		// path; validate once and append directly instead of scanning the
+		// text again in utf8.Valid and validateSpans.
+		for _, b := range text {
+			if b >= utf8.RuneSelf {
+				if !utf8.Valid(text) {
+					return ErrInvalidUTF8
+				}
+				return ErrInvalidSpan
+			}
+		}
+		if meta.Columns < 0 {
+			return ErrInvalidColumns
+		}
+		if meta.Columns < len(text) {
+			return ErrInvalidSpan
+		}
+		start := l.nextOffset
+		l.appendBytes(text)
+		l.appendRecord(len(text), meta, spans, start)
+		return nil
+	}
 	if !utf8.Valid(text) {
 		return ErrInvalidUTF8
 	}
@@ -190,6 +213,15 @@ func (l *Log) appendRecord(textLen int, meta Meta, spans []Span, start uint64) {
 	rec.spanEnd = len(l.spans)
 	l.pushLine(rec)
 	l.logicalSize += textLen
+}
+
+// AppendASCIIBytes appends a validated default-style ASCII line without span
+// metadata. The caller guarantees that text is ASCII, meta.Columns is large
+// enough for the decoded row, and no spans are needed.
+func (l *Log) AppendASCIIBytes(text []byte, meta Meta) {
+	start := l.nextOffset
+	l.appendBytes(text)
+	l.appendRecord(len(text), meta, nil, start)
 }
 
 // LineText returns a copy of line i's UTF-8 text. It returns "" for an empty
@@ -228,6 +260,59 @@ func (l *Log) LineText(i int) string {
 		chunkIndex++
 	}
 	return text.String()
+}
+
+// AppendLineTo appends line i's UTF-8 text to dst without an intermediate
+// string. It returns dst unchanged for an empty or out-of-range line.
+func (l *Log) AppendLineTo(dst []byte, i int) []byte {
+	rec, ok := l.line(i)
+	if !ok {
+		return dst
+	}
+	if rec.replacement != nil {
+		return append(dst, rec.replacement.text...)
+	}
+	if rec.start == rec.end {
+		return dst
+	}
+	pos := rec.start
+	remaining := int(rec.end - rec.start)
+	chunkIndex := l.findChunk(pos)
+	for remaining > 0 {
+		c := &l.chunks[chunkIndex]
+		off := int(pos - c.base)
+		n := min(remaining, len(c.data)-off)
+		dst = append(dst, c.data[off:off+n]...)
+		pos += uint64(n)
+		remaining -= n
+		chunkIndex++
+	}
+	return dst
+}
+
+// LineTextBytes returns line i's UTF-8 text as a borrowed read-only slice.
+// The slice is valid only until the next Log mutation and must not be modified.
+// It returns nil for an empty or out-of-range line. Lines stored as
+// replacements or split across chunk boundaries are returned as a copy.
+func (l *Log) LineTextBytes(i int) []byte {
+	rec, ok := l.line(i)
+	if !ok {
+		return nil
+	}
+	if rec.replacement != nil {
+		return []byte(rec.replacement.text)
+	}
+	if rec.start == rec.end {
+		return nil
+	}
+	size := int(rec.end - rec.start)
+	chunkIndex := l.findChunk(rec.start)
+	c := &l.chunks[chunkIndex]
+	off := int(rec.start - c.base)
+	if off+size <= len(c.data) {
+		return c.data[off : off+size]
+	}
+	return []byte(l.LineText(i))
 }
 
 // LineMeta returns a copy of line i's metadata, or zero Meta when i is out of

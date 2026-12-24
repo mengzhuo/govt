@@ -19,12 +19,15 @@ func TestResizeKeepsHistoryWhenActiveBlank(t *testing.T) {
 func TestReflowKeepsRingLimit(t *testing.T) {
 	term := New(Options{Cols: 10, Rows: 3, MaxScrollback: 100})
 	term.WriteString(strings.Repeat("x\r\n", 30))
-	before := cap(term.primary.scrollback.buf)
+	before := term.primary.scrollback.limit
 	if before != 100 {
-		t.Fatalf("ring cap = %d, want 100", before)
+		t.Fatalf("ring limit = %d, want 100", before)
+	}
+	if got := cap(term.primary.scrollback.buf); got != 32 {
+		t.Fatalf("decode cache cap = %d, want 32", got)
 	}
 	term.Resize(12, 3)
-	if got := cap(term.primary.scrollback.buf); got != before {
-		t.Fatalf("ring cap after reflow = %d, want %d", got, before)
+	if got := term.primary.scrollback.limit; got != before {
+		t.Fatalf("ring limit after reflow = %d, want %d", got, before)
 	}
 }

@@ -15,16 +15,18 @@ func NewLineIterator(term govt.HistoryReader) *LineIterator {
 
 // Next returns the next logical line selection, or nil at the end.
 func (it *LineIterator) Next() *Selection {
-	n := it.term.HistoryLen()
+	term, release := scopedHistory(it.term)
+	defer release()
+	n := term.HistoryLen()
 	for it.row < n {
 		start := it.row
 		end := start
-		for end+1 < n && rowWrapped(it.term, end) {
+		for end+1 < n && rowWrapped(term, end) {
 			end++
 		}
 		last := -1
 		for y := end; y >= start && last < 0; y-- {
-			cells := rowCells(it.term, y)
+			cells := rowCells(term, y)
 			for x := len(cells) - 1; x >= 0; x-- {
 				if cells[x].Rune != 0 {
 					last = x
@@ -37,8 +39,8 @@ func (it *LineIterator) Next() *Selection {
 		if last < 0 {
 			continue
 		}
-		s := NewAt(it.term, Point{Row: start, Col: 0})
-		s.ExtendAt(it.term, Point{Row: end, Col: last})
+		s := NewAt(term, Point{Row: start, Col: 0})
+		s.ExtendAt(term, Point{Row: end, Col: last})
 		return s
 	}
 	return nil

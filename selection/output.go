@@ -4,6 +4,11 @@ import "github.com/mengzhuo/govt"
 
 // SelectOutput selects the contiguous output block around p.
 func SelectOutput(term govt.HistoryReader, p Point) *Selection {
+	if term == nil {
+		return nil
+	}
+	term, release := scopedHistory(term)
+	defer release()
 	row := rowCells(term, p.Row)
 	if p.Col < 0 || p.Col >= len(row) || row[p.Col].Semantic != govt.SemanticOutput {
 		return nil

@@ -2,6 +2,7 @@ package govt
 
 import (
 	"unicode/utf8"
+	"unsafe"
 
 	"github.com/mengzhuo/govt/internal/historylog"
 )
@@ -140,6 +141,9 @@ func (c *historyRowCodec) encode(row Row) historylog.Meta {
 	for end > 0 && row.Cells[end-1] == (Cell{}) {
 		end--
 	}
+	if c.appendPlainASCII(row.Cells[:end]) {
+		return rowHistoryMeta(row)
+	}
 	for x := 0; x < end; x++ {
 		cell := row.Cells[x]
 		switch {
@@ -164,8 +168,49 @@ func (c *historyRowCodec) encode(row Row) historylog.Meta {
 	return rowHistoryMeta(row)
 }
 
+// appendPlainASCII encodes the common default-style ASCII row without span
+// metadata. It restores c.text on failure so the generic encoder can retry.
+func (c *historyRowCodec) appendPlainASCII(cells []Cell) bool {
+	start := len(c.text)
+	if len(cells) == 0 {
+		return true
+	}
+	if cap(c.text)-start >= len(cells) {
+		c.text = c.text[:start+len(cells)]
+	} else {
+		grown := make([]byte, start+len(cells), max(start+len(cells), cap(c.text)*2))
+		copy(grown, c.text[:start])
+		c.text = grown
+	}
+	out := c.text[start:]
+	// Five 64-bit words per 40-byte Cell: Combining pointer, FG/BG,
+	// UnderlineColor/Attrs (with padding masked), Rune/Link, and
+	// Semantic/flags (with padding masked). Only the Rune word may be non-zero.
+	words := unsafe.Slice((*[5]uint64)(unsafe.Pointer(&cells[0])), len(cells))
+	for i := range words {
+		w := &words[i]
+		if w[0]|w[1]|(w[2]&0x0000ffffffffffff)|w[4]&0xffffffff != 0 {
+			c.text = c.text[:start]
+			return false
+		}
+		r := uint32(w[3])
+		if r < 0x20 || r >= utf8.RuneSelf || w[3]>>32 != 0 {
+			c.text = c.text[:start]
+			return false
+		}
+		out[i] = byte(r)
+	}
+	return true
+}
+
 func (c *historyRowCodec) append(log *historylog.Log, row Row) error {
 	meta := c.encode(row)
+	if len(c.spans) == 0 {
+		// encode only produces this path after validating every rune and
+		// column, so the log can skip repeating the ASCII checks.
+		log.AppendASCIIBytes(c.text, meta)
+		return nil
+	}
 	return log.AppendLineBytes(c.text, meta, c.spans)
 }
 
@@ -174,11 +219,11 @@ func (c *historyRowCodec) replace(log *historylog.Log, i int, row Row) error {
 	return log.ReplaceLine(i, string(c.text), meta, c.spans)
 }
 
-func decodeHistoryTextCell(text string, cell Cell, combining bool) Cell {
+func decodeHistoryTextCell(text []byte, cell Cell, combining bool) Cell {
 	if len(text) == 0 {
 		return cell
 	}
-	r, size := utf8.DecodeRuneInString(text)
+	r, size := utf8.DecodeRune(text)
 	cell.Rune = r
 	if !combining {
 		return cell
@@ -187,7 +232,7 @@ func decodeHistoryTextCell(text string, cell Cell, combining bool) Cell {
 	var runes [MaxGraphemeLen]rune
 	n := 0
 	for len(text) != 0 {
-		r, size = utf8.DecodeRuneInString(text)
+		r, size = utf8.DecodeRune(text)
 		if n < len(runes) {
 			runes[n] = r
 			n++
@@ -210,9 +255,10 @@ func decodeHistoryRowInto(log *historylog.Log, i int, dst []Cell) Row {
 		dst = make([]Cell, meta.Columns)
 	} else {
 		dst = dst[:meta.Columns]
+		clear(dst)
 	}
 	row := rowFromHistoryMeta(meta, dst)
-	text := log.LineText(i)
+	text := log.LineTextBytes(i)
 	spans := log.LineSpans(i)
 	if len(spans) == 0 {
 		for x := range len(text) {
@@ -239,7 +285,7 @@ func decodeHistoryRowInto(log *historylog.Log, i int, dst []Cell) Row {
 				row.Cells[column+1] = implicitHistoryContinuation(lead)
 				column += 2
 				if len(part) != 0 {
-					_, size := utf8.DecodeRuneInString(part)
+					_, size := utf8.DecodeRune(part)
 					part = part[size:]
 				}
 			}
@@ -257,7 +303,7 @@ func decodeHistoryRowInto(log *historylog.Log, i int, dst []Cell) Row {
 				row.Cells[column] = cell
 				column++
 				if len(part) != 0 {
-					_, size := utf8.DecodeRuneInString(part)
+					_, size := utf8.DecodeRune(part)
 					part = part[size:]
 				}
 			}

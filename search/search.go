@@ -42,19 +42,39 @@ type rowRefSource interface {
 	HistoryRowRef(row int) govt.RowView
 }
 
-// FindTerminal searches all rows in terminal history.
+type readViewAcquirer interface {
+	AcquireReadView() *govt.ReadView
+}
+
+type rowIntoSource interface {
+	HistoryRowInto(row int, dst []govt.Cell) (govt.RowView, []govt.Cell)
+}
+
+// FindTerminal searches all rows in terminal history. When t can provide a
+// read view, the scan takes one read lease and decodes cold scrollback rows
+// into a single reusable cell buffer.
 func FindTerminal(t govt.HistoryReader, query string, opt Options) []Match {
 	if t == nil || query == "" {
 		return nil
 	}
+	if rv, ok := t.(readViewAcquirer); ok {
+		v := rv.AcquireReadView()
+		defer v.Release()
+		t = v
+	}
 	s := newRowSearcher(query, opt)
 	refs, hasRefs := t.(rowRefSource)
+	into, hasInto := t.(rowIntoSource)
+	var scratch []govt.Cell
 	var out []Match
 	for y := 0; y < t.HistoryLen(); y++ {
 		var rv govt.RowView
-		if hasRefs {
+		switch {
+		case hasInto:
+			rv, scratch = into.HistoryRowInto(y, scratch)
+		case hasRefs:
 			rv = refs.HistoryRowRef(y)
-		} else {
+		default:
 			rv = t.HistoryRow(y)
 		}
 		row := render.Row{ID: rv.ID, Wrapped: rv.Wrapped, Cells: rv.Cells}

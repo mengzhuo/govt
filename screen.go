@@ -202,7 +202,7 @@ func (s *Screen) lockedScrollbackLine(i int) string {
 	if i < 0 || i >= s.scrollback.Len() {
 		return ""
 	}
-	return rowText(s.scrollback.At(i))
+	return historyRowText(&s.scrollback.log, i)
 }
 
 // ScrollbackCell returns a cell from scrollback.
@@ -210,7 +210,7 @@ func (s *Screen) lockedScrollbackCell(i, x int) Cell {
 	if i < 0 || i >= s.scrollback.Len() || x < 0 || x >= s.cols {
 		return Cell{}
 	}
-	return s.scrollback.At(i).Cells[x]
+	return historyCellFromLog(&s.scrollback.log, i, x)
 }
 
 // HistoryLen returns the number of rows available to a scrollback renderer.
@@ -223,9 +223,28 @@ func (s *Screen) lockedHistoryLine(i int) string {
 		return ""
 	}
 	if i < s.scrollback.Len() {
-		return rowText(s.scrollback.At(i))
+		return historyRowText(&s.scrollback.log, i)
 	}
 	return s.lockedLine(i - s.scrollback.Len())
+}
+
+func appendRowText(dst []byte, r Row) []byte {
+	last := rowLastCell(r)
+	for i := 0; i <= last; i++ {
+		c := r.Cells[i]
+		if c.Cont {
+			continue
+		}
+		if c.Rune == 0 {
+			dst = append(dst, ' ')
+			continue
+		}
+		dst = utf8.AppendRune(dst, c.Rune)
+		for _, cr := range c.CombiningRunes() {
+			dst = utf8.AppendRune(dst, cr)
+		}
+	}
+	return dst
 }
 
 func rowText(r Row) string {
@@ -337,7 +356,7 @@ func (s *Screen) scrollbackBytes() int {
 	}
 	total := 0
 	for i := 0; i < s.scrollback.Len(); i++ {
-		total += rowByteLen(s.scrollback.At(i))
+		total += historyRowTextLen(&s.scrollback.log, i) + 1
 	}
 	return total
 }
@@ -1586,7 +1605,7 @@ func (s *Screen) pushScrollback(r Row) {
 	}
 	track := s.maxScrollbackBytesSet
 	if track && s.scrollback.Len() >= s.maxScrollback {
-		s.sbBytes -= rowByteLen(s.scrollback.At(0))
+		s.sbBytes -= historyRowTextLen(&s.scrollback.log, 0) + 1
 	}
 	// The encoded row no longer needs its dense cells: text and metadata now
 	// live in the log. Recycle this row's slice for the next blank row instead
@@ -1641,7 +1660,7 @@ func rowLastCell(r Row) int {
 func (s *Screen) rebuildScrollbackBytes() {
 	total := 0
 	for i := 0; i < s.scrollback.Len(); i++ {
-		total += rowByteLen(s.scrollback.At(i))
+		total += historyRowTextLen(&s.scrollback.log, i) + 1
 	}
 	s.sbBytes = total
 }
@@ -1651,9 +1670,8 @@ func (s *Screen) trimScrollbackBytes() {
 		return
 	}
 	for s.sbBytes > s.maxScrollbackBytes && s.scrollback.Len() > 0 {
-		row, _ := s.scrollback.PopFront()
-		s.sbBytes -= rowByteLen(row)
-		s.recycle(row.Cells)
+		s.sbBytes -= historyRowTextLen(&s.scrollback.log, 0) + 1
+		s.scrollback.DropFront()
 	}
 	if s.scrollback.Len() == 0 {
 		s.sbBytes = 0
@@ -1787,10 +1805,18 @@ func (s *Screen) resizePlain(cols, rows, oldCols int) {
 	newLines := make([]Row, rows)
 	if pull > 0 {
 		start := s.scrollback.Len() - pull
+		var pullScratch []Cell
 		for i := 0; i < pull; i++ {
-			newLines[i] = resizeRow(s.scrollback.At(start+i), cols)
+			var row Row
+			if cols != oldCols {
+				row = decodeHistoryRowInto(&s.scrollback.log, start+i, pullScratch)
+				pullScratch = row.Cells
+			} else {
+				row = s.scrollback.At(start + i)
+			}
+			newLines[i] = resizeRow(row, cols)
 		}
-		s.scrollback.Truncate(start, s.dropRow)
+		s.scrollback.Truncate(start, nil)
 	}
 	for i := 0; i < keep; i++ {
 		newLines[pull+i] = resizeRow(s.lines[dropTop+i], cols)
@@ -1800,7 +1826,9 @@ func (s *Screen) resizePlain(cols, rows, oldCols int) {
 	}
 	s.spare = nil
 	s.lines = newLines
-	s.resizeScrollbackWidth(cols)
+	if cols != oldCols {
+		s.resizeScrollbackWidth(cols)
+	}
 
 	s.cols, s.rows = cols, rows
 	if s.cursor.PendingWrap && cols > oldCols {
@@ -1843,8 +1871,11 @@ func (s *Screen) resizeDrops(rows int) (dropTop, dropBottom int) {
 }
 
 func (s *Screen) resizeScrollbackWidth(cols int) {
+	var scratch []Cell
 	for i := 0; i < s.scrollback.Len(); i++ {
-		s.scrollback.Set(i, resizeRow(s.scrollback.At(i), cols))
+		row := decodeHistoryRowInto(&s.scrollback.log, i, scratch)
+		scratch = row.Cells
+		s.scrollback.Set(i, resizeRow(row, cols))
 	}
 	s.rebuildScrollbackBytes()
 }

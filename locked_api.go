@@ -55,12 +55,12 @@ func (t *Terminal) HistoryRow(row int) RowView {
 	return t.lockedHistoryRow(row)
 }
 
-// HistoryRowRef returns a history row view whose Cells slice aliases terminal
-// storage. The view is only valid until the next terminal mutation; callers
-// that retain it must copy the cells or use HistoryRow. WithHistoryRow and
-// HistoryRowText confine the borrow automatically and are preferred. The
-// returned slice is not guarded after this call returns, so do not read it
-// concurrently with writers.
+// HistoryRowRef returns a borrowed history row view. Scrollback rows are
+// decoded into the bounded decode cache on demand; visible-screen rows alias
+// the live grid. The view is valid only until the next terminal mutation (and
+// must not be read concurrently with writers); callers that retain it must
+// copy the cells or use HistoryRow. WithHistoryRow and HistoryRowText confine
+// the borrow automatically and are preferred.
 func (t *Terminal) HistoryRowRef(row int) RowView {
 	t.mu.RLock()
 	defer t.mu.RUnlock()
@@ -68,11 +68,11 @@ func (t *Terminal) HistoryRowRef(row int) RowView {
 }
 
 // WithHistoryRow calls fn with a borrowed read-only view of one history row.
-// The view aliases terminal storage: code inside fn must not modify the
-// cells, mutate the terminal, or retain the view after fn returns. fn runs
-// while the terminal's read lock is held and must not call Terminal or Screen
-// methods (that would deadlock). If the data must outlive the borrow, copy it
-// or use HistoryRow.
+// The view may point at decoded scrollback cache cells or the live grid: code
+// inside fn must not modify the cells, mutate the terminal, or retain the view
+// after fn returns. fn runs while the terminal's read lock is held and must
+// not call Terminal or Screen methods (that would deadlock). If the data must
+// outlive the borrow, copy it or use HistoryRow.
 func (t *Terminal) WithHistoryRow(row int, fn func(RowView)) {
 	t.mu.RLock()
 	defer t.mu.RUnlock()
@@ -80,11 +80,28 @@ func (t *Terminal) WithHistoryRow(row int, fn func(RowView)) {
 }
 
 // HistoryRowText returns the text of a history row with trailing blanks
-// removed, without copying the row.
+// removed, without materialising its cells.
 func (t *Terminal) HistoryRowText(row int) string {
 	t.mu.RLock()
 	defer t.mu.RUnlock()
 	return t.lockedHistoryRowText(row)
+}
+
+// AppendHistoryText appends all history rows in order to dst, separated by
+// newlines, without a trailing newline. It returns the extended buffer. No
+// per-row strings or dense rows are allocated; dst grows only as needed.
+func (t *Terminal) AppendHistoryText(dst []byte) []byte {
+	t.mu.RLock()
+	defer t.mu.RUnlock()
+	return t.lockedAppendHistoryText(dst)
+}
+
+// AppendHistoryText appends all history rows in order to dst, separated by
+// newlines, without a trailing newline.
+func (s *Screen) AppendHistoryText(dst []byte) []byte {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	return s.appendHistoryText(dst)
 }
 
 // HistoryRowLen returns the cell count of a history row without copying it.
@@ -123,10 +140,11 @@ func (s *Screen) HistoryRow(row int) RowView {
 	return s.lockedHistoryRow(row)
 }
 
-// HistoryRowRef returns a history row view whose Cells slice aliases screen
-// storage. It is only valid until the next screen mutation and is not guarded
-// after the call returns; do not use it concurrently with writers. Use
-// WithHistoryRow for synchronized access or HistoryRow for a retained copy.
+// HistoryRowRef returns a borrowed history row view. Scrollback rows are
+// decoded into the bounded decode cache on demand; visible-screen rows alias
+// the live grid. It is valid only until the next screen mutation and is not
+// guarded after the call returns; do not use it concurrently with writers.
+// Use WithHistoryRow for synchronized access or HistoryRow for a retained copy.
 func (s *Screen) HistoryRowRef(row int) RowView {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
@@ -134,15 +152,16 @@ func (s *Screen) HistoryRowRef(row int) RowView {
 }
 
 // WithHistoryRow calls fn with a borrowed read-only view of one history row.
-// The same aliasing rules as HistoryRowRef apply. fn runs while the read lock
-// is held and must not call Terminal or Screen methods (that would deadlock).
+// Cells may be decoded scrollback cache cells or live grid cells; the same
+// lifetime rules as HistoryRowRef apply. fn runs while the read lock is held
+// and must not call Terminal or Screen methods (that would deadlock).
 func (s *Screen) WithHistoryRow(row int, fn func(RowView)) {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 	s.lockedWithHistoryRow(row, fn)
 }
 
-// HistoryRowText returns the text of a history row without copying it.
+// HistoryRowText returns the text of a history row without materialising cells.
 func (s *Screen) HistoryRowText(row int) string {
 	s.mu.RLock()
 	defer s.mu.RUnlock()

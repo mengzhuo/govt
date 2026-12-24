@@ -121,6 +121,8 @@ func (s *Selection) Adjust(term Screen, dir Direction) {
 	if s == nil || term == nil {
 		return
 	}
+	term, release := scopedScreen(term)
+	defer release()
 	a, c, ok := s.resolvedPoints(term)
 	if !ok {
 		return
@@ -537,6 +539,8 @@ func SelectWordWithBoundary(term govt.HistoryReader, p Point, boundary []rune) *
 	if term == nil {
 		return s
 	}
+	term, release := scopedHistory(term)
+	defer release()
 	startRow, endRow := p.Row, p.Row
 	for startRow > 0 && rowWrapped(term, startRow-1) {
 		startRow--
@@ -625,6 +629,8 @@ func wordBoundary(r rune, custom []rune) bool {
 // SelectLineBoundary selects the contiguous semantic run around p. It
 // returns nil for unwritten cells.
 func SelectLineBoundary(term govt.HistoryReader, p Point) *Selection {
+	term, release := scopedHistory(term)
+	defer release()
 	row := rowCells(term, p.Row)
 	if p.Col < 0 || p.Col >= len(row) || row[p.Col].Rune == 0 {
 		return nil
@@ -699,6 +705,11 @@ func SelectLineBoundary(term govt.HistoryReader, p Point) *Selection {
 
 // SelectAll selects from the first cell to the last written cell.
 func SelectAll(term Screen) *Selection {
+	if term == nil {
+		return nil
+	}
+	term, release := scopedScreen(term)
+	defer release()
 	cols, rows := term.Size()
 	lastRow, lastCol := -1, 0
 	for y := 0; y < rows; y++ {
@@ -732,6 +743,8 @@ func SelectLineWithWhitespace(term govt.HistoryReader, p Point, trim bool) *Sele
 	if term == nil {
 		return s
 	}
+	term, release := scopedHistory(term)
+	defer release()
 	startRow, endRow := p.Row, p.Row
 	for startRow > 0 && rowWrapped(term, startRow-1) {
 		startRow--
@@ -776,6 +789,8 @@ func (s *Selection) TextTrim(term govt.HistoryReader, trim bool) string {
 	if term == nil || s == nil {
 		return ""
 	}
+	term, release := scopedHistory(term)
+	defer release()
 	r, ok := s.Resolve(term)
 	if !ok || r.Start.Row < 0 || r.Start.Row >= term.HistoryLen() {
 		return ""

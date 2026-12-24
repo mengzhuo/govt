@@ -8,10 +8,12 @@ var rowGenCounter atomic.Uint64
 func newRowID() uint64  { return rowIDCounter.Add(1) }
 func newRowGen() uint64 { return rowGenCounter.Add(1) }
 
-// RowView is an immutable copy of one history row.
-// When returned by HistoryRowRef or delivered to a WithHistoryRow callback,
-// Cells aliases live terminal storage and must not be retained, modified or
-// used after that call or callback returns; HistoryRow owns its copy.
+// RowView is one history row. HistoryRow returns a caller-owned copy.
+// HistoryRowRef, WithHistoryRow, ReadView.HistoryRowRef and
+// ReadView.HistoryRowInto return borrowed views: scrollback cells are decoded
+// on demand (from the decode cache or a scratch buffer), while visible-screen
+// cells alias the live grid. Borrowed Cells must not be modified and are valid
+// only for the lifetime documented by the call that returned them.
 type RowView struct {
 	Cells   []Cell
 	ID      uint64
@@ -42,44 +44,50 @@ func (t *Terminal) lockedHistoryCell(row, col int) Cell { return t.screen.locked
 // HistoryRow returns an immutable copy of a history row.
 func (t *Terminal) lockedHistoryRow(row int) RowView { return t.screen.lockedHistoryRow(row) }
 
-// HistoryRowRef returns a history row view whose Cells slice aliases terminal
-// storage. The view is only valid until the next terminal mutation; callers
-// that retain it must copy the cells or use HistoryRow. WithHistoryRow and
-// HistoryRowText confine the borrow automatically and are preferred. The
-// returned slice is not guarded after this call returns, so do not read it
-// concurrently with writers.
+// HistoryRowRef returns a borrowed history row view. Scrollback rows are
+// decoded into the bounded decode cache on demand; visible-screen rows alias
+// the live grid. The view is valid only until the next terminal mutation (and
+// must not be read concurrently with writers); callers that retain it must
+// copy the cells or use HistoryRow. WithHistoryRow and HistoryRowText confine
+// the borrow automatically and are preferred.
 func (t *Terminal) lockedHistoryRowRef(row int) RowView { return t.screen.lockedHistoryRowRef(row) }
 
 // WithHistoryRow calls fn with a borrowed read-only view of one history row.
-// The view aliases terminal storage: code inside fn must not modify the
-// cells, mutate the terminal, or retain the view after fn returns. fn runs
-// while the terminal's read lock is held and must not call Terminal or Screen
-// methods (that would deadlock). If the data must outlive the borrow, copy it
-// or use HistoryRow.
+// The view may point at decoded scrollback cache cells or the live grid: code
+// inside fn must not modify the cells, mutate the terminal, or retain the view
+// after fn returns. fn runs while the terminal's read lock is held and must
+// not call Terminal or Screen methods (that would deadlock). If the data must
+// outlive the borrow, copy it or use HistoryRow.
 func (t *Terminal) lockedWithHistoryRow(row int, fn func(RowView)) {
 	t.screen.lockedWithHistoryRow(row, fn)
 }
 
 // HistoryRowText returns the text of a history row with trailing blanks
-// removed, without copying the row.
+// removed, without materialising its cells.
 func (t *Terminal) lockedHistoryRowText(row int) string { return t.screen.lockedHistoryRowText(row) }
 
 // HistoryRowLen returns the cell count of a history row without copying it.
 func (t *Terminal) lockedHistoryRowLen(row int) int {
-	r, ok := t.screen.historyRow(row)
-	if !ok {
+	s := t.screen
+	if row < 0 || row >= s.lockedHistoryLen() {
 		return 0
 	}
-	return len(r.Cells)
+	if row < s.scrollback.Len() {
+		return s.scrollback.metaAt(row).Columns
+	}
+	return len(s.lines[row-s.scrollback.Len()].Cells)
 }
 
 // HistoryRowWrapped reports whether a history row soft-wraps without copying it.
 func (t *Terminal) lockedHistoryRowWrapped(row int) bool {
-	r, ok := t.screen.historyRow(row)
-	if !ok {
+	s := t.screen
+	if row < 0 || row >= s.lockedHistoryLen() {
 		return false
 	}
-	return r.Wrapped
+	if row < s.scrollback.Len() {
+		return s.scrollback.metaAt(row).Wrapped
+	}
+	return s.lines[row-s.scrollback.Len()].Wrapped
 }
 
 // RowID returns the logical-line ID for a history row. Wrapped rows share an
@@ -88,8 +96,16 @@ func (t *Terminal) lockedRowID(row int) uint64 { return t.screen.lockedHistoryRo
 
 // HistoryCell returns a cell in history coordinates.
 func (s *Screen) lockedHistoryCell(row, col int) Cell {
-	r, ok := s.historyRow(row)
-	if !ok || col < 0 || col >= len(r.Cells) {
+	if row < 0 || row >= s.lockedHistoryLen() || col < 0 || col >= s.cols {
+		return Cell{}
+	}
+	if row < s.scrollback.Len() {
+		c := historyCellFromLog(&s.scrollback.log, row, col)
+		c.Combining = c.Combining.Clone()
+		return c
+	}
+	r := s.lines[row-s.scrollback.Len()]
+	if col >= len(r.Cells) {
 		return Cell{}
 	}
 	c := r.Cells[col]
@@ -111,10 +127,11 @@ func (s *Screen) lockedHistoryRow(row int) RowView {
 	return RowView{Cells: cells, Wrapped: r.Wrapped, ID: r.ID, Gen: r.Gen, Styled: r.Styled, Prompt: r.Prompt}
 }
 
-// HistoryRowRef returns a history row view whose Cells slice aliases screen
-// storage. It is only valid until the next screen mutation and is not guarded
-// after the call returns; do not use it concurrently with writers. Use
-// WithHistoryRow for synchronized access or HistoryRow for a retained copy.
+// HistoryRowRef returns a borrowed history row view. Scrollback rows are
+// decoded into the bounded decode cache on demand; visible-screen rows alias
+// the live grid. It is valid only until the next screen mutation and is not
+// guarded after the call returns; do not use it concurrently with writers.
+// Use WithHistoryRow for synchronized access or HistoryRow for a retained copy.
 func (s *Screen) lockedHistoryRowRef(row int) RowView {
 	r, ok := s.historyRow(row)
 	if !ok {
@@ -124,8 +141,9 @@ func (s *Screen) lockedHistoryRowRef(row int) RowView {
 }
 
 // WithHistoryRow calls fn with a borrowed read-only view of one history row.
-// The same aliasing rules as HistoryRowRef apply. fn runs while the read lock
-// is held and must not call Terminal or Screen methods (that would deadlock).
+// Cells may be decoded scrollback cache cells or live grid cells; the same
+// lifetime rules as HistoryRowRef apply. fn runs while the read lock is held
+// and must not call Terminal or Screen methods (that would deadlock).
 func (s *Screen) lockedWithHistoryRow(row int, fn func(RowView)) {
 	if fn == nil {
 		return
@@ -138,13 +156,15 @@ func (s *Screen) lockedWithHistoryRow(row int, fn func(RowView)) {
 	fn(RowView{Cells: rv.Cells, Wrapped: rv.Wrapped, ID: rv.ID, Gen: rv.Gen, Styled: rv.Styled, Prompt: rv.Prompt})
 }
 
-// HistoryRowText returns the text of a history row without copying it.
+// HistoryRowText returns the text of a history row without materialising cells.
 func (s *Screen) lockedHistoryRowText(row int) string {
-	r, ok := s.historyRow(row)
-	if !ok {
+	if row < 0 || row >= s.lockedHistoryLen() {
 		return ""
 	}
-	return rowText(r)
+	if row < s.scrollback.Len() {
+		return historyRowText(&s.scrollback.log, row)
+	}
+	return rowText(s.lines[row-s.scrollback.Len()])
 }
 
 // RowID returns the logical-line ID for a history row.
@@ -152,12 +172,36 @@ func (s *Screen) lockedRowID(row int) uint64 { return s.lockedHistoryRowID(row) 
 
 // HistoryRowID returns the logical-line ID for a history row.
 func (s *Screen) lockedHistoryRowID(row int) uint64 {
-	r, ok := s.historyRow(row)
-	if !ok {
+	if row < 0 || row >= s.lockedHistoryLen() {
 		return 0
 	}
-	return r.ID
+	if row < s.scrollback.Len() {
+		return s.scrollback.metaAt(row).ID
+	}
+	return s.lines[row-s.scrollback.Len()].ID
 }
+
+// appendHistoryText appends all history rows in order, separated by newlines,
+// without a trailing newline. Scrollback rows are decoded from their log text
+// and spans; the visible rows come from the live grid.
+func (s *Screen) appendHistoryText(dst []byte) []byte {
+	n := s.lockedHistoryLen()
+	sb := s.scrollback.Len()
+	for i := 0; i < n; i++ {
+		if i > 0 {
+			dst = append(dst, '\n')
+		}
+		if i < sb {
+			dst = appendHistoryRowText(dst, &s.scrollback.log, i)
+		} else {
+			dst = appendRowText(dst, s.lines[i-sb])
+		}
+	}
+	return dst
+}
+
+// lockedAppendHistoryText is the Terminal wrapper for appendHistoryText.
+func (t *Terminal) lockedAppendHistoryText(dst []byte) []byte { return t.screen.appendHistoryText(dst) }
 
 func (s *Screen) historyRow(row int) (Row, bool) {
 	if row < 0 || row >= s.lockedHistoryLen() {

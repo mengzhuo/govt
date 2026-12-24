@@ -216,9 +216,9 @@ func (t *Terminal) pruneLinks() {
 			}
 		}
 		for i := 0; i < s.scrollback.Len(); i++ {
-			for _, c := range s.scrollback.At(i).Cells {
-				if c.Link != 0 {
-					live[c.Link] = struct{}{}
+			for _, span := range s.scrollback.log.LineSpans(i) {
+				if span.Link != 0 {
+					live[span.Link] = struct{}{}
 				}
 			}
 		}

@@ -16,10 +16,6 @@ type reflowPos struct {
 	ok       bool
 }
 
-func newReflowLine() reflowLine {
-	return reflowLine{cursorOff: -1, topOff: -1}
-}
-
 func blankCell(c Cell) bool {
 	return c.Rune == 0 && !c.Cont && c.Combining.Len() == 0
 }
@@ -31,11 +27,7 @@ func (s *Screen) resizeReflow(cols, rows int) {
 		s.resizeReflowBlank(cols, rows)
 		return
 	}
-	all := s.reflowAllRows()
-	cursorAbs := s.scrollback.Len() + s.cursor.Y
-	topAbs := s.scrollback.Len()
-	lines := collectReflowLines(all, cursorAbs, topAbs, s.cursor.X)
-	rowsAll, cursorPos, topPos := reflowLines(lines, cols)
+	rowsAll, cursorPos, topPos := s.reflowScreenRows(cols)
 	if len(rowsAll) == 0 {
 		rowsAll = []Row{blankRowOf(cols, s.eraseStyle())}
 	}
@@ -75,40 +67,66 @@ func (s *Screen) resizeReflowBlank(cols, rows int) {
 	s.cursor.PendingWrap = false
 }
 
-func (s *Screen) reflowAllRows() []Row {
-	all := make([]Row, 0, s.scrollback.Len()+len(s.lines))
-	for i := 0; i < s.scrollback.Len(); i++ {
-		all = append(all, s.scrollback.At(i))
+// reflowScreenRows streams history rows through one reusable decode scratch
+// and one reusable logical-line cell buffer. This avoids decoding the whole
+// scrollback into a temporary []Row before reflow.
+func (s *Screen) reflowScreenRows(cols int) ([]Row, reflowPos, reflowPos) {
+	sbLen := s.scrollback.Len()
+	total := sbLen + len(s.lines)
+	rowsAll := make([]Row, 0, total)
+	lineCells := make([]Cell, 0, s.cols*2)
+	cur := reflowLine{cells: lineCells, cursorOff: -1, topOff: -1}
+	var cursorPos, topPos reflowPos
+	finish := func() {
+		trim := reflowLineTrim(cur.cells, cur)
+		rr, cp, tp := rewrapLogicalLine(cur.cells[:trim], cols, cur.hasCursor, cur.cursorOff, cur.hasTop, cur.topOff, cur.id)
+		if len(rr) > 0 {
+			rr[0].Prompt = cur.prompt
+		}
+		base := len(rowsAll)
+		if cp.ok {
+			cp.row += base
+			cursorPos = cp
+		}
+		if tp.ok {
+			tp.row += base
+			topPos = tp
+		}
+		rowsAll = append(rowsAll, rr...)
+		lineCells = cur.cells[:0]
+		cur = reflowLine{cells: lineCells, cursorOff: -1, topOff: -1}
 	}
-	return append(all, s.lines...)
-}
-
-func collectReflowLines(all []Row, cursorAbs, topAbs, cursorX int) []reflowLine {
-	lines := make([]reflowLine, 0, len(all))
-	cur := newReflowLine()
-	for i, r := range all {
+	cursorAbs := sbLen + s.cursor.Y
+	var scratch []Cell
+	for i := 0; i < total; i++ {
+		var r Row
+		if i < sbLen {
+			r = decodeHistoryRowInto(&s.scrollback.log, i, scratch)
+			scratch = r.Cells
+		} else {
+			r = s.lines[i-sbLen]
+		}
 		if cur.id == 0 {
 			cur.id = r.ID
 			cur.prompt = r.Prompt
 		}
 		if i == cursorAbs {
 			cur.hasCursor = true
-			cur.cursorOff = len(cur.cells) + cursorX
+			cur.cursorOff = len(cur.cells) + s.cursor.X
 		}
-		if i == topAbs {
+		if i == sbLen {
 			cur.hasTop = true
 			cur.topOff = len(cur.cells)
 		}
 		cur.cells = append(cur.cells, r.Cells...)
 		if !r.Wrapped {
-			lines = append(lines, cur)
-			cur = newReflowLine()
+			finish()
 		}
 	}
 	if len(cur.cells) > 0 || cur.hasCursor || cur.hasTop {
-		lines = append(lines, cur)
+		finish()
 	}
-	return lines
+	return rowsAll, cursorPos, topPos
 }
 
 func reflowLineTrim(cells []Cell, ln reflowLine) int {
@@ -130,32 +148,6 @@ func reflowLineTrim(cells []Cell, ln reflowLine) int {
 		trim = len(cells)
 	}
 	return trim
-}
-
-func reflowLines(lines []reflowLine, cols int) ([]Row, reflowPos, reflowPos) {
-	rowsAll := make([]Row, 0, len(lines))
-	var (
-		cursorPos reflowPos
-		topPos    reflowPos
-	)
-	for _, ln := range lines {
-		trim := reflowLineTrim(ln.cells, ln)
-		rr, cp, tp := rewrapLogicalLine(ln.cells[:trim], cols, ln.hasCursor, ln.cursorOff, ln.hasTop, ln.topOff, ln.id)
-		if len(rr) > 0 {
-			rr[0].Prompt = ln.prompt
-		}
-		base := len(rowsAll)
-		if cp.ok {
-			cp.row += base
-			cursorPos = cp
-		}
-		if tp.ok {
-			tp.row += base
-			topPos = tp
-		}
-		rowsAll = append(rowsAll, rr...)
-	}
-	return rowsAll, cursorPos, topPos
 }
 
 func reflowScrollStart(rowCount, rows int, topPos, cursorPos reflowPos) int {

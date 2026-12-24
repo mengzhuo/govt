@@ -12,21 +12,21 @@ func TestClearHistoryKeepsRingCapacity(t *testing.T) {
 		term.WriteString(line)
 	}
 	capBefore := cap(term.primary.scrollback.buf)
-	if capBefore != 100 {
-		t.Fatalf("ring cap = %d, want 100", capBefore)
+	if got := term.primary.scrollback.limit; got != 100 {
+		t.Fatalf("ring limit = %d, want 100", got)
 	}
 	term.ClearHistory()
 	if got := term.ScrollbackLen(); got != 0 {
 		t.Fatalf("scrollback len = %d", got)
 	}
 	if got := cap(term.primary.scrollback.buf); got != capBefore {
-		t.Fatalf("ring cap after clear = %d, want %d", got, capBefore)
+		t.Fatalf("cache cap after clear = %d, want %d", got, capBefore)
 	}
 	for i := 0; i < 100; i++ {
 		term.WriteString(line)
 	}
 	if got := cap(term.primary.scrollback.buf); got != capBefore {
-		t.Fatalf("ring cap after refill = %d, want %d", got, capBefore)
+		t.Fatalf("cache cap after refill = %d, want %d", got, capBefore)
 	}
 }
 

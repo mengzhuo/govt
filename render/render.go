@@ -140,6 +140,10 @@ type rowRefSource interface {
 	HistoryRowRef(row int) govt.RowView
 }
 
+type rowIntoSource interface {
+	HistoryRowInto(row int, dst []govt.Cell) (govt.RowView, []govt.Cell)
+}
+
 type readViewSource interface {
 	AcquireReadView() *govt.ReadView
 }
@@ -194,8 +198,10 @@ func captureReadView(b *FrameBuffer, t govt.SnapshotSource, allDirty bool) Frame
 		f.Rows = make([]Row, rows)
 	}
 	refs, hasRefs := t.(rowRefSource)
+	into, hasInto := t.(rowIntoSource)
+	borrowed := hasRefs || hasInto
 	var flat []govt.Cell
-	if hasRefs && cols > 0 && rows > 0 {
+	if borrowed && cols > 0 && rows > 0 {
 		total := cols * rows
 		if b != nil {
 			if cap(b.cells) < total {
@@ -209,23 +215,30 @@ func captureReadView(b *FrameBuffer, t govt.SnapshotSource, allDirty bool) Frame
 		}
 	}
 	for y := 0; y < rows; y++ {
+		var dst []govt.Cell
+		if flat != nil {
+			dst = flat[y*cols : (y+1)*cols]
+		}
 		var rv govt.RowView
-		if hasRefs {
+		switch {
+		case hasInto:
+			// Decode cold scrollback directly into the frame's cell storage.
+			rv, _ = into.HistoryRowInto(top+y, dst)
+		case hasRefs:
 			rv = refs.HistoryRowRef(top + y)
-		} else {
+		default:
 			rv = t.HistoryRow(top + y)
 		}
 		cells := rv.Cells
-		if hasRefs {
-			if len(cells) == cols {
-				dst := flat[y*cols : (y+1)*cols]
+		if borrowed && len(cells) == cols {
+			if len(cells) > 0 && &cells[0] != &dst[0] {
 				copy(dst, cells)
-				cells = dst
-			} else {
-				dst := make([]govt.Cell, len(cells))
-				copy(dst, cells)
-				cells = dst
 			}
+			cells = dst
+		} else if borrowed {
+			dst := make([]govt.Cell, len(cells))
+			copy(dst, cells)
+			cells = dst
 		}
 		f.Rows[y] = Row{ID: rv.ID, Gen: rv.Gen, Wrapped: rv.Wrapped, Cells: cells}
 	}

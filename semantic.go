@@ -264,9 +264,12 @@ func (t *Terminal) lockedSemantic() SemanticContent { return t.screen.cursor.Sem
 
 // RowPrompt returns the row's semantic prompt kind.
 func (t *Terminal) lockedRowPrompt(row int) SemanticPromptKind {
-	r, ok := t.screen.historyRow(row)
-	if !ok {
+	s := t.screen
+	if row < 0 || row >= s.lockedHistoryLen() {
 		return SemanticPromptNone
 	}
-	return r.Prompt
+	if row < s.scrollback.Len() {
+		return SemanticPromptKind(s.scrollback.metaAt(row).Prompt)
+	}
+	return s.lines[row-s.scrollback.Len()].Prompt
 }

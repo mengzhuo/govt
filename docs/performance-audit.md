@@ -353,3 +353,135 @@ method bodies, six files of lock plumbing, the handler wrapper and ReadView;
 reverting those files restores the previous serial Terminal API. The
 interfaces of existing methods are unchanged, and copying a Terminal/Screen
 value remains unsupported because the shared mutex is not copy-safe.
+
+## History-log hot paths and decode regression fix (2026-12-24)
+
+Follow-up to the v0.8.4 scrollback storage change. Baseline is tag v0.8.4
+(15069f3), checked out in a temporary worktree and benchmarked immediately
+before/after on the same Xeon Gold 6240 with Go 1.27.4:
+`go test . ./search ./selection -run '^$' -bench
+'BenchmarkTerminalASCII|BenchmarkFindTerminal|BenchmarkTextHistoryRange|BenchmarkAdjust|BenchmarkTextBlankTail'
+-benchmem -benchtime=100ms -count=10`.
+
+| Benchmark | v0.8.4 | after | change |
+|---|---:|---:|---:|
+| `TerminalASCII` | 1710 us, 51.4 MiB/s | 411 us, 214 MiB/s | -76% time, +316% B/s (p=0.000) |
+| `FindTerminal` miss | 1751.6 us, 929 allocs | 346.6 us, 8 allocs | -80.2% time (p=0.000) |
+| `FindTerminal` hit | 2118.4 us, 939 allocs | 626.1 us, 18 allocs | -70.5% time (p=0.000) |
+| `selection.TextHistoryRange` | 519.8 us, 407 allocs | 53.0 us, 6 allocs | -89.8% time (p=0.000) |
+| `selection.Adjust` | 964.8 us, 812 allocs | 9.3 us, 4 allocs | -99.0% time (p=0.000) |
+| `selection.TextBlankTail` | 4.79 us, 5 B, 1 alloc | 4.33 us, 53 B, 3 allocs | faster; small allocation regression |
+
+The original v0.8.3 TerminalASCII baseline was ~182 us / 505 MB/s. The history
+log is still slower than that (encode work every scroll), but memory remains
+much lower than the dense-row design. Further gains need avoiding per-row
+encode work (hot-row tier) rather than micro-optimising this path.
+
+Changes:
+
+- `historyRowCodec.appendPlainASCII`: detects default-style ASCII rows with
+  masked 64-bit word checks, pre-sizes the text buffer, and writes text bytes
+  directly. It emits no spans for those rows (the log's empty-span form).
+  `historylog.AppendLineBytes` now has a single-pass spanless ASCII validation
+  path; a trusted `AppendASCIIBytes` is used only by the codec after
+  validation. Invalid/non-ASCII/styled rows still take the generic encoder.
+- `HistoryRowLen`, `HistoryRowWrapped`, `RowID`, `RowPrompt` on both
+  Terminal and ReadView now read `historylog` metadata directly; they no
+  longer decode a dense row just to inspect metadata.
+- `ReadView.HistoryRowInto(row, scratch)` decodes a cold row into a reusable
+  scratch slice and returns it. `ReadView` also exposes HistoryRowLen and
+  HistoryRowWrapped. `search.FindTerminal` acquires one read lease for a
+  terminal scan and uses one scratch row; selection's `TextTrim`/`Adjust`
+  use a scratchHistory wrapper (release accepted). `render.Capture` decodes
+  cold rows directly into its flat frame cell storage, so deep-history
+  FrameBuffer captures stay at 0 allocs/op.
+- `rowRing` now takes a mutex only around decode-cache fills. Before this,
+  read methods held only Terminal's RLock while `At` wrote cache slots on a
+  miss, which could race between two readers. `rowRing` also no longer
+  allocates a `[]Row` backing array with capacity `limit` when the cache only
+  uses <= 32 entries: 10k-row retained memory drops from 2.55/3.68/2.61/4.24
+  MiB to 1.69/2.82/2.15/3.78 MiB for short/full/rich/CJK fixtures (together
+  with dropping redundant spans for plain rows).
+- Regression tests: `TestAppendPlainASCIIRejectsNonDefaultCells`,
+  `TestHistoryRowMetadataColdNoAlloc`, `TestReadViewHistoryRowIntoReuse`,
+  `render.TestFrameBufferCaptureDeepHistoryNoAllocs`.
+
+Validation: `go test ./...`, `go test -tags purego ./...`, `go vet ./...`,
+gocyclo >25 gate and linux/arm64 + linux/riscv64 cross-builds pass.
+The local `-race` toolchain remains unavailable (MinGW gcc fails), so the
+cache-mutex change is backed by code reasoning plus existing concurrent
+stress tests rather than a race-detector run.
+
+Risks: the ASCII fast path depends on the 40-byte Cell word layout already
+checked by TestCellSize and now by field-rejection tests; any future Cell layout
+change must update it. Selection now reuses a cell buffer across sequential
+rowCells calls, which assumes the current immediate-consume pattern; tests
+cover the selection API. A ReadView's HistoryRowRef/HistoryRowInto slices are
+valid only within its lease. Expect TextBlankTail's small wrapper allocations
+until scratchHistory itself is pooled or specialized away.
+
+## Decode-free history reads and streaming reflow (second pass)
+
+This pass removes the remaining places where code that only needs text, one
+cell, byte lengths, link metadata, or reflow input still called
+`rowRing.At` and materialised a dense []Cell row.
+
+Changes:
+
+- New `historytext.go`: `appendHistoryRowText` reconstructs exactly the text
+  `rowText(decodedRow)` would return from a log line's UTF-8 bytes and spans
+  (styled runs, wide+continuation pairs, combining runs, style-only blank
+  columns and trailing blank trimming); `historyRowTextLen` is its
+  allocation-free length counterpart; `historyCellFromLog` decodes one cell
+  without visiting the rest of the row. `HistoryRowText`, `ScrollbackLine`,
+  `HistoryLine`, `HistoryCell` and `ScrollbackCell` now use them for cold rows.
+  `HistoryRowText` pre-sizes an owned byte buffer and converts it to a string
+  without a second copy (one allocation per returned string, the minimum for
+  a owning API). A regression test compares every direct result with
+  `decodeHistoryRow` + `rowText` on plain, styled, wide, combining, linked,
+  wrapped and styled-blank rows.
+- `historylog.AppendLineTo(dst, i)` appends a line's UTF-8 bytes directly to a
+  caller buffer (chunk-spanning text included). Public
+  `Terminal.AppendHistoryText(dst)` / `Screen.AppendHistoryText(dst)` join all
+  history rows with newlines without per-row strings. With enough destination
+  capacity an `AllocsPerRun` test reports zero allocations.
+- Byte-bookkeeping paths (`scrollbackBytes`, `rebuildScrollbackBytes`,
+  `pushScrollback` tracking, `trimScrollbackBytes`,
+  `lockedSetScrollbackMaxBytes`) use `historyRowTextLen` (+ its newline) instead
+  of decoding. Trimming uses a metadata-only `rowRing.DropFront`; `KeepLast`
+  and `Truncate` skip decoding dropped rows when the drop callback is nil.
+- `pruneLinks` collects `Span.Link` values from each scrollback line instead of
+  scanning decoded cells.
+- `resizeReflow` now calls `reflowScreenRows`: it reads scrollback rows with
+  `decodeHistoryRowInto` into a single scratch slice, keeps only one logical
+  line's cells live at a time and rewraps as each logical line ends. The old
+  dense `reflowAllRows`/`collectReflowLines`/`reflowLines` helpers were
+  removed. In `resizePlain`, reflow-free width resize and rows pulled from
+  scrollback use scratch decode when the width changes; if only row count
+  changes, the existing dense pull path is retained (the pulled row becomes
+  live screen storage, so it must be owned).
+- Lifetime docs on RowView / HistoryRowRef / WithHistoryRow / ReadView were
+  rewritten: scrollback views are decoded on demand into the bounded cache (or
+  caller scratch), visible-screen views alias the live grid, and both are
+  borrowed only for the documented lifetime. Added tests for two simultaneous
+  borrows across a cache-slot collision, an owned `HistoryRow` copy surviving
+  write+resize, and a reused HistoryRowInto scratch invalidating its earlier
+  view.
+
+New benchmarks (`history_bench_test.go`, also run against a temporary v0.8.4
+worktree with the same fixture):
+
+| Benchmark | v0.8.4 | after | change |
+|---|---:|---:|---:|
+| `HistoryRowText2000` | 13.1 ms, 9.86 MB, 5923 allocs | ~0.38 ms, 160 KB, 2004 allocs | ~35x faster |
+| `HistoryCell2000` | 12.1 ms, 9.70 MB, 3922 allocs | ~0.18 ms, 160 B, 2 allocs | ~68x faster |
+| `ScrollbackBytes2000` | 13.2 ms, 9.70 MB, 3922 allocs | ~0.054 ms, 160 B, 2 allocs | ~245x faster |
+| `ReflowHistory2000` (two resizes) | 100.4 ms, 73.3 MB, 27874 allocs | ~28.4 ms, 19.2 MB, 8187 allocs | ~3.5x faster |
+| `AppendHistoryText2000` | n/a (new API) | ~0.107 ms, zero allocs with reused dst | — |
+
+The remaining 2004 allocations in HistoryRowText2000 are one owned string per
+call; the remaining 19 MB in ReflowHistory2000 is the new output row/cell
+storage produced by rewrap (old scrollback text encoding is no longer
+duplicated into dense input rows). Timings vary across runs on this shared
+Xeon (an earlier after run measured ~0.22 ms text and ~13 ms reflow);
+allocations were stable. Local `-race` remains unavailable.

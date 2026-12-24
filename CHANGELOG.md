@@ -2,6 +2,51 @@
 
 All notable changes to this project are documented here.
 
+## [Unreleased]
+
+### Performance
+
+- Scrollback encoding fast path for plain default-style ASCII rows: skip span
+  bookkeeping, validate cell words once, and append to the history log through
+  a validated ASCII path. `BenchmarkTerminalASCII` improves from 1.70 ms/op
+  (51.6 MiB/s) to about 0.41 ms/op (about 213 MiB/s) after v0.8.4, and plain
+  rows no longer store a redundant span.
+- Read row metadata (`HistoryRowLen`, `HistoryRowWrapped`, `RowID`,
+  `RowPrompt`) directly from the history log without decoding cells.
+- New `ReadView.HistoryRowInto` decodes a cold row into a caller-reused cell
+  buffer. `search.FindTerminal` takes one read lease and reuses one scratch
+  row; selection `TextTrim`/`Adjust` do the same. `render.Capture` decodes
+  cold rows directly into its frame cell storage.
+- Scratch-history scoping in selection now also covers `SelectWord`,
+  `SelectLine`, `SelectAll`, `SelectOutput` and `LineIterator.Next`.
+- The row-ring decode cache no longer reserves `limit` Row slots of capacity;
+  10,000-row retained-memory benchmarks drop by another ~0.46 MiB.
+- `HistoryRowText`, `ScrollbackLine`, `HistoryLine`, `HistoryCell` and
+  `ScrollbackCell` decode scrollback text and single cells directly from
+  `historylog` spans; they no longer materialise a dense row. On a 2,000-row
+  fixture, `HistoryRowText` drops from ~13 ms / 9.9 MB to ~0.38 ms / 160 KB
+  and `HistoryCell` from ~12 ms / 9.7 MB to ~0.18 ms with no per-row dense
+  allocations.
+- Added `AppendHistoryText` on Terminal/Screen and `historylog.AppendLineTo`:
+  callers can export all history into a reused byte buffer with zero
+  allocations when the destination has capacity. `HistoryRowText` now owns a
+  single pre-sized string allocation per row rather than a builder copy too.
+- Scrollback byte accounting (`ScrollbackBytes`, byte-limit trimming, rebuild)
+  and OSC link pruning read log metadata/spans instead of decoding rows.
+- Reflow streams scrollback rows through a reusable decode scratch and one
+  logical-line cell buffer rather than building the full dense `[]Row` first.
+  `BenchmarkReflowHistory2000` (two width changes) drops from ~100 ms /
+  73 MB / 27.9k allocs to ~28 ms / 19 MB / 8.2k allocs. Plain (no-reflow)
+  width resizing and pulled rows also use scratch decoding.
+- Borrowed-view docs now describe decoded cache cells versus live-grid cells;
+  new lifetime tests cover multiple borrows, cache-slot eviction, owned copies
+  after mutation, and read-scratch invalidation on reuse.
+
+### Fixed
+
+- Serialize row-ring decode-cache fills with cacheMu; previously a cache miss
+  wrote the cache while read methods held only the shared read lock.
+
 ## [0.8.4] - 2026-12-24
 
 ### Changed

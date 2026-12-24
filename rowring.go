@@ -1,6 +1,10 @@
 package govt
 
-import "github.com/mengzhuo/govt/internal/historylog"
+import (
+	"sync"
+
+	"github.com/mengzhuo/govt/internal/historylog"
+)
 
 // rowRingCacheSize bounds the number of decoded rows retained by a ring.
 // Decoded rows evicted from this cache are left intact for existing borrowers.
@@ -8,11 +12,13 @@ const rowRingCacheSize = 32
 
 // rowRing is a fixed-capacity FIFO of rows encoded in a history log. Only a
 // bounded set of rows is materialized as dense cells. buf is the decode cache;
-// its capacity also records the configured ring limit for reuse accounting.
+// its length is bounded by rowRingCacheSize and is independent of the ring
+// limit.
 type rowRing struct {
 	log       historylog.Log
 	buf       []Row
 	cacheKeys []uint64
+	cacheMu   sync.Mutex // protects buf/cacheKeys on read cache fills
 	codec     historyRowCodec
 	base      uint64
 	n         int
@@ -54,11 +60,21 @@ func (r *rowRing) clearCache() {
 	clear(r.cacheKeys)
 }
 
+// metaAt returns the stored metadata for logical row i without decoding it.
+func (r *rowRing) metaAt(i int) historylog.Meta {
+	if i < 0 || i >= r.n {
+		return historylog.Meta{}
+	}
+	return r.log.LineMeta(i)
+}
+
 func (r *rowRing) At(i int) Row {
 	if i < 0 || i >= r.n {
 		return Row{}
 	}
 	key := r.base + uint64(i)
+	r.cacheMu.Lock()
+	defer r.cacheMu.Unlock()
 	if row, ok := r.cached(key); ok {
 		return row
 	}
@@ -101,7 +117,7 @@ func (r *rowRing) setLimit(limit int) {
 		return
 	}
 	cacheLen := rowRingCacheLen(limit)
-	if r.limit == limit && cap(r.buf) == limit && len(r.buf) == cacheLen {
+	if r.limit == limit && len(r.buf) == cacheLen {
 		return
 	}
 	keep := min(r.n, limit)
@@ -110,7 +126,7 @@ func (r *rowRing) setLimit(limit int) {
 		r.log.TrimBeforeLine(dropped)
 		r.base += uint64(dropped)
 	}
-	r.buf = make([]Row, cacheLen, limit)
+	r.buf = make([]Row, cacheLen)
 	r.cacheKeys = make([]uint64, cacheLen)
 	r.n = keep
 	r.limit = limit
@@ -125,7 +141,7 @@ func (r *rowRing) setLimit(limit int) {
 // only recycles Cells, and decoding solely for recycling would allocate a
 // dense row on every full-ring push. Evicted Cells are not guaranteed non-nil.
 func (r *rowRing) Push(row Row, limit int) (Row, bool) {
-	if limit != r.limit || cap(r.buf) != limit {
+	if limit != r.limit {
 		r.setLimit(limit)
 	}
 	if limit <= 0 {
@@ -150,6 +166,21 @@ func (r *rowRing) Push(row Row, limit int) (Row, bool) {
 	return evictedRow, evicted
 }
 
+// DropFront removes row 0 without decoding it.
+func (r *rowRing) DropFront() bool {
+	if r.n == 0 {
+		return false
+	}
+	r.invalidate(r.base)
+	r.log.TrimBeforeLine(1)
+	r.base++
+	r.n--
+	if r.n == 0 {
+		r.base = 0
+	}
+	return true
+}
+
 func (r *rowRing) PopFront() (Row, bool) {
 	if r.n == 0 {
 		return Row{}, false
@@ -172,10 +203,12 @@ func (r *rowRing) Truncate(n int, drop func(Row)) {
 	if n >= r.n {
 		return
 	}
-	for i := n; i < r.n; i++ {
-		row := r.At(i)
-		r.invalidate(r.base + uint64(i))
-		if drop != nil {
+	if drop == nil {
+		r.clearCache()
+	} else {
+		for i := n; i < r.n; i++ {
+			row := r.At(i)
+			r.invalidate(r.base + uint64(i))
 			drop(row)
 		}
 	}
@@ -195,10 +228,12 @@ func (r *rowRing) KeepLast(n int, drop func(Row)) {
 		return
 	}
 	start := r.n - n
-	for i := range start {
-		row := r.At(i)
-		r.invalidate(r.base + uint64(i))
-		if drop != nil {
+	if drop == nil {
+		r.clearCache()
+	} else {
+		for i := range start {
+			row := r.At(i)
+			r.invalidate(r.base + uint64(i))
 			drop(row)
 		}
 	}
@@ -221,8 +256,8 @@ func (r *rowRing) SetRows(rows []Row, limit int) {
 		return
 	}
 	cacheLen := rowRingCacheLen(limit)
-	if r.limit != limit || cap(r.buf) != limit || len(r.buf) != cacheLen {
-		r.buf = make([]Row, cacheLen, limit)
+	if r.limit != limit || len(r.buf) != cacheLen {
+		r.buf = make([]Row, cacheLen)
 		r.cacheKeys = make([]uint64, cacheLen)
 	}
 	r.log.TruncateLines(0)

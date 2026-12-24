@@ -320,3 +320,20 @@ func TestAppendValidationIsAtomic(t *testing.T) {
 		})
 	}
 }
+
+func TestAppendLineTo(t *testing.T) {
+	var log Log
+	defer log.Release()
+	appendLine(t, &log, "short", Meta{Columns: 5}, nil)
+	long := strings.Repeat("abc123", 3*ChunkSize/6+17)
+	appendLine(t, &log, long, Meta{Columns: len(long)}, nil)
+	for _, i := range []int{0, 1} {
+		dst := log.AppendLineTo([]byte("pre:"), i)
+		if got, want := string(dst), "pre:"+log.LineText(i); got != want {
+			t.Fatalf("AppendLineTo(%d) mismatch: got %d bytes, want %d", i, len(got), len(want))
+		}
+	}
+	if got := string(log.AppendLineTo([]byte("keep"), -1)); got != "keep" {
+		t.Fatalf("AppendLineTo(-1) = %q", got)
+	}
+}
