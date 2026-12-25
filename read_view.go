@@ -128,3 +128,18 @@ func (v ReadView) CursorColor() Color { return v.t.cursorColor }
 
 // Hyperlinks returns the immutable hyperlink table.
 func (v ReadView) Hyperlinks() map[uint32]string { return v.t.lockedHyperlinks() }
+
+// HyperlinkURI returns the URI for one link id while the read lease is held.
+func (v ReadView) HyperlinkURI(id uint32) string { return v.t.lockedHyperlinkURI(id) }
+
+// CachedHyperlinks returns the current immutable id-to-URI snapshot if one is
+// already built, without triggering a build. It returns nil when no snapshot
+// is cached. Call Hyperlinks to build the full snapshot on demand.
+func (v ReadView) CachedHyperlinks() map[uint32]string {
+	v.t.linkSnapMu.Lock()
+	defer v.t.linkSnapMu.Unlock()
+	return v.t.hyperlinks
+}
+
+// HyperlinkCount returns the number of live hyperlink slots.
+func (v ReadView) HyperlinkCount() int { return v.t.linkCount }

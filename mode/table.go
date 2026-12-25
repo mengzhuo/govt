@@ -63,7 +63,7 @@ type entry struct {
 	configurable bool
 }
 
-var entries = []entry{
+var entries = [...]entry{
 	{"disable_keyboard", 2, true, false, true},
 	{"insert", 4, true, false, true},
 	{"send_receive_mode", 12, true, true, true},
@@ -117,22 +117,34 @@ func modeFor(value uint16, ansi bool) Mode {
 	return m
 }
 
-type tagKey struct {
-	value uint16
-	ansi  bool
-}
-
-var modesByTag = func() map[tagKey]Mode {
-	m := make(map[tagKey]Mode, len(entries))
-	for _, e := range entries {
-		m[tagKey{value: e.value, ansi: e.ansi}] = modeFor(e.value, e.ansi)
+// modeIndexByMode maps a Mode directly to its compact entries index (plus
+// one, with zero meaning unrecognized). Mode is a uint16, so this avoids a map
+// lookup in the hot Get/Set paths.
+var modeIndexByMode = func() [1 << 16]uint8 {
+	var table [1 << 16]uint8
+	for i, e := range entries {
+		m := modeFor(e.value, e.ansi)
+		if table[m] == 0 {
+			table[m] = uint8(i + 1)
+		}
 	}
-	return m
+	return table
 }()
 
+func modeIndexOf(m Mode) (int, bool) {
+	idx := modeIndexByMode[m]
+	if idx == 0 {
+		return 0, false
+	}
+	return int(idx - 1), true
+}
+
 func modeFromTag(value uint16, ansi bool) (Mode, bool) {
-	m, ok := modesByTag[tagKey{value: value, ansi: ansi}]
-	return m, ok
+	m := modeFor(value, ansi)
+	if modeIndexByMode[m] == 0 {
+		return 0, false
+	}
+	return m, true
 }
 
 // ModeFromInt returns the supported mode for a numeric value and namespace.
@@ -146,71 +158,152 @@ func ModeFromInt(value uint16, ansi bool) (Mode, bool) {
 // DefaultConfigurable reports whether an embedder may safely use mode as a
 // reset default.
 func DefaultConfigurable(m Mode) bool {
-	for _, e := range entries {
-		if modeFor(e.value, e.ansi) == m {
-			return e.configurable
-		}
-	}
-	return false
+	idx, ok := modeIndexOf(m)
+	return ok && entries[idx].configurable
 }
 
-// Values stores current, reset-default, and saved mode values.
+// Values stores current, reset-default, and saved mode values. Supported modes
+// are stored in compact bitsets indexed by their entry; unrecognized modes use
+// lazily created overflow maps so the old permissive API behavior is kept.
 type Values struct {
+	current  modeBitset
+	defaults modeBitset
+	saved    modeBitset
+	overflow *modeOverflow
+	inited   bool
+}
+
+const modeBitsetWords = (len(entries) + 63) / 64
+
+type modeBitset [modeBitsetWords]uint64
+
+func (b *modeBitset) set(i int, on bool) {
+	word, bit := i/64, uint64(1)<<uint(i%64)
+	if on {
+		b[word] |= bit
+	} else {
+		b[word] &^= bit
+	}
+}
+
+func (b *modeBitset) get(i int) bool {
+	return b[i/64]&(uint64(1)<<uint(i%64)) != 0
+}
+
+type modeOverflow struct {
 	current  map[Mode]bool
 	defaults map[Mode]bool
 	saved    map[Mode]bool
 }
 
+func (v *Values) overflowMaps() *modeOverflow {
+	if v.overflow == nil {
+		v.overflow = &modeOverflow{
+			current:  make(map[Mode]bool),
+			defaults: make(map[Mode]bool),
+			saved:    make(map[Mode]bool),
+		}
+	}
+	return v.overflow
+}
+
 func (v *Values) init() {
-	if v.current != nil {
+	if v.inited {
 		return
 	}
-	v.current = make(map[Mode]bool, len(entries))
-	v.defaults = make(map[Mode]bool, len(entries))
-	v.saved = make(map[Mode]bool, len(entries))
-	for _, e := range entries {
-		m := modeFor(e.value, e.ansi)
-		v.current[m] = e.def
-		v.defaults[m] = e.def
+	v.inited = true
+	for i, e := range entries {
+		if e.def {
+			v.defaults.set(i, true)
+		}
 	}
+	v.current = v.defaults
 }
 
 // Reset restores current values to their defaults and clears saved values.
 func (v *Values) Reset() {
 	v.init()
-	for m := range v.current {
-		v.current[m] = v.defaults[m]
-	}
-	for m := range v.saved {
-		delete(v.saved, m)
+	v.current = v.defaults
+	v.saved = modeBitset{}
+	if v.overflow != nil {
+		for m := range v.overflow.current {
+			v.overflow.current[m] = v.overflow.defaults[m]
+		}
+		clear(v.overflow.saved)
 	}
 }
 
 // Set changes the current value of mode.
-func (v *Values) Set(m Mode, on bool) { v.init(); v.current[m] = on }
+func (v *Values) Set(m Mode, on bool) {
+	v.init()
+	if i, ok := modeIndexOf(m); ok {
+		v.current.set(i, on)
+		return
+	}
+	v.overflowMaps().current[m] = on
+}
 
 // SetDefault changes both the current and reset-default value of mode.
 func (v *Values) SetDefault(m Mode, on bool) {
 	v.init()
-	v.current[m] = on
-	v.defaults[m] = on
+	if i, ok := modeIndexOf(m); ok {
+		v.current.set(i, on)
+		v.defaults.set(i, on)
+		return
+	}
+	o := v.overflowMaps()
+	o.current[m] = on
+	o.defaults[m] = on
 }
 
 // Get returns the current value of mode.
-func (v *Values) Get(m Mode) bool { v.init(); return v.current[m] }
+func (v *Values) Get(m Mode) bool {
+	v.init()
+	if i, ok := modeIndexOf(m); ok {
+		return v.current.get(i)
+	}
+	if v.overflow != nil {
+		return v.overflow.current[m]
+	}
+	return false
+}
 
 // Default returns the reset-default value of mode.
-func (v *Values) Default(m Mode) bool { v.init(); return v.defaults[m] }
+func (v *Values) Default(m Mode) bool {
+	v.init()
+	if i, ok := modeIndexOf(m); ok {
+		return v.defaults.get(i)
+	}
+	if v.overflow != nil {
+		return v.overflow.defaults[m]
+	}
+	return false
+}
 
 // Save records the current value of mode for a later Restore.
-func (v *Values) Save(m Mode) { v.init(); v.saved[m] = v.current[m] }
+func (v *Values) Save(m Mode) {
+	v.init()
+	if i, ok := modeIndexOf(m); ok {
+		v.saved.set(i, v.current.get(i))
+		return
+	}
+	o := v.overflowMaps()
+	o.saved[m] = o.current[m]
+}
 
 // Restore restores the saved value and returns it. Unset saved values restore
 // to false, matching the single-save XTSAVE/XTRESTORE model.
 func (v *Values) Restore(m Mode) bool {
 	v.init()
-	v.current[m] = v.saved[m]
-	return v.current[m]
+	if i, ok := modeIndexOf(m); ok {
+		on := v.saved.get(i)
+		v.current.set(i, on)
+		return on
+	}
+	o := v.overflowMaps()
+	on := o.saved[m]
+	o.current[m] = on
+	return on
 }
 
 // GetReport returns the DECRPM report for tag.

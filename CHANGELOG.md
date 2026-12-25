@@ -2,6 +2,32 @@
 
 All notable changes to this project are documented here.
 
+## [Unreleased]
+
+### Performance
+
+- `mode.Values` now stores current/default/saved supported modes in compact
+  bitsets indexed by the mode table entry instead of three maps. First use is
+  allocation-free (12 -> 0 allocs), Reset drops from ~2 us to ~6 ns, and hot
+  read/write drops from ~72 ns to ~27 ns. Unrecognized modes retain the old
+  permissive behavior through lazily allocated overflow maps.
+- Mode lookup (`ModeFromInt`, `DefaultConfigurable`) uses a direct 64 KiB
+  Mode-to-entry index table; `BenchmarkModeFromInt` drops from ~1066 ns to
+  ~71 ns. The old `modesByTag` map and linear DefaultConfigurable scan are gone.
+- OSC 8 link ids index a reusable `[]hyperlink` slot slice instead of a map.
+  New links no longer copy the entire `hyperlinks` snapshot map (the old
+  O(n^2) path); snapshots are built lazily when requested. `pruneLinks` reuses
+  bool/slot buffers instead of allocating a live map, and deleted link slots
+  and ids are reused. 1,024 unique OSC 8 links drop from ~23.5 ms / 23.3 MiB to
+  ~1.13 ms / 0.52 MiB; 4,096 inserted links keep the slot slice bounded by the
+  sweep interval.
+- `render.Frame.Hyperlinks` for Terminal/ReadView sources uses the already
+  cached full snapshot when one exists; when the snapshot is cold it is built
+  at capture time only from link ids referenced by the captured visible rows
+  through `ReadView.HyperlinkURI`. This avoids copying the full live table for
+  every frame without slowing the cached common case. Custom SnapshotSource
+  implementations keep using their `Hyperlinks()` map.
+
 ## [0.8.6] - 2026-12-24
 
 ### Performance

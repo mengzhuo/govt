@@ -162,6 +162,71 @@ func (t *Terminal) oscSetPwd(payload string) {
 	}
 }
 
+func hyperlinkKey(id, uri string) string {
+	if id != "" {
+		return "id:" + id + "\x00" + uri
+	}
+	return "uri:" + uri
+}
+
+func (t *Terminal) linkAt(id uint32) (hyperlink, bool) {
+	if id == 0 || int(id) >= len(t.links) {
+		return hyperlink{}, false
+	}
+	l := t.links[id]
+	if l.uri == "" {
+		return hyperlink{}, false
+	}
+	return l, true
+}
+
+// setLink installs a link in a slot. Link ids are direct indexes into the
+// slice; the zero hyperlink marks a free slot. It also invalidates the lazily
+// built immutable snapshot without touching any snapshot already handed out.
+func (t *Terminal) setLink(id uint32, link hyperlink) {
+	if id == 0 || link.uri == "" {
+		return
+	}
+	if int(id) >= len(t.links) {
+		grown := make([]hyperlink, int(id)+1)
+		copy(grown, t.links)
+		t.links = grown
+	}
+	old := t.links[id]
+	if old.id == link.id && old.uri == link.uri {
+		return
+	}
+	if old.uri != "" {
+		oldKey := hyperlinkKey(old.id, old.uri)
+		if t.linkKeys[oldKey] == id {
+			delete(t.linkKeys, oldKey)
+		}
+	} else {
+		t.linkCount++
+	}
+	t.links[id] = link
+	t.hyperlinks = nil
+}
+
+// allocLinkID reuses slots released by pruneLinks so the id-indexed slice stays
+// bounded by the high-water mark of live links.
+func (t *Terminal) allocLinkID() uint32 {
+	for len(t.linkFree) > 0 {
+		last := len(t.linkFree) - 1
+		id := t.linkFree[last]
+		t.linkFree = t.linkFree[:last]
+		if int(id) < len(t.links) && t.links[id].uri == "" {
+			return id
+		}
+	}
+	if len(t.links) == 0 {
+		t.links = append(t.links, hyperlink{})
+	}
+	id := uint32(len(t.links))
+	t.links = append(t.links, hyperlink{})
+	return id
+}
+
 func (t *Terminal) oscHyperlink(payload string) {
 	semi := strings.IndexByte(payload, ';')
 	if semi < 0 {
@@ -178,122 +243,117 @@ func (t *Terminal) oscHyperlink(payload string) {
 			id = kv[3:]
 		}
 	}
-	key := "uri:" + uri
-	if id != "" {
-		// An id only deduplicates links that carry the same URI. Re-using an
-		// id for a different URI must create a new link so old cells keep
-		// resolving to the URI they were written with.
-		key = "id:" + id + "\x00" + uri
-	}
+	key := hyperlinkKey(id, uri)
 	if existing, ok := t.linkKeys[key]; ok {
-		t.activeLink = existing
-		return
+		if l, still := t.linkAt(existing); still && l.id == id && l.uri == uri {
+			t.activeLink = existing
+			return
+		}
+		delete(t.linkKeys, key)
 	}
-	t.nextLink++
-	cellID := t.nextLink
+	cellID := t.allocLinkID()
 	t.linkKeys[key] = cellID
-	t.links[cellID] = hyperlink{id: id, uri: uri}
-	t.publishLink(cellID, uri)
+	t.setLink(cellID, hyperlink{id: id, uri: uri})
 	t.activeLink = cellID
-	if t.nextLink%hyperlinkSweepInterval == 0 {
+	t.linksSinceSweep++
+	if t.linksSinceSweep >= hyperlinkSweepInterval {
+		t.linksSinceSweep = 0
 		t.pruneLinks()
 	}
 }
 
 // hyperlinkSweepInterval bounds how often unreferenced hyperlinks are swept.
-// The sweep is O(screen cells + scrollback cells + live links) and runs once
-// per interval new links, so the table stays proportional to cells in use.
+// The sweep scans screen cells and scrollback link spans and reuses a bool
+// marks slice instead of allocating a live map on every sweep.
 const hyperlinkSweepInterval = 1024
 
-func (t *Terminal) pruneLinks() {
-	live := make(map[uint32]struct{}, len(t.links))
-	collect := func(s *Screen) {
-		for i := range s.lines {
-			for _, c := range s.lines[i].Cells {
-				if c.Link != 0 {
-					live[c.Link] = struct{}{}
-				}
-			}
-		}
-		for i := 0; i < s.scrollback.Len(); i++ {
-			for _, span := range s.scrollback.log.LineSpans(i) {
-				if span.Link != 0 {
-					live[span.Link] = struct{}{}
-				}
-			}
+func markScreenLinkIDs(live []bool, s *Screen) {
+	mark := func(id uint32) {
+		if id != 0 && int(id) < len(live) {
+			live[id] = true
 		}
 	}
-	collect(t.primary)
-	collect(t.alt)
-	if t.activeLink != 0 {
-		if _, ok := t.links[t.activeLink]; ok {
-			live[t.activeLink] = struct{}{}
+	for i := range s.lines {
+		for _, c := range s.lines[i].Cells {
+			mark(c.Link)
 		}
 	}
-	removed := false
-	for id := range t.links {
-		if _, ok := live[id]; !ok {
-			delete(t.links, id)
-			removed = true
+	for i := 0; i < s.scrollback.Len(); i++ {
+		for _, span := range s.scrollback.log.LineSpans(i) {
+			mark(span.Link)
 		}
 	}
-	if !removed {
-		return
-	}
-	keys := make(map[string]uint32, len(t.links))
-	links := make(map[uint32]string, len(t.links))
-	for id, l := range t.links {
-		key := "uri:" + l.uri
-		if l.id != "" {
-			key = "id:" + l.id + "\x00" + l.uri
-		}
-		keys[key] = id
-		links[id] = l.uri
-	}
-	t.linkKeys = keys
-	t.hyperlinks = links
 }
 
-// publishLink adds one link to the immutable snapshot handed to render
-// frames. Terminal is not safe for concurrent use, so writers copy-on-write:
-// Hyperlinks stays a pure read, and a snapshot shared with an earlier frame
-// is never mutated in place.
-func (t *Terminal) publishLink(id uint32, uri string) {
-	if t.hyperlinks[id] == uri {
-		return
+func (t *Terminal) pruneLinks() {
+	live := t.linkLive
+	if cap(live) < len(t.links) {
+		live = make([]bool, len(t.links))
+	} else {
+		live = live[:len(t.links)]
+		clear(live)
 	}
-	next := make(map[uint32]string, len(t.hyperlinks)+1)
-	for k, v := range t.hyperlinks {
-		next[k] = v
+	t.linkLive = live
+	markScreenLinkIDs(live, t.primary)
+	markScreenLinkIDs(live, t.alt)
+	if t.activeLink != 0 && int(t.activeLink) < len(live) {
+		live[t.activeLink] = true
 	}
-	next[id] = uri
+	removed := false
+	for id := 1; id < len(t.links); id++ {
+		l := t.links[id]
+		if l.uri == "" || live[id] {
+			continue
+		}
+		if key := hyperlinkKey(l.id, l.uri); t.linkKeys[key] == uint32(id) {
+			delete(t.linkKeys, key)
+		}
+		t.links[id] = hyperlink{}
+		t.linkFree = append(t.linkFree, uint32(id))
+		t.linkCount--
+		removed = true
+	}
+	if removed {
+		t.hyperlinks = nil
+	}
+}
+
+// lockedHyperlinks returns the immutable id-to-URI snapshot used by render
+// frames. It is built only when requested (writers just drop the cached
+// snapshot) and is never mutated after being returned.
+func (t *Terminal) lockedHyperlinks() map[uint32]string {
+	if t.linkCount == 0 {
+		return nil
+	}
+	t.linkSnapMu.Lock()
+	defer t.linkSnapMu.Unlock()
+	if t.hyperlinks != nil {
+		return t.hyperlinks
+	}
+	next := make(map[uint32]string, t.linkCount)
+	for id := 1; id < len(t.links); id++ {
+		if l := t.links[id]; l.uri != "" {
+			next[uint32(id)] = l.uri
+		}
+	}
 	t.hyperlinks = next
+	return next
 }
 
 // HyperlinkURI returns the URI for a cell hyperlink id.
 func (t *Terminal) lockedHyperlinkURI(id uint32) string {
-	if l, ok := t.links[id]; ok {
+	if l, ok := t.linkAt(id); ok {
 		return l.uri
 	}
 	return ""
 }
 
-// Hyperlinks returns the immutable id-to-URI table used by cells. The table
-// is shared by render frames and must not be modified; copy it first if a
-// mutable view is needed. It returns nil when there are no links.
-func (t *Terminal) lockedHyperlinks() map[uint32]string {
-	if len(t.links) == 0 {
-		return nil
-	}
-	return t.hyperlinks
-}
-
 // ActiveHyperlink returns the active OSC 8 hyperlink id and URI.
 func (t *Terminal) lockedActiveHyperlink() (uint32, string) {
-	if t.activeLink == 0 {
-		return 0, ""
+	if l, ok := t.linkAt(t.activeLink); ok {
+		return t.activeLink, l.uri
 	}
-	return t.activeLink, t.links[t.activeLink].uri
+	return 0, ""
 }
 
 func (t *Terminal) oscSetPalette(payload string) {

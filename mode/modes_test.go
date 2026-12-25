@@ -153,3 +153,49 @@ func TestGhosttyModeReportEncoding(t *testing.T) {
 		t.Fatalf("max size = %d, want %d", got, MaxReportSize)
 	}
 }
+
+// Values previously stored unsupported mode keys in maps. Keep that behavior
+// while supported modes use the compact indexed store.
+func TestValuesUnsupportedModeCompatibility(t *testing.T) {
+	var st Values
+	m := Mode(0x7ffd)
+	if _, ok := modeIndexOf(m); ok {
+		t.Fatal("test mode unexpectedly supported")
+	}
+	if st.Get(m) || st.Default(m) {
+		t.Fatal("unset unsupported mode is true")
+	}
+	st.Set(m, true)
+	if !st.Get(m) {
+		t.Fatal("unsupported Set lost")
+	}
+	st.Save(m)
+	st.Set(m, false)
+	if st.Get(m) {
+		t.Fatal("unsupported clear lost")
+	}
+	if !st.Restore(m) || !st.Get(m) {
+		t.Fatal("unsupported Restore failed")
+	}
+	st.SetDefault(m, true)
+	st.Set(m, false)
+	st.Reset()
+	if !st.Get(m) || !st.Default(m) {
+		t.Fatal("unsupported default not restored by Reset")
+	}
+	if st.Restore(m) {
+		t.Fatal("Reset did not clear saved unsupported value")
+	}
+}
+
+func TestValuesFirstUseNoAllocs(t *testing.T) {
+	m, _ := ModeFromInt(2026, false)
+	allocs := testing.AllocsPerRun(10, func() {
+		var st Values
+		st.Set(m, true)
+		benchModeBool = st.Get(m)
+	})
+	if allocs != 0 {
+		t.Fatalf("first-use Values allocs = %v, want 0", allocs)
+	}
+}

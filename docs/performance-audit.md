@@ -485,3 +485,64 @@ storage produced by rewrap (old scrollback text encoding is no longer
 duplicated into dense input rows). Timings vary across runs on this shared
 Xeon (an earlier after run measured ~0.22 ms text and ~13 ms reflow);
 allocations were stable. Local `-race` remains unavailable.
+
+## Mode tables and OSC 8 link allocation (2026-12-24)
+
+Baseline v0.8.6 versus current, same Xeon Gold 6240 / Go 1.27.4. Five samples
+with benchstat (100ms benchtime); temporary v0.8.6 worktree used the same new
+benchmark files. New benchmarks: `mode/table_bench_test.go`,
+`osc_links_bench_test.go`, plus checks in
+`osc_links_optimization_test.go`, `render/links_snapshot_test.go`, and
+`mode/modes_test.go`.
+
+| Benchmark | before | after | change |
+|---|---:|---:|---:|
+| `ValuesReadWrite` | 72.32 ns | 27.01 ns | -62.65% |
+| `ValuesFirstUse` | 3015 ns, 12 allocs, 1.195 KiB | 45.2 ns, 0 allocs | -98.5% |
+| `ValuesReset` | 2040 ns | 5.704 ns | -99.72% |
+| `ModeFromInt` (42 supported modes) | 1066 ns | 70.9 ns | -93.35% |
+| `OSC8UniqueLinks/64` | 183.4 us, 196.9 KiB | 85.6 us, 96.8 KiB | -53.3% time, -50.8% memory |
+| `OSC8UniqueLinks/256` | 1.705 ms, 1.60 MiB | 270.7 us, 175.1 KiB | -84.1% time, -89.1% memory |
+| `OSC8UniqueLinks/1024` | 23.46 ms, 23.33 MiB, 7498 allocs | 1.130 ms, 520.3 KiB, 3152 allocs | -95.2% time, -97.8% memory |
+| `HyperlinksAfterInsert` (512 links, snapshot every 16) | 7.48 ms, 5.99 MiB | 975.6 us, 608.3 KiB | -87.0% time, -89.8% memory |
+
+`p=0.008, n=5` for all changed entries. First-use allocation is now zero; the
+remaining allocations in the link benchmarks are parser/URI strings and the
+caller-requested snapshot maps themselves.
+
+Implementation:
+
+- `entries` is now an array and `modeIndexByMode` is a direct `[1<<16]uint8`
+  index table (entry index + 1, zero unrecognized). `modeFromTag`,
+  `ModeFromInt` and `DefaultConfigurable` use it; `modesByTag` is removed.
+- `mode.Values` stores supported current/default/saved flags in 64-bit
+  bitsets. Unsupported modes keep old semantics via lazily allocated
+  `modeOverflow` maps and are covered by a compatibility test.
+- `Terminal.links` is `[]hyperlink` indexed directly by link id (index 0
+  reserved, zero `uri` = free). `linkFree` reuses cleared ids after a sweep,
+  `linkCount` avoids scans, and `linksSinceSweep` counts creations instead of
+  relying on the old monotonic `nextLink`.
+- Link snapshot construction moved out of new-link insertion:
+  `hyperlinks` is invalidated on changes and rebuilt under `linkSnapMu` only
+  by `lockedHyperlinks` (the public `Hyperlinks()` path). Old maps are never
+  mutated.
+- `pruneLinks` reuses a `linkLive []bool` marks slice and scans link spans as
+  before; removed slots are cleared and their `linkKeys` entries deleted
+  without rebuilding maps.
+- `render.captureReadView` uses an optional `HyperlinkURI` resolver (added to
+  `ReadView`) to build `Frame.Hyperlinks` from the ids referenced by the
+  captured rows when no full snapshot is cached. If a cached full snapshot is
+  already valid it is reused (preserving the existing link-capture benchmark's
+  zero-alloc fast path); if every live link is visible the capture warms that
+  full snapshot. Custom SnapshotSource implementations fall back to their
+  `Hyperlinks()` map. Frame field docs updated.
+- Cursor copies allocate a local slot when the source id is absent in the
+  destination; self-copies no longer delete dedupe keys. Link ID reuse after
+  prune still keeps old snapshots unchanged.
+
+Validation: go test ./..., go test -tags purego ./..., go vet ./...,
+gocyclo >25 gate, linux/arm64 and linux/riscv64 cross-builds, and git diff
+--check all pass. The existing render.BenchmarkTrackerCaptureLinks run against
+v0.8.6 and after the hybrid cache change both land at ~61.5 us / 199 KB / 4
+allocs, so the cached full-snapshot fast path avoids a render regression. Local
+-race remains unavailable (MinGW cgo toolchain).

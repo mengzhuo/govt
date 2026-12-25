@@ -81,7 +81,12 @@ type Terminal struct {
 	hyperlinks        map[uint32]string
 	screen            *Screen
 	alt               *Screen
-	links             map[uint32]hyperlink
+	links             []hyperlink // indexed by link id; index 0 reserved
+	linkFree          []uint32
+	linkCount         int
+	linksSinceSweep   int
+	linkLive          []bool
+	linkSnapMu        sync.Mutex
 	tabs              *Tabstops
 	parser            *Parser
 	primary           *Screen
@@ -98,7 +103,6 @@ type Terminal struct {
 	viewportOffset    int
 	palette           *Palette
 	defaultBG         Color
-	nextLink          uint32
 	activeLink        uint32
 	cursorColor       Color
 	defaultFG         Color
@@ -145,7 +149,6 @@ func New(opts Options) *Terminal {
 		out:               opts.ResponseWriter,
 		cb:                opts.Callbacks,
 		suppressXTVERSION: opts.SuppressXTVERSION,
-		links:             make(map[uint32]hyperlink),
 		linkKeys:          make(map[string]uint32),
 		cursorColor:       RGBColor(0xe5, 0xe5, 0xe5),
 		colorScheme:       ColorSchemeDark,
@@ -191,20 +194,13 @@ func (t *Terminal) lockedCloneRows(top, bottom int) *Terminal {
 	c.screen.cursor = Cursor{X: 0, Y: 0, Style: t.screen.cursor.Style, Blink: t.screen.cursor.Blink, Visible: true}
 	c.screen.semanticClick = t.screen.semanticClick
 	c.screen.promptClick = t.screen.promptClick
-	for id, link := range t.links {
-		c.links[id] = link
-	}
-	if len(t.links) > 0 {
-		links := make(map[uint32]string, len(t.links))
-		for id, link := range t.links {
-			links[id] = link.uri
-		}
-		c.hyperlinks = links
-	}
+	c.links = append(c.links[:0], t.links...)
+	c.linkFree = append(c.linkFree[:0], t.linkFree...)
+	c.linkCount = t.linkCount
+	c.linksSinceSweep = t.linksSinceSweep
 	for key, id := range t.linkKeys {
 		c.linkKeys[key] = id
 	}
-	c.nextLink = t.nextLink
 	return c
 }
 
@@ -412,11 +408,14 @@ func (t *Terminal) lockedCopyCursorFromHyperlink(other *Terminal, copyHyperlink 
 	t.screen.cursor = src
 	t.screen.pen = other.screen.pen
 	if copyHyperlink && other.activeLink != 0 {
-		link, ok := other.links[other.activeLink]
+		link, ok := other.linkAt(other.activeLink)
 		if ok {
-			t.links[other.activeLink] = link
-			t.publishLink(other.activeLink, link.uri)
-			t.activeLink = other.activeLink
+			id := other.activeLink
+			if _, exists := t.linkAt(id); !exists {
+				id = t.allocLinkID()
+			}
+			t.setLink(id, link)
+			t.activeLink = id
 		} else {
 			t.activeLink = 0
 		}
@@ -548,10 +547,16 @@ func (t *Terminal) lockedReset() {
 	t.initModes()
 	t.initTabs()
 	t.activeLink = 0
-	t.links = make(map[uint32]hyperlink)
-	t.linkKeys = make(map[string]uint32)
+	clear(t.links)
+	if len(t.links) > 0 {
+		t.links = t.links[:1]
+	}
+	clear(t.linkKeys)
+	clear(t.linkFree)
+	t.linkFree = t.linkFree[:0]
+	t.linkCount = 0
+	t.linksSinceSweep = 0
 	t.hyperlinks = nil
-	t.nextLink = 0
 	t.promptMark = 0
 	t.titleStack = nil
 	t.dcsBuf = t.dcsBuf[:0]

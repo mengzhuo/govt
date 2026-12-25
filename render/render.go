@@ -99,6 +99,9 @@ func (r Row) Cell(x int) govt.Cell {
 
 // Frame is a stable snapshot of the visible terminal viewport.
 type Frame struct {
+	// Hyperlinks maps the link ids referenced by Rows to their URIs. For a
+	// Terminal/ReadView source it is either the cached full snapshot or, when
+	// that is cold, a visible-only map built at capture.
 	Hyperlinks  map[uint32]string
 	Title       string
 	Dirty       []bool
@@ -148,6 +151,15 @@ type readViewSource interface {
 	AcquireReadView() *govt.ReadView
 }
 
+type hyperlinkResolver interface {
+	HyperlinkURI(id uint32) string
+}
+
+type hyperlinkCacheSource interface {
+	CachedHyperlinks() map[uint32]string
+	HyperlinkCount() int
+}
+
 func capture(t govt.SnapshotSource, allDirty bool) Frame {
 	return captureInto(nil, t, allDirty)
 }
@@ -185,7 +197,6 @@ func captureReadView(b *FrameBuffer, t govt.SnapshotSource, allDirty bool) Frame
 		DefaultFG:   t.DefaultForeground(),
 		DefaultBG:   t.DefaultBackground(),
 		CursorColor: t.CursorColor(),
-		Hyperlinks:  t.Hyperlinks(),
 	}
 	if b != nil {
 		if cap(b.rows) < rows {
@@ -242,6 +253,7 @@ func captureReadView(b *FrameBuffer, t govt.SnapshotSource, allDirty bool) Frame
 		}
 		f.Rows[y] = Row{ID: rv.ID, Gen: rv.Gen, Wrapped: rv.Wrapped, Cells: cells}
 	}
+	f.Hyperlinks = captureHyperlinks(t, f.Rows)
 	if b != nil {
 		if cap(b.dirty) < rows {
 			b.dirty = make([]bool, rows)
@@ -373,6 +385,52 @@ func (tr *BufferedTracker) Capture(t govt.SnapshotSource) Frame {
 
 type paletteSource interface {
 	PaletteRef() *govt.Palette
+}
+
+// frameHyperlinks builds a snapshot only for link ids referenced by the
+// captured rows. The terminal's full live link table can include links that
+// are only present in scrollback or have not been drawn; copying it on every
+// capture made link-heavy output quadratic.
+func captureHyperlinks(t govt.SnapshotSource, rows []Row) map[uint32]string {
+	hr, ok := t.(hyperlinkResolver)
+	if !ok {
+		return t.Hyperlinks()
+	}
+	if cs, ok := t.(hyperlinkCacheSource); ok {
+		if cached := cs.CachedHyperlinks(); cached != nil {
+			return cached
+		}
+		links := frameHyperlinks(hr, rows)
+		if len(links) == cs.HyperlinkCount() {
+			// Every live link is visible: let the shared full snapshot warm
+			// the cache so unchanged frames return it without rebuilding.
+			return t.Hyperlinks()
+		}
+		return links
+	}
+	return frameHyperlinks(hr, rows)
+}
+
+func frameHyperlinks(hr hyperlinkResolver, rows []Row) map[uint32]string {
+	var links map[uint32]string
+	for i := range rows {
+		for _, c := range rows[i].Cells {
+			id := c.Link
+			if id == 0 {
+				continue
+			}
+			if _, ok := links[id]; ok {
+				continue
+			}
+			if links == nil {
+				links = make(map[uint32]string)
+			}
+			if uri := hr.HyperlinkURI(id); uri != "" {
+				links[id] = uri
+			}
+		}
+	}
+	return links
 }
 
 func paletteRef(t govt.SnapshotSource) *govt.Palette {
